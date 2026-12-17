@@ -509,7 +509,7 @@ La50Editor::La50Editor (La50Processor& p)
     auto& st = proc.apvts;
     using namespace params::id;
 
-    globalPanel = std::make_unique<ParamPanel> (st, juce::StringArray { masterVolume, d50Level, d50Pan, d50Transpose, d50KeyLow, d50KeyHigh, sysexRx, sysexChannel }, 8);
+    globalPanel = std::make_unique<ParamPanel> (st, juce::StringArray { masterVolume, d50Level, d50Pan, d50Transpose, d50KeyLow, d50KeyHigh, sysexRx, sysexChannel, sepRxChannel }, 9);
     addAndMakeVisible (*globalPanel);
 
     d50P1 = std::make_unique<ParamPanel> (st, d50Ids ("d50_up1_"), 10, "UPPER PARTIAL 1");

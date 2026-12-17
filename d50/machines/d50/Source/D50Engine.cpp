@@ -48,6 +48,11 @@ constexpr int kPatchBlock = 384;
 constexpr int kPartialBlock[2][2] = { { 0, 64 }, { 192, 256 } };
 // Patch factor offsets (MIDI Implementation *4-6)
 constexpr int kKeyMode = 18, kHoldMode = 21, kSepRxChannel = 38;
+// Chase Play: patch factors 34..36 (D-50 MIDI Implementation *4-6) and the switch the D-550 stores
+// per patch at 40 (D-550 Owner's Manual, patch block 28H; a D-50 dump leaves it 0 = off).
+constexpr int kChaseMode = 34, kChaseLevel = 35, kChaseTime = 36, kChaseSwitch = 40;
+// D-550 patch block 2AH: portamento switch of the separate (Upper) channel.
+constexpr int kSepPortaSwitch = 42;
 } // namespace
 
 struct D50Engine::Impl
@@ -68,6 +73,99 @@ struct D50Engine::Impl
     int sepRxChannel = 0;      // 0 off, 1..16
     float bend = 0.0f, wheel = 0.0f, pressure = 0.0f;
     int portaOverride = -1;    // CC65: -1 patch setting, 0 off, 1 on
+
+    // ---- Chase Play -------------------------------------------------------------------------
+    // Owner's Manuals (D-50 Advanced p.74, D-550 pp.20 and 47) and Roland's D-50 software manual:
+    // only in WHOLE and DUAL. A key sounds the Upper tone; the chase then sounds, Time apart,
+    //   DUAL  UL: Lower once     ULL: Lower, Lower, ...     ULU: Lower, Upper, Lower, ...
+    //   WHOLE UL: Upper once     ULL, ULU: Upper, Upper, ...
+    // each step at Level/100 of the one before ("the level of the delayed note relative to the
+    // upper note"), so the number of repeats depends on Level and velocity, as the D-550 manual
+    // says, and a tone with no velocity response repeats at one volume. Each step replays the key's
+    // release Time apart too. NOT documented anywhere available: the Time law. It is taken as
+    // (Time + 1) control ticks of the firmware's 97.66 Hz clock (10.2 ms .. 1.03 s), and repeats
+    // stop below one MIDI velocity step or after 32 steps. See ENGINE.md.
+    struct ChaseEvent { int64_t due; float velocity; int16_t note; int8_t side; bool on; };
+    static constexpr int kChaseQueue = 1024, kChaseMaxSteps = 32;
+    ChaseEvent chaseQ[kChaseQueue] {};
+    int chaseCount = 0;
+    int64_t clock = 0;              // chip samples generated since prepare()
+    bool chaseOn = false;           // switch on and key mode WHOLE or DUAL
+    bool chaseWhole = false;
+    int chaseMode = 0, chaseLevel = 50, chaseTime = 50;
+    struct ChaseKey { int steps = 0; int64_t spacing = 0; uint8_t mode = 0; bool whole = false; };
+    ChaseKey chaseKeys[128] {};
+
+    static int64_t chaseSpacing (int time)
+    {
+        return (int64_t) std::lround ((std::clamp (time, 0, 100) + 1) * kChipRate / (double) d5::kTickHz);
+    }
+    static int chaseSide (const ChaseKey& k, int step)
+    {
+        if (k.whole) return kUpper;
+        if (k.mode == 2) return (step % 2) == 1 ? kLower : kUpper;   // ULU alternates
+        return kLower;                                                  // UL, ULL
+    }
+    void chasePush (const ChaseEvent& e) noexcept
+    {
+        if (chaseCount >= kChaseQueue) return;   // full: the step is dropped, nothing allocates
+        int i = chaseCount++;
+        while (i > 0 && chaseQ[i - 1].due > e.due) { chaseQ[i] = chaseQ[i - 1]; --i; }
+        chaseQ[i] = e;
+    }
+    void chaseStart (int note, float velocity) noexcept
+    {
+        ChaseKey k;
+        k.mode = (uint8_t) std::clamp (chaseMode, 0, 2);
+        k.whole = chaseWhole;
+        k.spacing = chaseSpacing (chaseTime);
+        const float factor = (float) std::clamp (chaseLevel, 0, 100) / 100.0f;
+        const int maxSteps = (k.mode == 0) ? 1 : kChaseMaxSteps;
+        float v = velocity;
+        for (int step = 1; step <= maxSteps; ++step)
+        {
+            v *= factor;
+            if (v * 127.0f < 1.0f) break;
+            chasePush ({ clock + step * k.spacing, v, (int16_t) note, (int8_t) chaseSide (k, step), true });
+            k.steps = step;
+        }
+        chaseKeys[note] = k;
+    }
+    void chaseRelease (int note) noexcept
+    {
+        const ChaseKey& k = chaseKeys[note];
+        for (int step = 1; step <= k.steps; ++step)
+            chasePush ({ clock + step * k.spacing, 0.0f, (int16_t) note, (int8_t) chaseSide (k, step), false });
+        chaseKeys[note] = ChaseKey {};
+    }
+    void chaseFire() noexcept
+    {
+        int n = 0;
+        while (n < chaseCount && chaseQ[n].due <= clock)
+        {
+            const ChaseEvent& e = chaseQ[n++];
+            uint8_t& key = keys[e.side][e.note];
+            if (e.on)
+            {
+                if (key & 2) { key = 0; patch.note_off_tone (e.side, e.note); }
+                patch.note_on_tone (e.side, e.note, e.velocity, false);
+            }
+            else if (sustain && (holdMode == 2 || holdMode == e.side))
+                key = 2;   // the pedal holds a chase step like a key
+            else
+                patch.note_off_tone (e.side, e.note);
+        }
+        if (n > 0)
+        {
+            std::memmove (chaseQ, chaseQ + n, sizeof (ChaseEvent) * (size_t) (chaseCount - n));
+            chaseCount -= n;
+        }
+    }
+    void chaseClear() noexcept
+    {
+        chaseCount = 0;
+        for (auto& k : chaseKeys) k = ChaseKey {};
+    }
 
     void applyLiveControls()
     {
@@ -125,8 +223,15 @@ struct D50Engine::Impl
                 s.solo_lower = m.soloLower;
                 break;
         }
+        if (m.kind == KeyMode::Separate)   // D-550: the separate (Upper) channel has its own switch
+            s.upper.voice.porta_switch = pb[kSepPortaSwitch] != 0;
         holdMode = std::min<int> (pb[kHoldMode], 2);
         sepRxChannel = pb[kSepRxChannel] <= 16 ? pb[kSepRxChannel] : 0;
+        chaseOn = pb[kChaseSwitch] != 0 && (pb[kKeyMode] == 0 || pb[kKeyMode] == 1);
+        chaseWhole = pb[kKeyMode] == 0;
+        chaseMode = pb[kChaseMode];
+        chaseLevel = pb[kChaseLevel];
+        chaseTime = pb[kChaseTime];
         spec = s;
         if (! configured || pristine)
         {
@@ -178,6 +283,8 @@ void D50Engine::reset() noexcept
     d.out.reset();
     std::memset (d.keys, 0, sizeof (d.keys));
     d.sustain = false;
+    d.chaseClear();
+    d.clock = 0;
     d.pristine = true;
     // silence() returns the voices to their power-on state; the wheel, bender and aftertouch keep
     // the positions the host last sent, so they are handed to the voices again.
@@ -202,10 +309,11 @@ void D50Engine::noteOn (int note, float velocity, int midiChannel) noexcept
 
     if (mode.kind == KeyMode::Separate)
     {
-        // SEPARATE: the Lower tone answers the basic channel, the Upper tone the patch's
-        // MIDI Separate Rx channel (patch factor 38; 0 = off).
+        // SEPARATE (D-50 Advanced pp.53, 56): the Lower tone answers the basic channel, the Upper
+        // tone the patch's Separate Rx channel (factor 38), or the global one when that is OFF.
+        const int upperChannel = d.sepRxChannel != 0 ? d.sepRxChannel : separateChannel;
         int side = -1;
-        if (d.sepRxChannel != 0 && midiChannel == d.sepRxChannel) side = kUpper;
+        if (midiChannel == upperChannel) side = kUpper;
         else if (midiChannel == basicChannel) side = kLower;
         if (side < 0) return;
         if (d.keys[side][note] & 2) d.patch.note_off_tone (side, note);
@@ -216,6 +324,16 @@ void D50Engine::noteOn (int note, float velocity, int midiChannel) noexcept
     // A key struck again while the pedal holds its previous strike: that one goes to release.
     for (int side : { kUpper, kLower })
         if (d.keys[side][note] & 2) d.patch.note_off_tone (side, note);
+    if (d.chaseOn)
+    {
+        // Chase Play: the key itself sounds the Upper tone only; the rest follows in time.
+        if (d.chaseKeys[note].steps > 0) d.chaseRelease (note);
+        d.keys[kUpper][note] = 1;
+        d.keys[kLower][note] = 0;
+        d.patch.note_on_tone (kUpper, note, velocity, false);
+        d.chaseStart (note, velocity);
+        return;
+    }
     d.keys[kUpper][note] = d.keys[kLower][note] = 1;
     d.patch.note_on (note, velocity);
 }
@@ -237,12 +355,14 @@ void D50Engine::noteOff (int note, int midiChannel) noexcept
     };
     if (mode.kind == KeyMode::Separate)
     {
-        if (d.sepRxChannel != 0 && midiChannel == d.sepRxChannel) release (kUpper);
+        const int upperChannel = d.sepRxChannel != 0 ? d.sepRxChannel : separateChannel;
+        if (midiChannel == upperChannel) release (kUpper);
         else if (midiChannel == basicChannel) release (kLower);
         return;
     }
     release (kUpper);
     release (kLower);
+    if (d.chaseKeys[note].steps > 0) d.chaseRelease (note);
 }
 
 void D50Engine::setSustain (bool down) noexcept
@@ -263,6 +383,7 @@ void D50Engine::allNotesOff() noexcept
 {
     auto& d = *impl;
     d.sustain = false;
+    d.chaseClear();   // pending chase steps die with the notes that started them
     for (int side : { kUpper, kLower })
         for (int n = 0; n < 128; ++n)
             if (d.keys[side][n] != 0)
@@ -279,6 +400,7 @@ void D50Engine::allSoundOff() noexcept
     d.out.reset();
     std::memset (d.keys, 0, sizeof (d.keys));
     d.sustain = false;
+    d.chaseClear();
 }
 
 void D50Engine::setPitchBend (float b) noexcept
@@ -326,6 +448,8 @@ void D50Engine::render (float* L, float* R, int n) noexcept
         const int len = std::min (256, n - done);
         d.out.process (tl, tr, len, [&d] (float& l, float& r)
         {
+            if (d.chaseCount > 0 && d.chaseQ[0].due <= d.clock) d.chaseFire();
+            ++d.clock;
             if (! d.configured) { l = r = 0.0f; return; }
             d.patch.next_stereo (l, r);
         });

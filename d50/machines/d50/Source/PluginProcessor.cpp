@@ -8,7 +8,7 @@ namespace
 const juce::StringArray& nonPresetParams()
 {
     static const juce::StringArray ids { params::id::sysexRx, params::id::sysexChannel, params::id::masterVolume,
-                                         params::id::performanceMod, params::id::performanceBend };
+                                         params::id::performanceMod, params::id::performanceBend, params::id::sepRxChannel };
     return ids;
 }
 
@@ -39,6 +39,7 @@ La50Processor::La50Processor (std::unique_ptr<dc::PcmSpace> pcm)
     pVolume = apvts.getRawParameterValue (masterVolume);
     pSysexRx = apvts.getRawParameterValue (sysexRx);
     pSysexCh = apvts.getRawParameterValue (sysexChannel);
+    pSepRxCh = apvts.getRawParameterValue (params::id::sepRxChannel);
     mixD50 = { apvts.getRawParameterValue (d50Level), apvts.getRawParameterValue (d50Pan), apvts.getRawParameterValue (d50Transpose),
                apvts.getRawParameterValue (d50KeyLow), apvts.getRawParameterValue (d50KeyHigh) };
     clearNoteMaps();
@@ -303,6 +304,7 @@ void La50Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     d50Area.applyParameters();
     decodeD50();
     d50.setBasicReceiveChannel (juce::jlimit (1, 16, (int) std::lround (pSysexCh->load())));
+    d50.setSeparateReceiveChannel (juce::jlimit (1, 16, (int) std::lround (pSepRxCh->load())));
 
     // Host automation is applied before timestamped MIDI in this block.
     if (const int mod = pendingMod.exchange (-1); mod >= 0)

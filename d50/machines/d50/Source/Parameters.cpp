@@ -100,6 +100,7 @@ juce::String formatD50Value (int offset, int v)
             case patch::OutputMode: return juce::String (v + 1);
             case patch::ReverbType: return juce::String (v + 1) + " " + dc::kReverbNames[std::clamp (v,0,31)];
             case patch::ChaseMode: return chase[juce::jlimit (0, 2, v)];
+            case 40: case 41: case 42: return v != 0 ? "ON" : "OFF";   // D-550 chase / portamento switches
             case patch::MidiTxChannel: return v == 0 ? juce::String ("Basic") : juce::String (v);
             case patch::MidiSepRxChannel: return offOr (v, "OFF");
             case patch::MidiTxProgramChange: return offOr (v, "OFF");
@@ -279,6 +280,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     intParam (id::performanceMod, "Mod Wheel (CC1)", 0, 127, 0);
     intParam (id::performanceBend, "Pitch Bend (14 bit)", 0, 16383, 8192);
+    intParam (id::sepRxChannel, "D-50 Separate Rx Channel", 1, 16, 2);
     return layout;
 }
 

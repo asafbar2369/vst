@@ -8,7 +8,7 @@ static void testD50(int argc, char** argv)
     using lemus::test::check;
     std::puts("IA LA D50 - machine checks");
     auto p=std::make_unique<La50Processor>();
-    check(p->getParameters().size()==123,"123 mapped parameters fit the 128 Lemus slots");
+    check(p->getParameters().size()==124,"124 mapped parameters fit the 128 Lemus slots");
     check(p->apvts.getParameter("d50_lp1_cutoff") && p->apvts.getParameter("d50_lc_balance"),"lower tone automation");
     {
         auto e=std::make_unique<La50Editor>(*p);

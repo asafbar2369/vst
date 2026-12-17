@@ -65,9 +65,9 @@ const std::vector<D50Panel::Group>& D50Panel::groupsFor (int kind)
         { "EQ", { 37, 38, 39, 40, 41 } },         { "CHORUS", { 42, 43, 44, 45 } },
     };
     static const std::vector<Group> patch {
-        { "KEY MODE", { 18, 19, 33 } },           { "PORTAMENTO", { 20, 28 } },
+        { "KEY MODE", { 18, 19, 33 } },           { "PORTAMENTO", { 41, 20, 28, 42 } },
         { "HOLD / BEND", { 21, 26, 27 } },        { "KEY SHIFT", { 22, 23, 24, 25 } },
-        { "OUTPUT / REVERB", { 29, 30, 31, 32 } }, { "CHASE", { 34, 35, 36 } },
+        { "OUTPUT / REVERB", { 29, 30, 31, 32 } }, { "CHASE", { 40, 34, 35, 36 } },
         { "MIDI", { 37, 38, 39 } },
     };
     return kind == 0 ? partial : (kind == 1 ? common : patch);

@@ -354,6 +354,18 @@ void testHoldAndSeparate()
     s.render (l.data(), r.data(), 512);
     const bool ignored = s.activeToneCount (false) == 1 && s.activeToneCount (true) == 1;
     check (lowerOnly && both && ignored, "basic channel -> Lower, channel 2 -> Upper, other channels ignored");
+
+    // Factor 38 OFF: the Upper tone takes the global Separate receive channel (Advanced p.56).
+    p[384 + 38] = 0;
+    dc::D50Engine g;
+    g.prepare (32000, 512);
+    g.setBasicReceiveChannel (1);
+    g.setSeparateReceiveChannel (9);
+    g.setPatch (p);
+    g.noteOn (64, 0.8f, 9);
+    g.render (l.data(), r.data(), 512);
+    check (g.activeToneCount (true) == 1 && g.activeToneCount (false) == 0,
+           "patch Separate Rx OFF: the Upper tone answers the global Separate channel (here 9)");
 }
 
 void testOutputStage()
@@ -490,6 +502,53 @@ void testSoloPortamento()
     check (std::fabs (cents (late, midiHz (72))) < 2.0, fmt ("after the glide: %.2f Hz (C5 %.2f)", late, midiHz (72)));
 }
 
+// Chase Play (D-50 Advanced p.74, D-550 Owner's Manual pp.20, 47): WHOLE and DUAL only; the key
+// sounds the Upper tone, the chase follows Time apart at Level/100 per step. The spacing law
+// ((Time + 1) ticks of 97.66 Hz) is this engine's estimate, not a documented value.
+void testChase()
+{
+    std::puts ("\nChase Play: Upper first, then the chase steps Time apart (switch at D-550 byte 40)");
+    auto voices = [] (int keyMode, int chaseMode, int level, bool switchOn, std::vector<int> at)
+    {
+        uint8_t p[448];
+        testpatch::neutral (p);
+        p[384 + 18] = (uint8_t) keyMode;
+        p[384 + 34] = (uint8_t) chaseMode;
+        p[384 + 35] = (uint8_t) level;
+        p[384 + 36] = 50;
+        p[384 + 40] = switchOn ? 1 : 0;
+        dc::D50Engine e;
+        e.prepare (32000, 256);
+        e.setPatch (p);
+        e.noteOn (60, 1.0f);
+        std::vector<float> l (1024), r (1024);
+        std::vector<std::pair<int, int>> counts;
+        int t = 0;
+        for (int stop : at)
+        {
+            while (t < stop) { const int n = std::min (1024, stop - t); e.render (l.data(), r.data(), n); t += n; }
+            counts.push_back ({ e.activeToneCount (true), e.activeToneCount (false) });
+        }
+        return counts;
+    };
+    const int step = (int) std::lround (51 * 32000.0 / (6.0e6 / 6.0 / 10240.0));   // Time 50
+    const std::vector<int> at { 1000, step + 1000, 3 * step + 1000, 8 * step + 1000 };
+    auto ul = voices (1, 0, 100, true, at);
+    check (ul[0] == std::make_pair (1, 0) && ul[1] == std::make_pair (1, 1) && ul[2] == std::make_pair (1, 1),
+           "DUAL UL: Upper at the key, Lower once one step later, nothing after");
+    auto ulu = voices (1, 2, 100, true, at);
+    check (ulu[1] == std::make_pair (1, 1) && ulu[2] == std::make_pair (2, 2),
+           fmt ("DUAL ULU: Lower, Upper, Lower ... (after 3 steps: upper %.0f, lower %.0f)", ulu[2].first, ulu[2].second));
+    auto ull = voices (0, 1, 50, true, at);
+    check (ull[0].first == 1 && ull[3].first == 7,
+           fmt ("WHOLE ULL at level 50, velocity 127: %.0f Upper voices after 8 steps (6 repeats reach one velocity step)", ull[3].first));
+    auto off = voices (1, 0, 100, false, at);
+    auto split = voices (2, 0, 100, true, at);
+    check (off[0] == std::make_pair (1, 1) && off[1] == std::make_pair (1, 1),
+           "switch off: DUAL sounds both tones at the key, no chase");
+    check (split[1].first + split[1].second == 1, "SPLIT: no chase (the D-50 refuses it outside WHOLE and DUAL)");
+}
+
 // An edit to an LFO byte while notes sound must be heard at once (the GUI and SysEx write single
 // bytes into a running patch), not only after the next prepare().
 void testLiveLfoEdit()
@@ -538,7 +597,7 @@ void testLiveLfoEdit()
 bool inertByDefinition (int offset)
 {
     const int local = offset % 64;
-    if (offset >= 384) return local <= 17 || local == 37 || local == 39 || local >= 40;
+    if (offset >= 384) return local <= 17 || local == 37 || local == 39 || local >= 43;
     if ((offset % 192) >= 128) return local <= 9 || local >= 48;
     return local >= 54;
 }
@@ -557,7 +616,7 @@ dc::PcmSpace auditPcm()
     return pcm;
 }
 
-std::vector<float> auditScene (dc::D50Engine& e, const uint8_t* p, const dc::PcmSpace* pcm)
+std::vector<float> auditScene (dc::D50Engine& e, const uint8_t* p, const dc::PcmSpace* pcm, bool portaOverride)
 {
     constexpr double rate = 32000;
     e.prepare (rate, 256);
@@ -565,7 +624,8 @@ std::vector<float> auditScene (dc::D50Engine& e, const uint8_t* p, const dc::Pcm
     e.setAftertouch (0.0f);  // values the host sent across prepare(), as a MIDI receiver does
     e.setPcm (pcm);
     e.setPatch (p);
-    e.setPortamento (true);
+    if (portaOverride) e.setPortamento (true);   // CC65 on; otherwise the patch's own switches
+    else e.resetPortamento();
     e.setModWheel (0.6f);
     std::vector<float> out;
     out.reserve (2 * 29000);
@@ -589,7 +649,8 @@ std::vector<float> auditScene (dc::D50Engine& e, const uint8_t* p, const dc::Pcm
     run (0.12); e.noteOff (48, 1);
     run (0.15); e.noteOn (79, 0.6f, 1);
     run (0.20); e.setPitchBend (0.4f);
-    run (0.45); e.noteOff (72, 1); e.noteOff (79, 1); e.noteOff (60, 2);
+    run (0.25); e.noteOn (67, 0.8f, 2);
+    run (0.45); e.noteOff (72, 1); e.noteOff (79, 1); e.noteOff (60, 2); e.noteOff (67, 2);
     run (0.50); e.setSustain (false);
     run (0.90);
     return out;
@@ -646,14 +707,17 @@ void testByteAudit()
             uint8_t* c = testpatch::common (b, tone);
             for (int t : { 13, 14, 15, 16 }) c[t] = (uint8_t) (c[t] % 16);
         }
+        b[384 + 36] = (uint8_t) (b[384 + 36] % 20);          // chase steps close enough to hear
+        b[384 + 35] = (uint8_t) (60 + b[384 + 35] % 41);      // several of them
+        b[384 + 40] = 1;                                       // chase switch on (WHOLE/DUAL bases)
     }
     dc::D50Engine e;
     std::vector<std::vector<float>> ref;
-    for (auto& b : bases) ref.push_back (auditScene (e, b.data(), &pcm));
+    for (int i = 0; i < kBases; ++i) ref.push_back (auditScene (e, bases[(size_t) i].data(), &pcm, i % 2 == 1));
     {
         // The audit reuses one engine, so a patch loaded after another must render as if fresh.
         dc::D50Engine fresh;
-        const auto again = auditScene (fresh, bases[(size_t) kBases - 1].data(), &pcm);
+        const auto again = auditScene (fresh, bases[(size_t) kBases - 1].data(), &pcm, (kBases - 1) % 2 == 1);
         check (again == ref.back(), "a patch loaded after prepare() renders exactly as on a fresh engine");
     }
     std::vector<int> dead, inertButLive;
@@ -668,7 +732,7 @@ void testByteAudit()
                 auto p = bases[(size_t) i];
                 p[(size_t) o] = (uint8_t) ((p[(size_t) o] + step) % (m + 1));
                 if (p[(size_t) o] == bases[(size_t) i][(size_t) o]) continue;
-                const auto x = auditScene (e, p.data(), &pcm);
+                const auto x = auditScene (e, p.data(), &pcm, i % 2 == 1);
                 for (size_t k = 0; k < x.size() && ! live; ++k) live = x[k] != ref[(size_t) i][k];
                 if (live) break;
             }
@@ -704,6 +768,7 @@ int main (int argc, char** argv)
     testDeterminismAndAllocation();
     testLiveLfoEdit();
     testSoloPortamento();
+    testChase();
     testFuzz();
     for (int i = 1; i < argc; ++i)
     {

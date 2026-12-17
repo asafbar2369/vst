@@ -88,8 +88,11 @@ static const ParamInfo patchTable[64] = {
     { "Output Mode", 3 }, { "Reverb Type", 31 }, { "Reverb Balance", 100 }, { "Total Volume", 100 },
     { "Tone Balance", 100 }, { "Chase Mode", 2 }, { "Chase Level", 100 }, { "Chase Time", 100 },
     { "MIDI Transmit Channel", 16 }, { "MIDI Separate Rcv Channel", 16 }, { "MIDI Transmit Prog. Change", 100 },
-    // 40..63 Extension (for future) 0-100
-    { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 },
+    // 40..42: the D-550 stores these per patch (D-550 MIDI Implementation, patch block 28H..2AH);
+    // the D-50 keeps them as panel/function state and writes 0.
+    { "Chase Switch", 1 }, { "Portamento Switch", 1 }, { "Sep CH Portamento Switch", 1 },
+    // 43..63 Extension (for future) 0-100
+    { "Extension", 100 },
     { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 },
     { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 },
     { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 }, { "Extension", 100 },

@@ -128,7 +128,7 @@ private:
     ParamArea d50Area;
 
     std::atomic<float>* pVolume = nullptr;
-    std::atomic<float>* pSysexRx = nullptr; std::atomic<float>* pSysexCh = nullptr;
+    std::atomic<float>* pSysexRx = nullptr; std::atomic<float>* pSysexCh = nullptr, *pSepRxCh = nullptr;
     struct EngineMix { std::atomic<float>* level = nullptr; std::atomic<float>* pan = nullptr; std::atomic<float>* transpose = nullptr;
                        std::atomic<float>* keyLow = nullptr; std::atomic<float>* keyHigh = nullptr; };
     EngineMix mixD50;

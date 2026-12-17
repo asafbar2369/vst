@@ -47,6 +47,9 @@ public:
     void noteOn (int note, float velocity, int midiChannel = 1) noexcept;
     void noteOff (int note, int midiChannel = 1) noexcept;
     void setBasicReceiveChannel (int channel) noexcept { basicChannel = channel; }
+    // SEPARATE: the Upper tone's channel when the patch's Separate Rx channel (factor 38) is OFF
+    // (MIDI function "Receive Channel in Mono Mode", D-50 Advanced p.53).
+    void setSeparateReceiveChannel (int channel) noexcept { separateChannel = channel; }
     void setSustain (bool down) noexcept;
     void allNotesOff() noexcept;  // release
     void allSoundOff() noexcept;  // immediate
@@ -72,5 +75,6 @@ private:
     std::unique_ptr<Impl> impl;
     KeyMode mode;
     int basicChannel = 1;
+    int separateChannel = 2;
 };
 } // namespace dc

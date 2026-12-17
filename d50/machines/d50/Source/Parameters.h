@@ -21,7 +21,10 @@ namespace id
 {
     inline const juce::String performanceMod { "performanceMod" }, performanceBend { "performanceBend" };
     inline const juce::String masterVolume{"masterVolume"}, sysexRx{"sysexRx"}, sysexChannel{"sysexChannel"},
-        d50Level{"d50Level"}, d50Pan{"d50Pan"}, d50Transpose{"d50Transpose"}, d50KeyLow{"d50KeyLow"}, d50KeyHigh{"d50KeyHigh"};
+        d50Level{"d50Level"}, d50Pan{"d50Pan"}, d50Transpose{"d50Transpose"}, d50KeyLow{"d50KeyLow"}, d50KeyHigh{"d50KeyHigh"},
+        // MIDI function "Receive Channel in Mono Mode" (D-50 Advanced p.53): the Upper tone's channel in
+        // SEPARATE when the patch's own Separate Rx channel is OFF. Appended last: host slots are by index.
+        sepRxChannel{"d50SepRxChannel"};
 }
 
 // Built-in presets: original sounds made for this project.
