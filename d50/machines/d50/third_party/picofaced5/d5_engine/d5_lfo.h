@@ -94,6 +94,17 @@ public:
         restart_delay();
     }
 
+    // [IA-LA D-50 modification] New panel values for a running LFO: wave,
+    // rate, delay and sync take effect at once, the phase runs on, and a
+    // delay or fade already under way keeps its place. Without this an
+    // edit to an LFO byte was heard only after the next configure().
+    void update(const LfoSpec& spec) {
+        spec_ = spec;
+        inc_ = lfo_rate_hz(spec.rate) / sr_;
+        const int d = spec_.delay_byte > 100 ? 100 : spec_.delay_byte;
+        gate_step_ = kLfoFadeStep[d >> 3] * (1.0f / 256.0f) * (kTickHz / sr_);
+    }
+
     // Sync mode 2: any new note in the tone restarts this LFO's phase and
     // its delay in the voices already sounding.
     void retrigger() {

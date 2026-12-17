@@ -58,6 +58,7 @@ struct D50Engine::Impl
     const UserWaveSet* userWaves = nullptr;
     uint8_t raw[kPatchBytes] {};
     bool haveRaw = false, configured = false;
+    bool pristine = true;      // nothing rendered since reset(): a new patch loads as if fresh
     d5::PatchSpec spec {};
 
     // Key state per tone: bit 0 the key is down, bit 1 it was released under the hold pedal.
@@ -118,12 +119,16 @@ struct D50Engine::Impl
                 s.solo_upper = m.soloUpper;
                 s.solo_lower = m.soloLower;
                 break;
-            case KeyMode::Separate: s.key_mode = d5::KeyMode::kSplit; break;
+            case KeyMode::Separate:
+                s.key_mode = d5::KeyMode::kSplit;
+                s.solo_upper = m.soloUpper;   // SEPARATE-S: each tone one voice
+                s.solo_lower = m.soloLower;
+                break;
         }
         holdMode = std::min<int> (pb[kHoldMode], 2);
         sepRxChannel = pb[kSepRxChannel] <= 16 ? pb[kSepRxChannel] : 0;
         spec = s;
-        if (! configured)
+        if (! configured || pristine)
         {
             patch.configure (spec, (float) kChipRate);
             configured = true;
@@ -173,6 +178,10 @@ void D50Engine::reset() noexcept
     d.out.reset();
     std::memset (d.keys, 0, sizeof (d.keys));
     d.sustain = false;
+    d.pristine = true;
+    // silence() returns the voices to their power-on state; the wheel, bender and aftertouch keep
+    // the positions the host last sent, so they are handed to the voices again.
+    if (d.configured) d.applyLiveControls();
 }
 
 void D50Engine::setPatch (const uint8_t* raw448) noexcept
@@ -309,6 +318,7 @@ void D50Engine::render (float* L, float* R, int n) noexcept
 {
     auto& d = *impl;
     if (n <= 0) return;
+    d.pristine = false;
     float tl[256], tr[256];
     int done = 0;
     while (done < n)

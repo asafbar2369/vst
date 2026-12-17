@@ -60,6 +60,8 @@ public:
     // click on every one of them.
     void reconfigure(const ToneSpec& spec) {
         spec_ = spec;
+        // [IA-LA D-50 modification] The shared LFOs take the new values too.
+        for (int i = 0; i < 3; ++i) lfo_[i].update(spec.voice.lfo[i]);
         eq_.retune(spec.eq, sr_);
         chorus_.set_type(spec.chorus.type);
         chorus_.set_rate(spec.chorus.rate);
@@ -354,16 +356,35 @@ public:
     // lines, so it happens only then.
     void reconfigure(const PatchSpec& spec) {
         const bool mode_changed = spec.key_mode != spec_.key_mode;
+        const bool solo_changed = spec.solo != spec_.solo || spec.solo_upper != spec_.solo_upper
+                                  || spec.solo_lower != spec_.solo_lower;
         const int old_type = spec_.reverb.type;
         spec_ = spec;
         upper_.reconfigure(spec.upper);
         lower_.reconfigure(spec.lower);
         if (spec.reverb.type != old_type) reverb_.configure(spec.reverb, sr_);
         else reverb_.set_balance(spec.reverb.balance);
-        if (mode_changed) {
-            upper_.set_voice_limit(spec.key_mode == KeyMode::kWhole ? 16 : 8);
-            lower_.set_voice_limit(8);
+        if (mode_changed || solo_changed) apply_voice_limits();
+    }
+
+    // [IA-LA D-50 modification] The pool as the key mode cuts it, and a
+    // solo tone (the -S modes) owns exactly one slot: the cut in
+    // solo_cut() frees it and the next note takes the same slot back, so
+    // portamento glides from the previous note's pitch word (the slot's
+    // slew, see Voice::note_on). Upstream gave a solo tone the full pool,
+    // so each solo note landed on a cold slot and never glided.
+    void apply_voice_limits() {
+        int up = 8, lo = 8;
+        switch (spec_.key_mode) {
+            case KeyMode::kWhole: up = spec_.solo ? 1 : 16; break;
+            case KeyMode::kDual:  up = lo = spec_.solo ? 1 : 8; break;
+            case KeyMode::kSplit:
+                up = spec_.solo_upper ? 1 : 8;
+                lo = spec_.solo_lower ? 1 : 8;
+                break;
         }
+        upper_.set_voice_limit(up);
+        lower_.set_voice_limit(lo);
     }
 
     // Everything quiet, and the effect lines emptied (see Tone::silence).
@@ -384,8 +405,7 @@ public:
         // The sixteen-slot pool, cut the way the key mode cuts it: whole
         // gives all of them to the upper tone (the D-50's sixteen-note
         // polyphony), every other mode gives eight to each (its eight).
-        upper_.set_voice_limit(spec.key_mode == KeyMode::kWhole ? 16 : 8);
-        lower_.set_voice_limit(8);
+        apply_voice_limits();
     }
 
     void note_on(int note, float velocity) {
@@ -690,7 +710,10 @@ private:
 
     // A solo side ends its previous note when a new one arrives.
     void solo_cut(int side, int note) {
-        if (solo_note_[side] >= 0 && solo_note_[side] != note) {
+        // [IA-LA D-50 modification] The same key struck again is cut too:
+        // with one slot there is nowhere else for it to go.
+        (void) note;
+        if (solo_note_[side] >= 0) {
             if (side == 0) upper_.note_off(solo_note_[side], true);
             else lower_.note_off(solo_note_[side], true);
         }

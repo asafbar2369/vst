@@ -43,7 +43,14 @@ public:
         outRate = hostRate;
         step = kChipRate / hostRate;
         bypass = std::abs (hostRate - kChipRate) < 1.0e-6;
-        buildKernel (zeroOrderHold);
+        // The kernel depends only on the rate and the hold switch; hosts call prepare often (FL
+        // Studio on every transport start in some setups), so an unchanged one is kept.
+        if (! bypass && (hostRate != kernelRate || zeroOrderHold != kernelZoh))
+        {
+            buildKernel (zeroOrderHold);
+            kernelRate = hostRate;
+            kernelZoh = zeroOrderHold;
+        }
         reset();
     }
 
@@ -178,5 +185,7 @@ private:
     double step = 1.0;
     double outRate = kChipRate;
     bool bypass = false;
+    double kernelRate = 0.0;   // rate and hold switch the kernel was last built for
+    bool kernelZoh = false;
 };
 } // namespace dc
