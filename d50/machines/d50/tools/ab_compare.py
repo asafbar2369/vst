@@ -2,7 +2,7 @@
 """Measured comparison of a render against a reference recording of a real D-50.
 
     python3 ab_compare.py REFERENCE TEST [--name LABEL] [--json out.json] [--plot out.png]
-                          [--f0 HZ] [--release SEC]
+                          [--f0 HZ] [--release SEC] [--window T0 T1]
 
 REFERENCE is the hardware recording, TEST the engine's render of the same patch, notes,
 velocity and controllers (tools/la_render or the plug-in). Any format libsndfile reads (WAV,
@@ -14,13 +14,22 @@ Reported, each with the TEST minus REFERENCE difference:
   spectrum     1/6-octave long-term spectrum after loudness matching: mean and worst band, dB
   tuning       cross-correlation of the two log-frequency spectra: offset in cents (a wrong sample
                rate or pitch law moves the whole spectrum by one factor)
-  harmonics    levels of harmonics 1..16 relative to the fundamental, when --f0 is given
+  harmonics    levels of harmonics 1..16 relative to the fundamental, when --f0 is given; over
+               the whole note, or only from T0 to T1 seconds after the onset with --window
   envelope     5 ms RMS envelope: time to peak, 10-90 % attack, decay to -10 / -20 dB, and the
                mean absolute dB difference of the aligned envelopes
-  centroid     spectral centroid over time: mean and the largest difference
+  centroid     power-weighted spectral centroid over time: mean (weighted by frame energy) and
+               the largest difference
   pitch        f0 track (when --f0 is given): median offset and vibrato depth, cents
   stereo       inter-channel correlation and side/mid ratio
   tail         decay rate of the last part (reverb/release), dB per second, and its T60
+
+A recording has a noise floor (hiss, hum, codec noise) where a render is silent. It is measured
+on the reference before its onset (at least 25 ms of lead-in are needed; without them nothing is
+left out), and everything that would compare that noise with the render's silence is left out:
+spectrum bands less than 10 dB above the lead-in's spectrum, envelope frames less than 10 dB
+above its level (the test envelope is floored there too), and centroid frames more than 40 dB
+under either peak. What was left out is reported (noise_floor_db, bands_dropped).
 
 Nothing here decides "same" or "different": the numbers go into the comparison report, with
 the listening result next to them.
@@ -116,20 +125,28 @@ def tuning_offset_cents(a, b, sr, max_cents=200):
             c = np.dot(la[: lag], lb[-lag:])
         if c > best_c:
             best_c, best = c, lag
-    return float(-best)
+    # la[j + lag] lines up with lb[j]: a test spectrum `lag` cents above the reference's.
+    return float(best)
 
 
-def harmonics(mono, sr, f0, count=16):
+def harmonics(mono, sr, f0, count=16, search_cents=40.0):
+    """Levels of harmonics 1..count re the fundamental: the spectral peak within +-search_cents
+    of each multiple of f0, so a few cents of detune or vibrato do not read as a missing harmonic."""
     n = len(mono)
-    w = np.hanning(n)
+    if n < 16:
+        return np.zeros(1)
+    w = np.blackman(n)
+    size = 1 << int(math.ceil(math.log2(n * 4)))
+    mag = np.abs(np.fft.rfft((mono - mono.mean()) * w, size))
+    freqs = np.fft.rfftfreq(size, 1 / sr)
+    k = 2 ** (search_cents / 1200)
     out = []
     for h in range(1, count + 1):
         f = f0 * h
-        if f >= sr / 2:
+        if f * k >= sr / 2:
             break
-        t = np.arange(n) / sr
-        z = np.sum(w * mono * np.exp(-2j * math.pi * f * t))
-        out.append(abs(z))
+        band = (freqs >= f / k) & (freqs <= f * k)
+        out.append(mag[band].max() if band.any() else 0.0)
     out = np.array(out)
     return 20 * np.log10(out / (out[0] + 1e-30) + 1e-12)
 
@@ -170,12 +187,23 @@ def envelope_times(env_db, frame_ms=5.0):
     }
 
 
-def centroid_track(mono, sr):
+def centroid_track(mono, sr, noise=None):
+    """Per-frame power-weighted spectral centroid and frame energy. With `noise` (a lead-in of the
+    same recording), its mean power per bin is subtracted first, so hiss does not lift the centroid."""
     f, t, s = signal.stft(mono, sr, nperseg=2048, noverlap=1536)
-    mag = np.abs(s)
-    tot = mag.sum(axis=0)
-    c = (f[:, None] * mag).sum(axis=0) / (tot + 1e-20)
-    return c[tot > tot.max() * 1e-3] if tot.size else c
+    pw = np.abs(s) ** 2
+    if noise is not None and noise.size >= 2048:
+        _, _, sn = signal.stft(noise, sr, nperseg=2048, noverlap=1536)
+        pw = np.maximum(pw - (np.abs(sn) ** 2).mean(axis=1)[:, None], 0.0)
+    tot = pw.sum(axis=0)
+    c = (f[:, None] * pw).sum(axis=0) / (tot + 1e-30)
+    return c, tot
+
+
+def lead_in(mono, sr, onset_at, guard_ms=5.0, min_ms=25.0):
+    """The recording before its onset, less a guard: its noise floor, or nothing if too short."""
+    end = onset_at - int(sr * guard_ms / 1000)
+    return mono[:end] if end >= int(sr * min_ms / 1000) else mono[:0]
 
 
 def tail_decay(env_db, frame_ms=5.0, start_frac=0.6):
@@ -198,11 +226,12 @@ def stereo(x):
     return corr, ratio
 
 
-def compare(ref_path, test_path, f0=None, release=None):
+def compare(ref_path, test_path, f0=None, release=None, window=None):
     ref, sr = load(ref_path)
     tst, _ = load(test_path, sr)
     rm, tm = ref.mean(axis=1), tst.mean(axis=1)
     o1, o2 = onset(rm, sr), onset(tm, sr)
+    noise = lead_in(rm, sr, o1)
     n = min(len(rm) - o1, len(tm) - o2)
     ref, tst = ref[o1: o1 + n], tst[o2: o2 + n]
     rm, tm = rm[o1: o1 + n], tm[o2: o2 + n]
@@ -220,6 +249,20 @@ def compare(ref_path, test_path, f0=None, release=None):
     _, lt = band_spectrum(tm, sr)
     d = lt - lr
     keep = lr > lr.max() - 60
+    er, et = rms_envelope(rm, sr), rms_envelope(tm, sr)
+    floor = -300.0
+    if noise.size:
+        # The lead-in was measured before loudness matching; so was er.
+        floor = float(np.median(rms_envelope(noise, sr)))
+    if noise.size >= 512:
+        # Average power per band of the lead-in, the same scale as the note's.
+        cq, lq = band_spectrum(noise, sr)
+        lq = np.interp(c, cq, lq) if cq.size else np.full_like(lr, -300.0)
+        above = lr > lq + 10.0
+        out["bands_dropped"] = int(np.sum(keep & ~above))
+        keep &= above
+    if not keep.any():
+        keep = lr > lr.max() - 60
     out["spectrum"] = {
         "mean_abs_band_diff_db": float(np.mean(np.abs(d[keep]))),
         "worst_band_hz": float(c[keep][np.argmax(np.abs(d[keep]))]),
@@ -228,23 +271,30 @@ def compare(ref_path, test_path, f0=None, release=None):
     }
     out["tuning_offset_cents"] = tuning_offset_cents(tm, rm, sr)
 
-    er, et = rms_envelope(rm, sr), rms_envelope(tm, sr)
     m = min(er.size, et.size)
-    active = er[:m] > er.max() - 50
+    out["noise_floor_db"] = (floor - float(er.max())) if floor > -300.0 else None
+    active = (er[:m] > er.max() - 50) & (er[:m] > floor + 10.0)
     out["envelope"] = {
         "reference": envelope_times(er),
         "test": envelope_times(et),
-        "mean_abs_diff_db": float(np.mean(np.abs(et[:m][active] - er[:m][active]))) if active.any() else None,
+        "mean_abs_diff_db": float(np.mean(np.abs(np.maximum(et[:m], floor)[active] - er[:m][active]))) if active.any() else None,
     }
-    cr, ct = centroid_track(rm, sr), centroid_track(tm, sr)
+    (cr, wr), (ct, wt) = centroid_track(rm, sr, noise), centroid_track(tm, sr)
     k = min(cr.size, ct.size)
+    both = (wr[:k] > wr.max() * 1e-4) & (wt[:k] > wt.max() * 1e-4) if k else np.zeros(0, bool)
+    wmean = lambda c, w: float(np.sum(c * w) / np.sum(w)) if np.sum(w) > 0 else None
     out["centroid"] = {
-        "reference_mean_hz": float(cr.mean()) if cr.size else None,
-        "test_mean_hz": float(ct.mean()) if ct.size else None,
-        "largest_diff_hz": float(np.max(np.abs(ct[:k] - cr[:k]))) if k else None,
+        "reference_mean_hz": wmean(cr[:k][both], wr[:k][both]) if both.any() else None,
+        "test_mean_hz": wmean(ct[:k][both], wt[:k][both]) if both.any() else None,
+        "largest_diff_hz": float(np.max(np.abs(ct[:k][both] - cr[:k][both]))) if both.any() else None,
     }
     if f0:
-        hr, ht = harmonics(rm, sr, f0), harmonics(tm, sr, f0)
+        if window:
+            a0, a1 = int(window[0] * sr), int(window[1] * sr)
+            hr, ht = harmonics(rm[a0:a1], sr, f0), harmonics(tm[a0:a1], sr, f0)
+            out["harmonics_window_s"] = list(window)
+        else:
+            hr, ht = harmonics(rm, sr, f0), harmonics(tm, sr, f0)
         h = min(hr.size, ht.size)
         out["harmonics_db_re_fundamental"] = {"reference": hr[:h].round(2).tolist(), "test": ht[:h].round(2).tolist(),
                                               "diff": (ht[:h] - hr[:h]).round(2).tolist()}
@@ -295,8 +345,10 @@ def main():
     ap.add_argument("--plot")
     ap.add_argument("--f0", type=float)
     ap.add_argument("--release", type=float, help="seconds from onset where the key was released")
+    ap.add_argument("--window", type=float, nargs=2, metavar=("T0", "T1"),
+                    help="measure the harmonics only from T0 to T1 seconds after the onset")
     a = ap.parse_args()
-    res, data = compare(a.reference, a.test, a.f0, a.release)
+    res, data = compare(a.reference, a.test, a.f0, a.release, a.window)
     res["name"] = a.name
     if a.json:
         with open(a.json, "w") as f:
