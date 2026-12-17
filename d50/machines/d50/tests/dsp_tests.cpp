@@ -298,6 +298,48 @@ void testPcm()
     }
 }
 
+// Power-weighted spectral centroid of [t0, t1) seconds of a render, by DFT over a Hann window.
+double centroidHz (const std::vector<float>& x, double rate, double t0, double t1)
+{
+    constexpr double kTwoPi = 6.283185307179586;
+    const size_t a = size_t (t0 * rate), n = size_t ((t1 - t0) * rate);
+    double num = 0, den = 0;
+    for (size_t k = 1; k < n / 2; k += 2)       // every other bin is plenty for a centroid
+    {
+        double re = 0, im = 0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (kTwoPi * double (i) / double (n));
+            const double ph = kTwoPi * double (k) * double (i) / double (n);
+            re += w * x[a + i] * std::cos (ph);
+            im -= w * x[a + i] * std::sin (ph);
+        }
+        const double pw = re * re + im * im, f = double (k) * rate / double (n);
+        num += f * pw;
+        den += pw;
+    }
+    return den > 0 ? num / den : 0.0;
+}
+
+void testTvfEnvelope()
+{
+    std::puts ("\nTVF envelope: the firmware's byte, one cutoff unit per unit (a real D-50: Soundtrack's Lower tone)");
+    // Soundtrack's Lower partial in miniature: narrow pulse, cutoff 37, envelope depth 100 falling from
+    // L1 100 to 0 over T2 63, no velocity term. On the hardware its brightness falls from the
+    // first frames (1556 -> 1197 Hz between 0.1 and 0.4 s at C4); with the envelope at twice the
+    // byte, as upstream calibrated on Roland's software, it sits clamped at the ceiling instead.
+    uint8_t p[448];
+    testpatch::singlePartial (p, false);
+    uint8_t* b = testpatch::partial (p, testpatch::kUpper, 0);
+    b[8] = 100; b[13] = 37; b[18] = 100; b[19] = 0;   // narrowest pulse, as Soundtrack's PW 82 at velocity
+    const uint8_t t[5] = { 0, 63, 0, 0, 69 }, l[5] = { 100, 0, 0, 0, 0 };
+    for (int i = 0; i < 5; ++i) { b[22 + i] = t[i]; b[27 + i] = l[i]; }
+    dc::D50Engine e;
+    const auto r = render (e, p, { 67 }, 0.6, 32000);
+    const double early = centroidHz (r.l, 32000, 0.05, 0.15), later = centroidHz (r.l, 32000, 0.30, 0.40);
+    check (later < 0.92 * early, fmt ("G4: centroid %.0f Hz at 0.05-0.15 s, %.0f Hz at 0.30-0.40 s: falling from the start (at twice the byte it holds still at the ceiling)", early, later));
+}
+
 void testPolyphony()
 {
     std::puts ("\nVoices: 16 in WHOLE, 8 per tone otherwise; a full pool drops the new note (IC25 0x2DA1, no stealing)");
@@ -760,6 +802,7 @@ int main (int argc, char** argv)
     testPitch();
     testSawOctave();
     testPulseWidth();
+    testTvfEnvelope();
     testRing();
     testPcm();
     testPolyphony();

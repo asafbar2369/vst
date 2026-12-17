@@ -36,6 +36,19 @@
 #include "d5_engine/d5_mod.h"
 #include "d5_engine/d5_mod.h"
 
+// [IA-LA D-50 modification] Cutoff units per unit of the firmware's TVF
+// envelope byte (see env_units_ in SynthPartial, where a note starts).
+// Upstream uses 2, calibrated on Roland's D-50 VST. Recordings of a real
+// D-50 (Synthmania, Soundtrack's Lower tone, cutoff 37 with depth 100, dry,
+// C3-C6) follow the firmware's own byte, 1: the centroid at C4 sweeps
+// 1556 -> 952 Hz over the first half second on the hardware, 1619 -> 1280
+// at 1 and a clamped 2070 -> 2451 at 2; the long-term centroids at C3-C6
+// are 245/493/933/1859 Hz on the hardware, 314/567/1150/1907 at 1 and
+// 684/1019/2528/4036 at 2. Define 2.0f for upstream's reading.
+#ifndef D5_TVF_ENV_SCALE
+#define D5_TVF_ENV_SCALE 1.0f
+#endif
+
 namespace d5 {
 
 enum class Waveform : uint8_t { kSquare = 0, kSawtooth = 1 };
@@ -138,7 +151,9 @@ public:
         // 22 and 15. The base register itself is one unit per unit
         // (2 * panel + 54 lands where the VST's cutoff sweep lands), so the
         // factor belongs to the envelope path alone.
-        env_units_ = 2.0f * spec.tvf_env_depth * 100.0f * (109.0f / 64.0f)
+        // [IA-LA D-50 modification] The real machine sides with the byte,
+        // not the VST: D5_TVF_ENV_SCALE above, 1 by default.
+        env_units_ = D5_TVF_ENV_SCALE * spec.tvf_env_depth * 100.0f * (109.0f / 64.0f)
                      * velTerm * (100.0f / 256.0f) * 0.01f;
         // env_units_ is "chip units per unit of envelope level" -- the
         // Env5 output 0..1 scales it below.
