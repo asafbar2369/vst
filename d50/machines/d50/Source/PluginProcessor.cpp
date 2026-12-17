@@ -207,6 +207,7 @@ bool La50Processor::handleModelSysEx (const d50::Message& msg, bool fromFile) no
     switch (msg.command)
     {
         case d50::kDT1:
+        case d50::kDAT:   // handshake data has the DT1 layout; this unit cannot answer ACK
         {
             if (msg.dataLength <= 0 || !area.isAddressRange (msg.address, uint32_t(msg.dataLength))) return false;
             bool any = false;
@@ -418,7 +419,12 @@ int La50Processor::importSysExData (const void* data, size_t size)
         d50::Message msg;
         const auto result=d50::parse(raw,length,msg);
         if (result==d50::ParseResult::NotRoland || result==d50::ParseResult::WrongModel) return;
-        if (result!=d50::ParseResult::Ok || msg.command!=d50::kDT1 || msg.dataLength<=0) { bad=true; return; }
+        if (result!=d50::ParseResult::Ok) { bad=true; return; }
+        // A dump captured from a handshake transfer (D-50/D-550 Bulk Dump with a librarian)
+        // carries its data as DAT, framed by WSD/RQD, ACK and EOD: the frames carry no data.
+        if (msg.command==d50::kWSD || msg.command==d50::kRQD || msg.command==d50::kRQ1 ||
+            msg.command==d50::kACK || msg.command==d50::kEOD) return;
+        if ((msg.command!=d50::kDT1 && msg.command!=d50::kDAT) || msg.dataLength<=0) { bad=true; return; }
         if (msg.address>=d50::kReverbBase && msg.address+uint32_t(msg.dataLength)<=d50::kMemoryEnd) {
             // Keep user effects verbatim for file round trips. Their DSP code is not run.
             if (effects.getSize()+length>65536) { bad=true; return; }

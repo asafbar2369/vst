@@ -75,6 +75,18 @@ static void testD50(int argc, char** argv)
     }
     auto temp=p->exportD50TempAsSysEx();
     check(p->importSysExData(temp.getData(),temp.getSize())==2 && temp==p->exportD50TempAsSysEx(),"temporary area DT1 round trip");
+    {
+        // The same data as a handshake capture: WSD, the messages as DAT, EOD.
+        juce::MemoryBlock hs;
+        const uint8_t wsd[]={0xf0,0x41,0x00,0x14,0x40,0x00,0x00,0x00,0x00,0x03,0x40,0x3d,0xf7};
+        hs.append(wsd,sizeof wsd);
+        auto dat=temp;
+        for(size_t i=0;i+4<dat.getSize();++i) if(uint8_t(dat[i])==0xf0 && uint8_t(dat[i+4])==0x12) dat[i+4]=char(0x42);
+        hs.append(dat.getData(),dat.getSize());
+        const uint8_t eod[]={0xf0,0x41,0x00,0x14,0x45,0xf7};
+        hs.append(eod,sizeof eod);
+        check(p->importSysExData(hs.getData(),hs.getSize())==2 && temp==p->exportD50TempAsSysEx(),"handshake capture (WSD, DAT, EOD) imports like DT1");
+    }
     auto corrupt=temp;
     corrupt[8]^=1;
     check(p->importSysExData(corrupt.getData(),corrupt.getSize())==0 && temp==p->exportD50TempAsSysEx(),"checksum rejection, state intact");
