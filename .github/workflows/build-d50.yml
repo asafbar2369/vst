@@ -1,0 +1,78 @@
+name: Build IA-LA D-50 (Windows x64)
+
+# Builds the D-50 machine of the Lemus tree in d50/ with NO private material: no PCM ROM, no
+# factory banks, no panel photograph (1-byte placeholders stand in). The plug-in it produces
+# finds the user's own PCM ROM dump at run time (Lemus ROM folder); without one, PCM partials
+# stay silent. Nothing here downloads or embeds Roland data.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'claude/**' ]
+    paths: [ 'd50/**', '.github/workflows/build-d50.yml' ]
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure (Visual Studio 2022, x64)
+        run: cmake -S d50 -B build -G "Visual Studio 17 2022" -A x64 -DLEMUS_COPY_PLUGINS=OFF -DLEMUS_MACHINES=d50 -DLEMUS_TOOLS=ON -DBUILD_TESTING=ON
+
+      - name: Build VST3, standalone, tests and the headless host
+        run: cmake --build build --config Release --parallel --target plugin_d50_VST3 plugin_d50_Standalone lemustest_d50 d50host d50_dsp_tests la_render
+
+      - name: Engine DSP tests
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Filter d50_dsp_tests.exe -Recurse | Select-Object -First 1
+          & $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Machine checks (processor, GUI, SysEx, MIDI)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Filter lemustest_d50.exe -Recurse | Select-Object -First 1
+          & $exe.FullName --d50
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Render through the built VST3 (headless host)
+        shell: pwsh
+        run: |
+          $host_ = Get-ChildItem -Path build -Filter d50host.exe -Recurse | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
+          & $host_.FullName $plugin.FullName "$PWD\render-check.wav"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate VST3 with pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive -Path pluginval.zip -DestinationPath pluginval
+          $validator = Get-ChildItem -Path pluginval -Filter pluginval.exe -Recurse | Select-Object -First 1
+          if (-not $validator) { throw "pluginval.exe was not found in the release archive" }
+          $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
+          & $validator.FullName --strictness-level 5 --validate $plugin.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package VST3 and standalone
+        shell: pwsh
+        run: |
+          $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
+          $app = Get-ChildItem -Path build -Filter "ia-la-d50.exe" -Recurse | Where-Object { $_.FullName -match "Standalone" } | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item -Recurse $plugin.FullName package/
+          if ($app) { Copy-Item $app.FullName package/ }
+          Copy-Item d50/machines/d50/ENGINE.md, d50/machines/d50/THIRD_PARTY.md package/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path package/* -DestinationPath IA-LA-D50-Windows-x64-noROM.zip -Force
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: IA-LA-D50-Windows-x64-noROM
+          path: IA-LA-D50-Windows-x64-noROM.zip
+          if-no-files-found: error
+          retention-days: 14
