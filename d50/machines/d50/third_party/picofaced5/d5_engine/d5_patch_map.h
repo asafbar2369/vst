@@ -196,7 +196,7 @@ inline float keyfollow_ratio(uint8_t v, int limit) {
 // Filled once at boot by install_loop_ram(); until then every reference
 // falls back to the blob, so the host tools work unchanged without it.
 struct LoopRamMap {
-    const int16_t* base = nullptr;
+    const PcmWord* base = nullptr;
     uint32_t start[kPcmCount] = {};
 };
 inline LoopRamMap g_loop_ram{};
@@ -217,7 +217,7 @@ constexpr uint32_t loop_ram_words() {
     return n;
 }
 
-inline bool install_loop_ram(const int16_t* blob, int16_t* ram, uint32_t cap) {
+inline bool install_loop_ram(const PcmWord* blob, PcmWord* ram, uint32_t cap) {
     uint32_t used = 0;
     for (int i = 0; i < kPcmCount; ++i) {
         const PcmSample& smp = kPcmSamples[i];
@@ -232,7 +232,7 @@ inline bool install_loop_ram(const int16_t* blob, int16_t* ram, uint32_t cap) {
 }
 
 inline void map_partial(const uint8_t* p, int index, VoiceSpec& v,
-                        const int16_t* blob) {
+                        const PcmWord* blob) {
     // ---- wave generator
     // 0..72 = C1..C7 per the parameter list; neutral at 36 is proven, not
     // guessed: ic25 0x0357-0x03E3 builds the pitch constant as
@@ -454,7 +454,7 @@ inline void map_common(const uint8_t* c, ToneSpec& tone) {
 }
 
 // Turns 448 raw bytes into a playable patch. `blob` is the decoded PCM space.
-inline PatchSpec patch_from_bytes(const uint8_t* patch, const int16_t* blob) {
+inline PatchSpec patch_from_bytes(const uint8_t* patch, const PcmWord* blob) {
     PatchSpec p;
 
     map_partial(patch_block(patch, kBlkUpperP1), 0, p.upper.voice, blob);

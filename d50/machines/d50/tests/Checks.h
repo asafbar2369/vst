@@ -24,10 +24,11 @@ static void testD50(int argc, char** argv)
     }
     for(int mode:{0,1}) {
         auto engine=std::make_unique<dc::D50Engine>();
-        dc::D50Params params;
-        params.patch.keyMode=mode;
+        uint8_t raw[d50::kTempSize] {};
+        params::writeInitD50Tone(raw);
+        raw[384+18]=uint8_t(mode);
         engine->prepare(48000,128);
-        engine->setParams(params);
+        engine->setPatch(raw);
         for(int i=0;i<32;++i) engine->noteOn(40+i,.8f);
         check(engine->activeVoiceCount()==(mode?8:16),mode?"dual limited to 8 voices":"whole limited to 16 voices");
     }
@@ -36,9 +37,9 @@ static void testD50(int argc, char** argv)
     check(la50pcm::decodeWord(0x7fff)==1.f && la50pcm::decodeWord(0xffff)==-1.f &&
           la50pcm::decodeWord(0)>0 && la50pcm::decodeWord(0)<.00002f,"log PCM decoder vectors");
     {
-        auto bank=std::make_unique<dc::UserWaveSet>();
-        bank->d50[0].data={.8f,.8f,.8f,.8f}; bank->d50[0].loop=true;
-        auto custom=std::make_unique<La50Processor>(std::move(bank));
+        auto pcm=std::make_unique<dc::PcmSpace>();
+        pcm->words.assign(dc::PcmSpace::kWords,.8f);
+        auto custom=std::make_unique<La50Processor>(std::move(pcm));
         custom->prepareToPlay(48000,64);
         custom->setD50ByteFromUi(138,5);
         custom->setD50ByteFromUi(7,0); custom->setD50ByteFromUi(71,0);
@@ -47,28 +48,7 @@ static void testD50(int argc, char** argv)
         custom->processBlock(b,m);
         check(custom->hasPcmRom() && b.getMagnitude(0,1024)>0.00001f,"synthetic PCM fixture routed through both PCM partials");
     }
-    for(int rate:{44100,48000,96000}) {
-        dc::ProgramFx fx;
-        fx.prepare(float(rate));
-        std::vector<float> l(size_t(rate),0.f), r(l), a(l), b(l);
-        l[0]=1; r[0]=.8f;
-        bool valid=true, exact=true;
-        for(int j=0;j<32;++j) {
-            fx.process(j,l.data(),r.data(),a.data(),b.data(),rate);
-            const auto& spec=dc::ProgramFx::table[j];
-            float peak=0;
-            for(size_t i=0;i<a.size();++i) {
-                valid=valid && std::isfinite(a[i]) && std::isfinite(b[i]);
-                peak=std::max(peak,std::abs(a[i]));
-            }
-            valid=valid && peak>1.e-7f;
-            if(spec.kind==dc::ProgramFx::delay || spec.kind==dc::ProgramFx::cross) {
-                auto first=[](const auto& v) {return std::find_if(v.begin(),v.end(),[](float x){return std::abs(x)>1.e-6f;})-v.begin();};
-                exact=exact && first(a)==std::lround(double(spec.leftMs)*rate/1000.) && first(b)==std::lround(double(spec.rightMs)*rate/1000.);
-            }
-        }
-        check(valid,String(rate)+" Hz, finite non-silent impulse responses for all 32 FX slots");
-        check(exact,String(rate)+" Hz, nine delay programs start at nominal sample on both channels");
+    for(int rate:{32000,44100,48000,96000}) {
         p->prepareToPlay(rate,64);
         AudioBuffer<float> out(2,2048); MidiBuffer m;
         m.addEvent(MidiMessage::noteOn(1,60,uint8_t(100)),37);
@@ -124,11 +104,14 @@ static void testD50(int argc, char** argv)
     std::printf("Changed patch bytes %d / 28672\n",mismatches);
     check(mismatches==0,"preserve raw factory patch data");
     check(p->getD50PatchName().containsIgnoreCase("Fantasia"),"first complete bank slot recalled");
-    int complete=0,sounding=0,finite=0;
+    int complete=0,sounding=0,finite=0,synthSlots=0;
     float maximum=0;
     for(int s=0;s<64;++s) {
         if(!p->isImportedBankSlotComplete(s)||!p->loadImportedBankSlot(s)) continue;
         ++complete;
+        // Without the PCM ROM only synth partials sound: a slot is expected to be audible when a
+        // tone it plays has one (structures 1..5; 6 and 7 are PCM + PCM).
+        const bool hasSynth=p->getD50Byte(128+10)<5 || (p->getD50Byte(384+18)%4!=0 && p->getD50Byte(320+10)<5);
         p->prepareToPlay(48000,256);
         AudioBuffer<float> b(2,48000); MidiBuffer midi;
         midi.addEvent(MidiMessage::noteOn(1,60,uint8_t(100)),0);
@@ -138,12 +121,13 @@ static void testD50(int argc, char** argv)
         bool sane=true;
         for(int i=0;i<48000;++i) sane=sane&&std::isfinite(b.getSample(0,i))&&std::isfinite(b.getSample(1,i));
         finite+=sane;
-        sounding+=peak>1.e-6f;
+        synthSlots+=hasSynth;
+        sounding+=hasSynth && peak>1.e-6f;
         maximum=std::max(peak,maximum);
-        if(peak<=1.e-6f) std::printf("Silent slot %d\n",s+1);
+        if(hasSynth && peak<=1.e-6f) std::printf("Silent slot %d\n",s+1);
     }
-    std::printf("Complete %d, finite %d, audible %d, max peak %.5f\n",complete,finite,sounding,maximum);
-    check(complete==64 && finite==64 && sounding==64,"64 synthetic-PCM slot renders");
+    std::printf("Complete %d, finite %d, with synth partials %d, audible %d, max peak %.5f\n",complete,finite,synthSlots,sounding,maximum);
+    check(complete==64 && finite==64 && sounding==synthSlots,"64 slot renders without the PCM ROM, every synth partial audible");
     MemoryBlock state;
     p->getStateInformation(state);
     auto restored=std::make_unique<La50Processor>();
@@ -158,10 +142,15 @@ static void testD50(int argc, char** argv)
         LemusProcessor personal;
         auto* actual=dynamic_cast<La50Processor*>(personal.machineProcessor());
         if (!actual) { check(false,"private machine instance"); return; }
-        check(actual->hasPcmRom(),"private machine resolves the supplied PCM without external files");
-        auto roms=lemus::romfolder::load(emptyFolder.dir,personal.machine()->roms,nullptr);
-        auto decoded=la50pcm::load(roms.find(la50pcm::image));
-        check(decoded && decoded->countD50()==100,"all 100 ROM map entries decoded");
+        // The PCM checks need the personal build, which embeds the user's own ROM (machine.cmake,
+        // D50PCM.bin). A build without it has nothing to check them against.
+        const bool romBuild=actual->hasPcmRom();
+        if(!romBuild) std::puts("SKIP  PCM ROM checks: this build embeds no PCM ROM (supply private/D50PCM.bin)");
+        if(romBuild) {
+            auto roms=lemus::romfolder::load(emptyFolder.dir,personal.machine()->roms,nullptr);
+            auto decoded=la50pcm::load(roms.find(la50pcm::image));
+            check(decoded && decoded->valid(),"the whole PCM address space decoded");
+        }
         bool changed=false;
         float high=0;
         for(int slot=0;slot<128;++slot) {
@@ -183,7 +172,7 @@ static void testD50(int argc, char** argv)
                 fallback.processBlock(comparison,otherNotes);
                 comparison.addFrom(0,0,audio,0,0,48000,-1.f);
                 const float rms=comparison.getRMSLevel(0,0,48000);
-                std::printf("Fantasia ROM vs synthetic left difference RMS %.6f\n",rms);
+                std::printf("Fantasia ROM vs no ROM left difference RMS %.6f\n",rms);
                 changed=rms>.00001f;
             }
             bool ok=true;
@@ -193,8 +182,11 @@ static void testD50(int argc, char** argv)
             audible+=ok && level>1.e-6f;
         }
         std::printf("Embedded matches %d /128, finite audible %d /128, maximum peak %.6f\n",match,audible,high);
-        check(changed,"Fantasia uses the real PCM signal path");
-        check(match==128 && audible==128 && high<1,"128 integrated bank recalls and one-second renders");
+        check(match==128,"128 integrated bank recalls");
+        if(romBuild) {
+            check(changed,"Fantasia uses the real PCM signal path");
+            check(audible==128 && high<1,"128 one-second renders, all audible, none past full scale");
+        }
     }
     if(argc>=6) {
         lemus::test::RomFolder noRoms;

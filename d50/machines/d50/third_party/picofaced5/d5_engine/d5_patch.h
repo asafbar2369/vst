@@ -193,6 +193,11 @@ public:
     // itself once the real output starts.
     void silence() {
         for (int i = 0; i < kVoices; ++i) {
+            // [IA-LA D-50 modification] Back to the power-on state: the
+            // envelopes keep their last level across note-ons (the chip's
+            // ramps do), so without this a render after a reset started
+            // from whatever the previous one left in the slot.
+            voices_[i] = Voice{};
             active_[i] = false;
             key_[i] = false;
             note_[i] = -1;
@@ -431,6 +436,36 @@ public:
         lower_later(note, 0.0f, false, false);
     }
 
+    // [IA-LA D-50 modification] One tone only. side 0 = Upper, 1 = Lower.
+    // Used for the SEPARATE key modes, where the D-50 plays each tone from
+    // its own MIDI channel, and for Hold Mode U/L, where the pedal keeps
+    // one tone's notes while the other's are released. The Lower keeps its
+    // 128-sample lag (see kLowerLag) on this path too.
+    void note_on_tone(int side, int note, float velocity, bool solo) {
+        bool sounded;
+        if (side == 0) {
+            if (solo) solo_cut(0, note);
+            sounded = upper_.note_on(note, velocity);
+            if (solo) solo_note_[0] = note;
+        } else {
+            lower_later(note, velocity, true, solo);
+            sounded = true;
+        }
+        if (sounded) reverb_.note_activity();
+    }
+    void note_off_tone(int side, int note) {
+        if (side == 0) {
+            upper_.note_off(note);
+            if (note == solo_note_[0]) solo_note_[0] = -1;
+        } else {
+            lower_later(note, 0.0f, false, false);
+        }
+    }
+    int tone_voices_sounding(int side) const {
+        return side == 0 ? upper_.voices_sounding() : lower_.voices_sounding();
+    }
+    const PatchSpec& spec() const { return spec_; }
+
     // Mono fold is the L/MONO jack again: the left side as it ships. In the
     // split output modes the jack would carry only the Lower tone, so there
     // the fold sums both sides -- each tone is mono on its own side, nothing
@@ -495,8 +530,13 @@ public:
                 r = up;
             }
         }
-        l = saturate(l * spec_.volume);
-        r = saturate(r * spec_.volume);
+        // [IA-LA D-50 modification] Linear output. Upstream bends the
+        // signal above -3 dBFS (saturate() below) to protect a fixed-point
+        // I2S DAC; the D-50 has no such stage, and a float plug-in output
+        // has headroom past full scale, so the knee would only colour loud
+        // chords. Kept as a function for the embedded build, unused here.
+        l *= spec_.volume;
+        r *= spec_.volume;
     }
 
     // Sixteen voices plus a reverb tail can ask for more than full scale, and

@@ -22,7 +22,20 @@
 #include "d5_engine/d5_hot.h"
 #include "d5_engine/d5_mod.h"
 
+// [IA-LA D-50 modification] The PCM space may be held as float. The ROM
+// stores a sign and a 15-bit log2 magnitude; requantising its linear value
+// to 16 bits (the Pico's flash blob) loses everything below 2^-15 of full
+// scale, which on the desktop is a precision loss for no benefit. Define
+// D5_PCM_WORD/D5_PCM_SCALE to choose; the default is upstream's int16.
+#ifndef D5_PCM_WORD
+#define D5_PCM_WORD int16_t
+#define D5_PCM_SCALE (1.0f / 32768.0f)
+#endif
+
 namespace d5 {
+
+using PcmWord = D5_PCM_WORD;
+inline constexpr float kPcmWordScale = D5_PCM_SCALE;
 
 // The TVA envelope is the shared five-segment shape; the synth partial uses
 // the same one for its TVF.
@@ -30,10 +43,14 @@ using TvaEnvSpec = Env5Spec;
 using TvaEnv = Env5;
 
 struct PcmSampleRef {
-    const int16_t* data = nullptr;   // whole PCM space
+    const PcmWord* data = nullptr;   // whole PCM space
     uint32_t start = 0;
     uint32_t length = 0;
     bool looped = false;
+    // [IA-LA D-50 modification] Playback rate multiplier, 1 for the ROM.
+    // Only a user-supplied replacement wave (recorded at its own rate and
+    // pitch) sets it; the ROM's f/250 rule below is untouched.
+    float rate_scale = 1.0f;
 };
 
 // The D-50 transposes every PCM sample by one rule, whatever the material.
@@ -70,6 +87,7 @@ public:
         rate_ = f / kPcmPitchRefHz;
         rate_ *= sample_rate > 0.0f ? (32000.0f / sample_rate) : 1.0f;
         rate_ *= detune;
+        rate_ *= s.rate_scale;
         sr_ = sample_rate;
         env_.start(env, sample_rate);
     }
@@ -90,8 +108,8 @@ public:
         // of the signal on VIOLlp, and exactly nothing on Noise, whose last
         // word happens to equal its first.
         const uint32_t j = (i + 1 < s_.length) ? i + 1 : (s_.looped ? 0u : i);
-        const float a = s_.data[s_.start + i] * (1.0f / 32768.0f);
-        const float b = s_.data[s_.start + j] * (1.0f / 32768.0f);
+        const float a = s_.data[s_.start + i] * kPcmWordScale;
+        const float b = s_.data[s_.start + j] * kPcmWordScale;
         const float sample = a + (b - a) * frac_;
 
         advance(rate_ * mod.pitch);

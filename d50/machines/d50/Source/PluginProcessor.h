@@ -11,8 +11,8 @@ class La50Processor : public juce::AudioProcessor, private juce::Timer,
                               private juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    explicit La50Processor (std::unique_ptr<dc::UserWaveSet> pcm = {});
-    bool hasPcmRom() const noexcept { return romWaves != nullptr; }
+    explicit La50Processor (std::unique_ptr<dc::PcmSpace> pcm = {});
+    bool hasPcmRom() const noexcept { return pcmRom != nullptr; }
     ~La50Processor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -119,7 +119,7 @@ private:
     void decodeD50() noexcept;
     bool handleModelSysEx (const d50::Message& msg, bool fromFile) noexcept;
 
-    std::unique_ptr<dc::UserWaveSet> romWaves;
+    std::unique_ptr<dc::PcmSpace> pcmRom;   // decoded PCM ROM; null: PCM partials are silent
     mutable juce::CriticalSection effectLock;
     juce::MemoryBlock effectPackets;
     dc::D50Engine d50;

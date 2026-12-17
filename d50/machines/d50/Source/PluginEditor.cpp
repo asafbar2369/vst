@@ -421,7 +421,7 @@ void FilesPage::refresh()
     {
         const auto folder = proc.getUserWaveFolder();
         waveLabels[e].setText (juce::String ("D-50 PCM waves 1-100: ")
-                                   + (folder == juce::File() ? juce::String (proc.hasPcmRom() ? "PCM ROM" : "synthetic substitutes") : folder.getFullPathName()),
+                                   + (folder == juce::File() ? juce::String (proc.hasPcmRom() ? "PCM ROM" : "silent (no PCM ROM)") : folder.getFullPathName()),
                                juce::dontSendNotification);
         const int n = proc.getUserWaveCount();
         waveCounts[e].setText (juce::String (n) + " from your files", juce::dontSendNotification);
@@ -434,7 +434,7 @@ void FilesPage::refresh()
         t << "Your own waves: put WAV or AIFF files in a folder and choose it above. Each file name must start with the "
              "wave number (for example \"001 Marimba.wav\" for D-50 PCM 1). "
              "The root key is read from the file's sampler data (otherwise middle C), and its sustain loop is used "
-             "(otherwise the file plays once). Numbers without a file use the ROM or a synthetic substitute. Nothing is copied "
+             "(otherwise the file plays once). Numbers without a file use the ROM, or stay silent without one. Nothing is copied "
              "into the plug-in: only the folder location is saved with your project.\n";
         if (status.isNotEmpty()) t << "\n" << status << "\n";
         for (auto& m : proc.getUserWaveMessages()) t << m << "\n";
@@ -768,7 +768,7 @@ void La50Editor::timerCallback()
          << " D-50: " << proc.getD50PatchName().paddedRight (' ', 18)
          << "  VOICES D50:" << proc.getD50ActiveVoices()
          << "  SYSEX ok:" << s.accepted.load() << " bad:" << s.rejected.load() << " ign:" << s.ignored.load()
-         << (proc.hasPcmRom() ? "  PCM ROM" : "  SYNTHETIC PCM") << "  WAV:" << proc.getUserWaveCount();
+         << (proc.hasPcmRom() ? "  PCM ROM" : "  NO PCM ROM") << "  WAV:" << proc.getUserWaveCount();
     if (lastFileMessage.isNotEmpty()) text << "  | " << lastFileMessage;
     display.setText (text, juce::dontSendNotification);
 

@@ -27,10 +27,10 @@ ParamArea::Spec d50Spec()
 
 } // namespace
 
-La50Processor::La50Processor (std::unique_ptr<dc::UserWaveSet> pcm)
+La50Processor::La50Processor (std::unique_ptr<dc::PcmSpace> pcm)
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "La50", params::createLayout()),
-      romWaves (std::move (pcm)), d50Area (d50Spec())
+      pcmRom (std::move (pcm)), d50Area (d50Spec())
 {
     for (auto& b : params::d50Bindings())
         d50Area.bind (apvts.getParameter (b.id), apvts.getRawParameterValue (b.id), b.tempOffset, ParamArea::Kind::Byte);
@@ -96,7 +96,7 @@ void La50Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     pendingBend.store (currentBend.load());
     const int block = juce::jmax (64, samplesPerBlock);
     d50.prepare (sampleRate, block);
-    d50.setPortamento (false);
+    d50.resetPortamento();
     d50.setAftertouch (0);
     d50Buf.setSize (2, block, false, true, false);
     keyEvents.ensureSize (65536);
@@ -109,7 +109,7 @@ void La50Processor::decodeD50() noexcept
 {
     uint8_t raw[d50::kTempSize];
     for (int i = 0; i < d50::kTempSize; ++i) raw[i] = d50Area.get (i);
-    d50.setParams (dc::D50Params::decode (raw));
+    d50.setPatch (raw);
 }
 
 void La50Processor::routeNoteOn (int note, float velocity, int midiChannel) noexcept
@@ -161,7 +161,7 @@ void La50Processor::handleMidi (const juce::MidiMessage& m) noexcept
             d50.setAftertouch (0);
             d50.setSustain (false);
             expression = 1.0f;
-            d50.setPortamento (false);
+            d50.resetPortamento();
             currentMod.store (0); currentBend.store (8192);
         }
         else if (cc >= 123) { d50.allNotesOff(); clearNoteMaps(); } // D-50 doc *2-10: 123-127 = All Notes Off
@@ -297,7 +297,7 @@ void La50Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         wavesInUse.store (waves);
     } while (waves != liveWaves.load());
     d50.setUserWaves (waves);
-    d50.setRomWaves (romWaves.get());
+    d50.setPcm (pcmRom.get());
 
 
     d50Area.applyParameters();

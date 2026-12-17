@@ -1,5 +1,5 @@
 #include "Parameters.h"
-#include "ProgramFx.h"
+#include "ReverbNames.h"
 #include <cstring>
 
 namespace params
@@ -98,7 +98,7 @@ juce::String formatD50Value (int offset, int v)
             case patch::UpperFineTune: case patch::LowerFineTune: return signedText (v - 50);
             case patch::AftertouchBendRange: return signedText (v - 12);
             case patch::OutputMode: return juce::String (v + 1);
-            case patch::ReverbType: return juce::String (v + 1) + " " + dc::ProgramFx::table[std::clamp (v,0,31)].name;
+            case patch::ReverbType: return juce::String (v + 1) + " " + dc::kReverbNames[std::clamp (v,0,31)];
             case patch::ChaseMode: return chase[juce::jlimit (0, 2, v)];
             case patch::MidiTxChannel: return v == 0 ? juce::String ("Basic") : juce::String (v);
             case patch::MidiSepRxChannel: return offOr (v, "OFF");
