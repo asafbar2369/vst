@@ -66,7 +66,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item -Recurse $plugin.FullName package/
           if ($app) { Copy-Item $app.FullName package/ }
-          Copy-Item d50/machines/d50/ENGINE.md, d50/machines/d50/THIRD_PARTY.md package/ -ErrorAction SilentlyContinue
+          Copy-Item d50/machines/d50/ENGINE.md, d50/machines/d50/THIRD_PARTY.md, d50/machines/d50/AB_REPORT.md package/ -ErrorAction SilentlyContinue
           Compress-Archive -Path package/* -DestinationPath IA-LA-D50-Windows-x64-noROM.zip -Force
 
       - name: Upload build
