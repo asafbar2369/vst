@@ -85,6 +85,77 @@ static void testD50(int argc, char** argv)
     AudioBuffer<float> tmp(2,128); MidiBuffer pc; pc.addEvent(MidiMessage::programChange(1,64),18);
     p->processBlock(tmp,pc); p->syncParametersFromD50Temp();
     check(p->getD50PatchName().containsIgnoreCase("Anapad"), "MIDI program change into embedded bank B");
+    {
+        // Every host parameter, as the GUI's knobs, sliders and buttons drive them: the patch knobs
+        // must land in their byte of the temporary area (the engine side of every byte is covered
+        // by d50_dsp_tests --audit), and the mixer, performance and MIDI settings must change what
+        // a held note sounds like.
+        auto r=std::make_unique<La50Processor>();
+        r->setCurrentProgram(0);
+        auto setPlain=[&](const String& id,float v) {
+            auto* prm=r->apvts.getParameter(id);
+            prm->setValueNotifyingHost(prm->convertTo0to1(v));
+        };
+        int wrong=0;
+        for(auto& b:params::d50Bindings()) {
+            const int max=d50::maxValueForTempOffset(b.tempOffset);
+            const int was=r->getD50Byte(b.tempOffset);
+            const int v=(was+max/2+1)%(max+1);
+            setPlain(b.id,float(v));
+            r->prepareToPlay(48000,64);
+            AudioBuffer<float> blk(2,64); MidiBuffer none;
+            r->processBlock(blk,none);
+            if(r->getD50Byte(b.tempOffset)!=v) { ++wrong; std::printf("      %s did not reach byte %d\n",b.id.toRawUTF8(),b.tempOffset); }
+            setPlain(b.id,float(was));
+            r->processBlock(blk,none);
+        }
+        check(wrong==0,String(int(params::d50Bindings().size()))+" patch knobs write their own byte of the temporary area");
+        setPlain("d50_uc_lever",80.f);   // P-Mod lever depth, so the wheel has something to move
+        auto hear=[&] {
+            r->prepareToPlay(48000,256);
+            AudioBuffer<float> b(2,9600); MidiBuffer m;
+            m.addEvent(MidiMessage::noteOn(1,60,uint8_t(100)),0);
+            r->processBlock(b,m);
+            AudioBuffer<float> off(2,256); MidiBuffer m2; m2.addEvent(MidiMessage::allNotesOff(1),0);
+            r->processBlock(off,m2);
+            return b;
+        };
+        auto same=[](const AudioBuffer<float>& a,const AudioBuffer<float>& b) {
+            return std::memcmp(a.getReadPointer(0),b.getReadPointer(0),size_t(a.getNumSamples())*sizeof(float))==0 &&
+                   std::memcmp(a.getReadPointer(1),b.getReadPointer(1),size_t(a.getNumSamples())*sizeof(float))==0;
+        };
+        const auto base=hear();
+        check(base.getMagnitude(0,9600)>.0001f && same(base,hear()),"reference note for the mixer and performance controls");
+        struct Move { const char* id; float to; };
+        const Move moves[]={ {"masterVolume",-12.f},{"d50Level",-12.f},{"d50Pan",40.f},{"d50Transpose",7.f},
+                             {"d50KeyLow",61.f},{"d50KeyHigh",59.f},{"performanceMod",127.f},{"performanceBend",16383.f} };
+        int dead=0;
+        for(auto& mv:moves) {
+            auto* prm=r->apvts.getParameter(mv.id);
+            const float was=prm->convertFrom0to1(prm->getValue());
+            setPlain(mv.id,mv.to);
+            if(same(base,hear())) { ++dead; std::printf("      %s does not change the sound\n",mv.id); }
+            setPlain(mv.id,was);
+        }
+        // The two controllers are latched in the engine until the host sends them again.
+        setPlain("performanceMod",0.f); setPlain("performanceBend",8192.f);
+        check(dead==0 && same(base,hear()),"level, pan, transpose, key zone, master volume, wheel and bend each change the sound");
+        // SysEx receive switch and device number: a DT1 for Total Volume only lands when both allow it.
+        auto sendVolume=[&](int deviceChannel,uint8_t value) {
+            uint8_t msg[32];
+            const auto len=d50::buildDT1(uint8_t(deviceChannel-1),d50::kPatchFactors+uint32_t(d50::patch::TotalVolume),&value,1,msg);
+            AudioBuffer<float> b(2,64); MidiBuffer m; m.addEvent(msg,int(len),0);
+            r->processBlock(b,m);
+            return r->getD50Byte(384+d50::patch::TotalVolume)==value;
+        };
+        setPlain("sysexChannel",1.f); setPlain("sysexRx",1.f);
+        const bool rxOn=sendVolume(1,55);
+        const bool wrongDevice=sendVolume(2,44);
+        setPlain("sysexRx",0.f);
+        const bool rxOff=sendVolume(1,33);
+        setPlain("sysexRx",1.f);
+        check(rxOn && !wrongDevice && !rxOff,"SysEx receive switch and device number gate incoming DT1");
+    }
     if(argc<4) return;
     auto q=std::make_unique<La50Processor>();
     MemoryBlock syx,mid;

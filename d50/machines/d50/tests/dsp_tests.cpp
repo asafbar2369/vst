@@ -1,6 +1,6 @@
 // d50_dsp_tests: engine-level checks of the D-50 sound engine, without JUCE or a plug-in host.
 //
-//   d50_dsp_tests [BANK.syx ...]
+//   d50_dsp_tests [--audit] [BANK.syx ...]
 //
 // Each check states the law it measures and where that law comes from. Banks given on the
 // command line (the user's own factory dumps; never part of the tree) are rendered patch by patch
@@ -12,6 +12,8 @@
 #include "PcmSpace.h"
 #include "TestPatch.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -457,6 +459,235 @@ void testBank (const std::string& path)
     }
     check (finite == 64, fmt ("%.0f of 64 patches finite and bounded; loudest peak %.3f", finite, maxPeak));
 }
+
+// Solo modes (-S) give a tone one voice: a new note takes the same slot back, so portamento glides
+// from the previous note's pitch (the slot's slew, IC25 0x05A7-0x05D1). Warbler Solo and the
+// DUAL-S 8va basses of the factory library rely on it.
+void testSoloPortamento()
+{
+    std::puts ("\nSolo: one voice per tone, and portamento glides from the previous note");
+    uint8_t p[448];
+    testpatch::singlePartial (p, false);
+    p[384 + 18] = 4;     // WHOLE-S
+    p[384 + 20] = 2;     // portamento mode UL
+    p[384 + 28] = 60;    // portamento time
+    dc::D50Engine e;
+    e.prepare (32000, 256);
+    e.setPatch (p);
+    e.setPortamento (true);
+    std::vector<float> l (96000), r (96000);
+    e.noteOn (60, 0.8f);
+    e.render (l.data(), r.data(), 16000);
+    std::fill (l.begin(), l.end(), 0.0f);   // render() adds into the buffers
+    std::fill (r.begin(), r.end(), 0.0f);
+    e.noteOn (72, 0.8f);
+    e.render (l.data(), r.data(), 96000);
+    check (e.activeVoiceCount() == 1, fmt ("WHOLE-S: %.0f voice sounding after a legato pair", e.activeVoiceCount()));
+    const double early = peakFrequency (l, 640, 2048, midiHz (59), midiHz (73), 32000);
+    const double late = peakFrequency (l, 80000, 8192, midiHz (71), midiHz (73), 32000);
+    check (early > midiHz (60) * 1.03 && early < midiHz (72) * 0.97,
+           fmt ("20-84 ms after the second key: %.1f Hz, between C4 %.1f and C5 %.1f", early, midiHz (60), midiHz (72)));
+    check (std::fabs (cents (late, midiHz (72))) < 2.0, fmt ("after the glide: %.2f Hz (C5 %.2f)", late, midiHz (72)));
+}
+
+// An edit to an LFO byte while notes sound must be heard at once (the GUI and SysEx write single
+// bytes into a running patch), not only after the next prepare().
+void testLiveLfoEdit()
+{
+    std::puts ("\nLive edits: an LFO rate change reaches a sounding note");
+    uint8_t p[448];
+    testpatch::singlePartial (p, false);
+    uint8_t* c = testpatch::common (p, testpatch::kUpper);
+    c[22] = 60;            // P-Mod LFO depth: vibrato from LFO-1
+    c[25] = 0;             // LFO-1 triangle
+    c[26] = 40;            // LFO-1 rate
+    c[27] = 0;             // no delay
+    testpatch::partial (p, testpatch::kUpper, 0)[3] = 1;   // WG LFO mode: +1 (follows LFO-1)
+    auto run = [&] (bool edit)
+    {
+        dc::D50Engine e;
+        e.prepare (32000, 256);
+        e.setPatch (p);
+        e.noteOn (69, 0.8f);
+        std::vector<float> l (64000), r (64000);
+        e.render (l.data(), r.data(), 32000);
+        if (edit)
+        {
+            uint8_t q[448];
+            std::memcpy (q, p, 448);
+            testpatch::common (q, testpatch::kUpper)[26] = 80;
+            e.setPatch (q);
+        }
+        e.render (l.data() + 32000, r.data() + 32000, 32000);
+        return l;
+    };
+    const auto a = run (false), b = run (true);
+    double first = 0, second = 0;
+    for (size_t i = 0; i < 32000; ++i) first += std::fabs (a[i] - b[i]);
+    for (size_t i = 32000; i < 64000; ++i) second += std::fabs (a[i] - b[i]);
+    check (first == 0.0 && second > 1.0, fmt ("rate 40 -> 80 mid-note: difference before %.3f, after %.1f", first, second));
+}
+
+// ---- byte audit: every sound-relevant byte of the temporary area must reach the sound ---------------
+// The panel, the GUI and SysEx all edit the same 448 bytes (*4-4..*4-6), so a byte the engine never
+// reads is a dead control. Each byte is changed on several random but audible base patches and a
+// scene that exercises keys, velocities, both MIDI channels, sustain, wheel, aftertouch, bend and
+// portamento is rendered; a byte counts as connected when any change alters any output sample.
+// Bytes with no sound by definition: names, "Extension" bytes, MIDI transmit channel and transmit
+// program change.
+bool inertByDefinition (int offset)
+{
+    const int local = offset % 64;
+    if (offset >= 384) return local <= 17 || local == 37 || local == 39 || local >= 40;
+    if ((offset % 192) >= 128) return local <= 9 || local >= 48;
+    return local >= 54;
+}
+
+dc::PcmSpace auditPcm()
+{
+    // Not Roland data: a deterministic, region-dependent waveform so that every wave number differs.
+    dc::PcmSpace pcm;
+    pcm.words.assign (dc::PcmSpace::kWords, 0.0f);
+    for (size_t k = 0; k < pcm.words.size(); ++k)
+    {
+        const double region = double (k >> 11);
+        pcm.words[k] = (float) (0.6 * std::sin (2 * kPi * (double) k * (1.0 + std::fmod (region, 7.0)) / 128.0)
+                                + 0.3 * std::sin (2 * kPi * (double) k * (2.0 + std::fmod (region * 3.0, 11.0)) / 256.0));
+    }
+    return pcm;
+}
+
+std::vector<float> auditScene (dc::D50Engine& e, const uint8_t* p, const dc::PcmSpace* pcm)
+{
+    constexpr double rate = 32000;
+    e.prepare (rate, 256);
+    e.setPitchBend (0.0f);   // the scene starts from neutral controllers; the engine keeps the last
+    e.setAftertouch (0.0f);  // values the host sent across prepare(), as a MIDI receiver does
+    e.setPcm (pcm);
+    e.setPatch (p);
+    e.setPortamento (true);
+    e.setModWheel (0.6f);
+    std::vector<float> out;
+    out.reserve (2 * 29000);
+    float l[256], r[256];
+    int t = 0;
+    auto run = [&] (double until)
+    {
+        while (t < int (until * rate))
+        {
+            std::fill (l, l + 256, 0.0f);
+            std::fill (r, r + 256, 0.0f);
+            e.render (l, r, 256);
+            out.insert (out.end(), l, l + 256);
+            out.insert (out.end(), r, r + 256);
+            t += 256;
+        }
+    };
+    e.noteOn (48, 0.35f, 1); e.noteOn (72, 0.95f, 1); e.noteOn (60, 0.7f, 2);
+    run (0.05); e.setSustain (true);
+    run (0.08); e.setAftertouch (0.7f);
+    run (0.12); e.noteOff (48, 1);
+    run (0.15); e.noteOn (79, 0.6f, 1);
+    run (0.20); e.setPitchBend (0.4f);
+    run (0.45); e.noteOff (72, 1); e.noteOff (79, 1); e.noteOff (60, 2);
+    run (0.50); e.setSustain (false);
+    run (0.90);
+    return out;
+}
+
+void randomAudiblePatch (uint8_t* p, std::mt19937& rng, int keyMode, int structure)
+{
+    for (int o = 0; o < 448; ++o)
+    {
+        const int m = d50::maxValueForTempOffset (o);
+        p[o] = (uint8_t) std::uniform_int_distribution<int> (0, m) (rng);
+    }
+    for (int tone : { testpatch::kUpper, testpatch::kLower })
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            uint8_t* b = testpatch::partial (p, tone, i);
+            b[13] = (uint8_t) std::max<int> (b[13], 45);   // cutoff
+            b[35] = (uint8_t) std::max<int> (b[35], 70);   // TVA level
+            b[47] = (uint8_t) std::max<int> (b[47], 40);   // TVA sustain
+            b[44] = (uint8_t) std::max<int> (b[44], 40);
+        }
+        uint8_t* c = testpatch::common (p, tone);
+        c[10] = (uint8_t) structure;
+        c[46] = 3;
+    }
+    p[384 + 18] = (uint8_t) keyMode;
+    p[384 + 32] = (uint8_t) std::max<int> (p[384 + 32], 70);   // total volume
+}
+
+void testByteAudit()
+{
+    std::puts ("\nByte audit: each sound-relevant byte of the 448-byte temporary area changes the sound");
+    const dc::PcmSpace pcm = auditPcm();
+    std::mt19937 rng (0xD50);
+    // Nine fully random bases (one per key mode), and nine whose envelopes are fast enough that
+    // every stage is reached while the keys are down, with the filter in its moving range.
+    constexpr int kBases = 18;
+    std::vector<std::array<uint8_t, 448>> bases (kBases);
+    for (int i = 0; i < kBases; ++i)
+    {
+        uint8_t* b = bases[(size_t) i].data();
+        randomAudiblePatch (b, rng, i % 9, (i * 3) % 7);
+        if (i < 9) continue;
+        for (int tone : { testpatch::kUpper, testpatch::kLower })
+        {
+            for (int q = 0; q < 2; ++q)
+            {
+                uint8_t* pp = testpatch::partial (b, tone, q);
+                for (int t : { 22, 23, 24, 25, 26, 39, 40, 41, 42, 43 }) pp[t] = (uint8_t) (pp[t] % 31);
+                pp[13] = (uint8_t) (30 + pp[13] % 41);
+                pp[18] = (uint8_t) (30 + pp[18] % 51);
+            }
+            uint8_t* c = testpatch::common (b, tone);
+            for (int t : { 13, 14, 15, 16 }) c[t] = (uint8_t) (c[t] % 16);
+        }
+    }
+    dc::D50Engine e;
+    std::vector<std::vector<float>> ref;
+    for (auto& b : bases) ref.push_back (auditScene (e, b.data(), &pcm));
+    {
+        // The audit reuses one engine, so a patch loaded after another must render as if fresh.
+        dc::D50Engine fresh;
+        const auto again = auditScene (fresh, bases[(size_t) kBases - 1].data(), &pcm);
+        check (again == ref.back(), "a patch loaded after prepare() renders exactly as on a fresh engine");
+    }
+    std::vector<int> dead, inertButLive;
+    for (int o = 0; o < 448; ++o)
+    {
+        const int m = d50::maxValueForTempOffset (o);
+        bool live = false;
+        for (int i = 0; i < kBases && ! live; ++i)
+        {
+            for (int step : { m / 2 + 1, 1 })
+            {
+                auto p = bases[(size_t) i];
+                p[(size_t) o] = (uint8_t) ((p[(size_t) o] + step) % (m + 1));
+                if (p[(size_t) o] == bases[(size_t) i][(size_t) o]) continue;
+                const auto x = auditScene (e, p.data(), &pcm);
+                for (size_t k = 0; k < x.size() && ! live; ++k) live = x[k] != ref[(size_t) i][k];
+                if (live) break;
+            }
+        }
+        if (! live && ! inertByDefinition (o)) dead.push_back (o);
+        if (live && inertByDefinition (o)) inertButLive.push_back (o);
+    }
+    auto name = [] (int o)
+    {
+        const int local = o % 64;
+        const char* blk = o >= 384 ? "patch" : (o % 192) >= 128 ? (o < 192 ? "upper common" : "lower common")
+                                               : o < 192 ? (o < 64 ? "upper P1" : "upper P2") : (o < 256 ? "lower P1" : "lower P2");
+        const auto& info = o >= 384 ? d50::patchParam (local) : (o % 192) >= 128 ? d50::commonParam (local) : d50::partialParam (local);
+        return std::string (blk) + " " + std::to_string (local) + " " + info.name;
+    };
+    for (int o : dead) std::printf ("      dead: %s\n", name (o).c_str());
+    for (int o : inertButLive) std::printf ("      note: %s changes the sound\n", name (o).c_str());
+    check (dead.empty(), fmt ("%.0f sound-relevant bytes never reach the sound", (double) dead.size()));
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -471,8 +702,14 @@ int main (int argc, char** argv)
     testHoldAndSeparate();
     testOutputStage();
     testDeterminismAndAllocation();
+    testLiveLfoEdit();
+    testSoloPortamento();
     testFuzz();
-    for (int i = 1; i < argc; ++i) testBank (argv[i]);
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::string (argv[i]) == "--audit") testByteAudit();
+        else testBank (argv[i]);
+    }
     std::printf ("\n%d checks, %d failed.\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
