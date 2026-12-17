@@ -2,7 +2,7 @@
 //
 //   la_render [options] -o out.wav
 //     --patch FILE      raw D-50 patches, 448 bytes each (a bank as written by tools/d50_bank.py, or a
-//                       single temporary area); default: the built-in neutral init patch
+//                       single temporary area); default: one neutral synth partial (tests/TestPatch.h)
 //     --syx FILE        a D-50 bulk dump (.syx); patches are read from its Patch Memory DT1 messages
 //     --index N         which patch of the file, 0-based (default 0)
 //     --pcm FILE        the user's own PCM ROM: the 512 KiB IC30, or IC30 and IC29 given as two --pcm
@@ -12,10 +12,12 @@
 //     --wheel V --at V  mod wheel / aftertouch 0..127 held for the whole render
 //     --bend V          pitch bend -8192..8191 held for the whole render
 //     --raw             also print the peak and RMS of the result
+//     --square          without a patch file: the neutral partial as a square instead of a sawtooth
 // Writes 32-bit float stereo WAV. Every render is deterministic: same arguments, same bytes.
 
 #include "D50Engine.h"
 #include "PcmSpace.h"
+#include "TestPatch.h"
 
 #include <cmath>
 #include <cstdint>
@@ -82,31 +84,6 @@ void writeWav (const std::string& path, const std::vector<float>& l, const std::
     for (uint32_t i = 0; i < n; ++i) { f.write ((const char*) &l[i], 4); f.write ((const char*) &r[i], 4); }
 }
 
-// A neutral patch: one sawtooth synth partial per tone, open filter, organ envelope. Not a Roland sound.
-void initPatch (uint8_t* p)
-{
-    std::memset (p, 0, 448);
-    for (int t = 0; t < 2; ++t)
-    {
-        for (int q = 0; q < 2; ++q)
-        {
-            uint8_t* b = p + t * 192 + q * 64;
-            b[0] = 36; b[1] = 50; b[2] = 11; b[3] = 1; b[4] = 0; b[5] = 2; b[6] = 1; b[8] = 0;
-            b[13] = 100; b[14] = 0; b[15] = 8; b[18] = 0;
-            b[35] = 100; b[36] = 50; b[38] = 12;
-            b[39] = 0; b[40] = 50; b[41] = 50; b[42] = 50; b[43] = 0;    // TVA T1..T5
-            b[44] = 100; b[45] = 100; b[46] = 100; b[47] = 100; b[48] = 0; // L1..L3, sustain, end
-        }
-        uint8_t* c = p + t * 192 + 128;
-        for (int k = 0; k < 10; ++k) c[k] = 0;
-        c[10] = 0;           // structure 1
-        c[20] = 50; c[21] = 50; c[22] = 50; // P-ENV levels neutral
-        c[46] = 3; c[47] = 50;
-    }
-    uint8_t* pb = p + 384;
-    pb[18] = 0; pb[19] = 24; pb[21] = 2; pb[22] = 24; pb[23] = 24; pb[24] = 50; pb[25] = 50; pb[26] = 2; pb[27] = 12;
-    pb[32] = 100; pb[33] = 50;
-}
 } // namespace
 
 int main (int argc, char** argv)
@@ -116,7 +93,7 @@ int main (int argc, char** argv)
     int index = 0, rate = 32000, vel = 100, wheel = 0, at = 0, bend = 0;
     std::vector<int> notes;
     double hold = 2.0, tail = 2.0;
-    bool raw = false;
+    bool raw = false, square = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -135,13 +112,15 @@ int main (int argc, char** argv)
         else if (a == "--at") at = std::atoi (next().c_str());
         else if (a == "--bend") bend = std::atoi (next().c_str());
         else if (a == "--raw") raw = true;
+        else if (a == "--square") square = true;
         else { std::fprintf (stderr, "unknown option %s\n", a.c_str()); return 2; }
     }
     if (out.empty()) { std::fprintf (stderr, "usage: la_render [options] -o out.wav (see source)\n"); return 2; }
     if (notes.empty()) notes.push_back (60);
 
     uint8_t patch[448];
-    initPatch (patch);
+    // Without a patch file: one neutral synth partial (upper tone, structure 1), sawtooth or --square.
+    testpatch::singlePartial (patch, ! square);
     if (! patchPath.empty() || ! syxPath.empty())
     {
         const auto data = ! syxPath.empty() ? patchesFromSyx (readFile (syxPath)) : readFile (patchPath);
