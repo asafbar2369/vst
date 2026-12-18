@@ -161,9 +161,19 @@ The Linux VST3 loaded in `d50host`: finite, audible, unclipped output, silence b
 first note, host parameter round trip, 0 failures. A 5 s render at 96 kHz takes 117 ms; a
 10.5 s eight-note chord takes 0.28-0.47 s.
 
-**Not verified here**: anything that needs the PCM ROM, the Windows build (it needs Windows
-or the CI workflow), FL Studio 25, and any comparison with a real D-50 beyond the synth
-partials in `AB_REPORT.md`.
+**Windows x64** (GitHub Actions, `.github/workflows/build-d50.yml`, Visual Studio 2026 /
+MSVC 14.52, built without the PCM ROM, banks or photo, 18 December 2026): VST3, standalone EXE
+and the test tools build; `d50_dsp_tests` 57 checks, 0 failed (the two bank checks need the
+banks); `lemustest_d50 --d50` all checks passed, with the photo and embedded-bank checks
+skipped; `d50host` loads the VST3 and renders at 44.1, 48 and 96 kHz with 0 failures, peak
+0.05017 / 0.05012 / 0.05029 and RMS 0.00845, the same values as a Linux build without the banks;
+pluginval 1.0.4 at strictness level 5 reports SUCCESS (scan, cold and warm open, programs,
+editor, editor while processing, audio processing, state, automation, parameters, buses).
+Its "vst3 validator" group was skipped, because no path to Steinberg's validator was given, so
+Steinberg's own validator has not been run on this build.
+
+**Not verified here**: anything that needs the PCM ROM, FL Studio 25, Steinberg's VST3
+validator, and any comparison with a real D-50 beyond the synth partials in `AB_REPORT.md`.
 
 ## Remaining differences and unknowns
 
