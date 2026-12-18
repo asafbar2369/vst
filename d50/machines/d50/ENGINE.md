@@ -49,7 +49,7 @@ engine's own samples.
 | TVF cutoff, resonance, key follow | firmware (PicoFaceD5) for tables and routing; **calibrated (PicoFaceD5)** for the filter ceiling | **hardware-checked**: cutoff 49 without envelope, C3-C6, spectral centroid within 1-5 Hz of a real D-50. |
 | TVF envelope depth | firmware (PicoFaceD5): the firmware's envelope byte, one cutoff unit per unit | **hardware-checked**, and changed here: PicoFaceD5 doubled the byte to match Roland's D-50 software; a real D-50 follows the byte. Cutoff 37 with depth 100: centroids 2-21 % above the hardware's, against 100-150 % with the doubled byte. |
 | WG pitch envelope, TVF envelope, TVA envelope (5 segments, rate index per segment, level-compensated inner segments, rate-constant release) | firmware (PicoFaceD5) | The release distance lookup is computed then overwritten in the ROM: reproduced as the ROM behaves. |
-| Absolute envelope clock | **calibrated (PicoFaceD5)** | Every ratio from the ROM, the one scaling constant from four measurements; "good to a few percent". Envelope tick 97.65625 Hz (6 MHz / 6 / 10240). **hardware-checked**: release (T5 67) T60 within 0.1 s at C3-C6 and a rising segment (T2 55) to the peak time; a **falling** inner segment (T3 40, 100 to 0) runs about 2.2 times too fast. |
+| Absolute envelope clock | **calibrated (PicoFaceD5)** | Every ratio from the ROM, the one scaling constant from four measurements; "good to a few percent". Envelope tick 97.65625 Hz (6 MHz / 6 / 10240). **hardware-checked**: release (T5 67) T60 within 0.1 s at C3-C6 and a rising segment (T2 55) to the peak time; a **falling** inner segment (T3 40, 100 to 0) runs 2 to 4.5 times too fast (0.12 s here, about 0.37 s on the hardware). |
 | Key follow, velocity and depth tables | firmware (PicoFaceD5) | |
 | LFO rate law and two-phase delay | firmware (PicoFaceD5) | LFO depth constants **calibrated (PicoFaceD5)**. |
 | Portamento | firmware (PicoFaceD5) | Rate table at IC25 `0x18E3`, 1.75 × T semitones per second. |
@@ -170,7 +170,7 @@ partials in `AB_REPORT.md`.
 1. **Hardware comparison is partial.** One synth-only patch (Soundtrack) on four keys. PCM
    partials, structures with PCM or ring modulation, LFOs, the pitch envelope and the effects
    have not been compared with a real D-50. Measured differences on Soundtrack, in
-   `AB_REPORT.md`: falling envelope segments about 2.2 times too fast; the filter envelope's
+   `AB_REPORT.md`: falling envelope segments 2 to 4.5 times too fast; the filter envelope's
    tone 2-21 % bright; 5-15 dB band differences at C6.
 2. **Firmware claims are second-hand.** This project has no D-50 firmware and did not
    disassemble one.
@@ -187,6 +187,9 @@ partials in `AB_REPORT.md`.
 10. **D-550 Chase on/off by CC 66-95** is not mapped.
 11. **The 32 kHz chip rate** rests on MAME and on fm1-d50's measurement (about 1 cent), not on a measurement made here.
 12. **The Owner's Manual Basic Course** was not found; only the Advanced Course was read.
+13. **Polarity of the two partials of a pair** is unknown. The engine sums them in phase, as
+    Munt does for the same chip. Synthmania's single-partial takes hold a same-pitch sound in
+    opposite phase that is not explained (`AB_REPORT.md`, item 5).
 
 ## Comparison status
 

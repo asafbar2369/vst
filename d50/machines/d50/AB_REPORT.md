@@ -119,14 +119,23 @@ attacks of partial 1 peak at about 0.55 s on the hardware and in the render.
 
 ## Remaining measured differences
 
-1. **Falling envelope segments are about 2.2 times too fast.** Partial 1 of both tones falls
-   from its peak (T3 40, level 100 to 0): the hardware takes 0.16-0.19 s to fall 20 dB, the
-   render 0.07-0.08 s, on all eight notes. The rising segment of the same envelope (T2 55,
-   25 to 100) and the release (T5 67) both agree, so the error is in the falling inner
-   segment's rate or level curve. The hardware's fall also bends (−8.7 dB after 0.1 s, −18.4
-   after 0.2 s, −38.7 after 0.3 s), where the engine's is a straight line in dB. One segment
+1. **Falling envelope segments are 2 to 4.5 times too fast.** Partial 1 of both tones falls
+   from its peak (T3 40, level 100 to 0). Read off directly, the hardware takes 0.16-0.19 s
+   to fall 20 dB and the render 0.07-0.08 s, 2.2 times faster, on all eight notes. That
+   reading understates it. A 5 ms envelope of each hardware take shows a notch about 0.25 s
+   after the peak, near −45 dB, where partial 1 falls through a second, steady sound of the
+   same pitch in opposite phase (item 5), and the cancellation steepens the fall before it.
+   Fitted 0.02-0.45 s after the peak as a straight fall in dB plus that sound (rms error
+   1.9-2.7 dB), the hardware falls at 72-114 dB/s on seven notes and 224 dB/s on Upper C6;
+   the render falls at 257-379 dB/s, 3 to 4.5 times faster (1.7 at Upper C6). So the hardware's
+   fall is a straight line in dB like the engine's, once that sound is allowed for; the bend
+   reported earlier was the notch. The rising segment of the same envelope (T2 55, 25 to 100)
+   and the release (T5 67) both agree, so the error is in the falling inner segment's
+   duration: about 0.37 s for this segment on the hardware, 0.12 s in the engine. One segment
    value cannot fix a law, so nothing was changed: dry recordings of falling segments at other
-   times and distances are needed.
+   times and distances are needed. The Synthmania demos of the eight other factory patches
+   that use synth partials only were downloaded for this and not used: they are played
+   phrases with reverb (balance 22-55) and mostly chorus, with unknown notes and velocities.
 2. **The Lower tone is still 2-21 % brighter** (centroid), its partial 2 alone 7-15 % and its
    partial 1 alone 18-70 % (that take is muddied by item 5). At C4, after 0.5 s, the hardware's
    filter closes about 0.1 s earlier than the render's.
@@ -134,10 +143,17 @@ attacks of partial 1 peak at about 0.55 s on the hardware and in the render.
    yet explained; at 1-1.6 kHz fundamentals few harmonics fall in each band, so single
    harmonics and the codec weigh heavily.
 4. **Upper partial 1 at C4**: the hardware's 2nd harmonic is 7.7 dB stronger. Not explained.
-5. The **partial 1 takes** contain a second sound at the same pitch, about 26 dB down, after
-   partial 1 dies. It looks like partial 2 not fully muted in Synthmania's take. It makes
-   their envelope differences (11-33 dB) meaningless after the fall, and is not an engine
-   difference.
+5. The **partial 1 takes** contain a second, steady sound at the same pitch, 18-30 dB under
+   partial 1's peak (fit in item 1), in opposite phase to it on seven of the eight notes. Its
+   level fits partial 2 left at a low setting: in these takes partial 1 also sits 2-3 dB
+   above partial 2 at C4-C6, where the engine's renders, muting partial 2 and keeping
+   Soundtrack's Partial Balance of 70, put it 3-4 dB under. That suggests Synthmania soloed the
+   partials with Partial Balance rather than Partial Mute. It is not proven (the takes' gains
+   differ by up to 3 dB), and it does not explain the opposite phase: Munt's model of the same
+   chip sums the two partials of a pair in phase, and so does this engine. Whether a real
+   D-50 does could not be settled here: its chorus starts at a different phase on each take,
+   which moves a full-versus-partial level comparison by up to 11 dB. The sound makes the
+   partial 1 takes' envelope differences (11-33 dB) meaningless after the fall.
 
 ## Not compared, and why
 
