@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "PcmRom.h"
+#include "PrivateLibrary.h"
+#include <cmath>
 
 static void testD50(int argc, char** argv)
 {
@@ -13,7 +15,14 @@ static void testD50(int argc, char** argv)
     {
         auto e=std::make_unique<La50Editor>(*p);
         auto& panel=e->getPhotoPanel();
-        check(panel.artworkLoaded() && panel.controlCount()>=29 && e->getNumTabs()==6,"private photo loaded, active controls and six pages");
+        // The photo is a personal input (machine.cmake): a public or CI build embeds a one-byte
+        // placeholder, and the panel then draws its controls without it.
+        if(BinaryData::D50Reference_pngSize>1)
+            check(panel.artworkLoaded() && panel.controlCount()>=29 && e->getNumTabs()==6,"private photo loaded, active controls and six pages");
+        else {
+            std::puts("SKIP  panel photo: this build embeds none (supply private/D50Reference.png)");
+            check(!panel.artworkLoaded() && panel.controlCount()>=29 && e->getNumTabs()==6,"active controls and six pages without the photo");
+        }
         e->setUiScale(75); check(e->getWidth()==840 && e->getHeight()==570,"75 percent layout");
         e->setUiScale(100);
         panel.playKey(60);
@@ -90,13 +99,28 @@ static void testD50(int argc, char** argv)
     auto corrupt=temp;
     corrupt[8]^=1;
     check(p->importSysExData(corrupt.getData(),corrupt.getSize())==0 && temp==p->exportD50TempAsSysEx(),"checksum rejection, state intact");
-    check(p->getNumPrograms()==133 && p->getProgramName(5).contains("Fantasia") && p->getProgramName(69).containsIgnoreCase("Anapad"), "two private banks plus five development patches");
-    p->setCurrentProgram(5);
-    check(p->getD50PatchName().contains("Fantasia"),"embedded bank A recall");
+    // The two factory banks are personal inputs as well: without them the library is empty and
+    // only the five development patches remain.
+    const bool privateBanks=PrivateLibrary::get().valid;
+    if(privateBanks) {
+        check(p->getNumPrograms()==133 && p->getProgramName(5).contains("Fantasia") && p->getProgramName(69).containsIgnoreCase("Anapad"), "two private banks plus five development patches");
+        p->setCurrentProgram(5);
+        check(p->getD50PatchName().contains("Fantasia"),"embedded bank A recall");
+    } else {
+        std::puts("SKIP  embedded bank checks: this build embeds no banks (supply private/BankA.syx and BankB.syx)");
+        check(p->getNumPrograms()==5,"five development patches without the private banks");
+    }
     p->prepareToPlay(48000,128);
     AudioBuffer<float> tmp(2,128); MidiBuffer pc; pc.addEvent(MidiMessage::programChange(1,64),18);
     p->processBlock(tmp,pc); p->syncParametersFromD50Temp();
-    check(p->getD50PatchName().containsIgnoreCase("Anapad"), "MIDI program change into embedded bank B");
+    if(privateBanks)
+        check(p->getD50PatchName().containsIgnoreCase("Anapad"), "MIDI program change into embedded bank B");
+    else {
+        bool finite=true;
+        for(int ch=0;ch<tmp.getNumChannels();++ch)
+            for(int i=0;i<tmp.getNumSamples();++i) finite=finite && std::isfinite(tmp.getSample(ch,i));
+        check(finite && p->getD50PatchName().isNotEmpty(),"MIDI program change past the library keeps a valid patch");
+    }
     {
         // Every host parameter, as the GUI's knobs, sliders and buttons drive them: the patch knobs
         // must land in their byte of the temporary area (the engine side of every byte is covered
