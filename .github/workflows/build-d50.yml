@@ -19,8 +19,12 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Configure (Visual Studio 2022, x64)
-        run: cmake -S d50 -B build -G "Visual Studio 17 2022" -A x64 -DLEMUS_COPY_PLUGINS=OFF -DLEMUS_MACHINES=d50 -DLEMUS_TOOLS=ON -DBUILD_TESTING=ON
+      # No -G: CMake takes the newest Visual Studio on the runner (windows-latest moved from
+      # 2022 to 2026, and a pinned "Visual Studio 17 2022" generator then finds no compiler).
+      - name: Configure (Visual Studio, x64)
+        run: |
+          cmake --version
+          cmake -S d50 -B build -A x64 -DLEMUS_COPY_PLUGINS=OFF -DLEMUS_MACHINES=d50 -DLEMUS_TOOLS=ON -DBUILD_TESTING=ON
 
       - name: Build VST3, standalone, tests and the headless host
         run: cmake --build build --config Release --parallel --target plugin_d50_VST3 plugin_d50_Standalone lemustest_d50 d50host d50_dsp_tests la_render
