@@ -4,21 +4,27 @@
 #include <cmath>
 using namespace juce;
 int main(int argc, char** argv) {
+    // Unbuffered: on Windows a redirected stdout is fully buffered, and a host that dies inside the
+    // plug-in would otherwise take every line it printed with it.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     ScopedJuceInitialiser_GUI init;
-    if(argc != 3) return 2;
+    if(argc != 3) { std::puts("usage: d50host <plugin.vst3> <out.wav>"); return 2; }
+    std::printf("host: scanning %s\n", argv[1]);
     VST3PluginFormat format;
     OwnedArray<PluginDescription> types;
     format.findAllTypesForFile(types, argv[1]);
+    std::printf("host: %d plug-in type(s) found\n", types.size());
     if(types.isEmpty()) return 3;
     String error;
     int failures=0;
     auto check=[&](bool ok,const char* msg){std::printf("%s %s\n",ok?"ok":"FAIL",msg); failures+=!ok;};
     auto inst = format.createInstanceFromDescription(*types[0],48000,256,error);
-    if(!inst) { std::puts(error.toRawUTF8()); return 4; }
+    if(!inst) { std::printf("host: no instance: %s\n", error.toRawUTF8()); return 4; }
+    std::puts("host: instance created");
     check(inst->acceptsMidi() && inst->getTotalNumOutputChannels()==2,"loaded stereo VST3 with MIDI");
     AudioProcessorParameter* gain=nullptr;
     for(auto* p:inst->getParameters()) if(p->getName(64)=="Master Volume") gain=p;
-    if(!gain) return 5;
+    if(!gain) { std::puts("host: no Master Volume parameter"); return 5; }
     for (int rate : {44100,48000,96000}) {
         const int n = rate==44100 ? 64 : rate==48000 ? 256 : 1024;
         inst->setPlayConfigDetails(0,2,rate,n);

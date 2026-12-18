@@ -47,9 +47,13 @@ jobs:
         shell: pwsh
         run: |
           $host_ = Get-ChildItem -Path build -Filter d50host.exe -Recurse | Select-Object -First 1
-          $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" } | Select-Object -First 1
+          Write-Host "host:   $($host_.FullName)"
+          Write-Host "plugin: $($plugin.FullName)"
           & $host_.FullName $plugin.FullName "$PWD\render-check.wav"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $code = $LASTEXITCODE
+          Write-Host "d50host exit code: $code"
+          if ($code -ne 0) { exit $code }
 
       - name: Validate VST3 with pluginval
         shell: pwsh
@@ -58,14 +62,14 @@ jobs:
           Expand-Archive -Path pluginval.zip -DestinationPath pluginval
           $validator = Get-ChildItem -Path pluginval -Filter pluginval.exe -Recurse | Select-Object -First 1
           if (-not $validator) { throw "pluginval.exe was not found in the release archive" }
-          $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" } | Select-Object -First 1
           & $validator.FullName --strictness-level 5 --validate $plugin.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package VST3 and standalone
         shell: pwsh
         run: |
-          $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" } | Select-Object -First 1
           $app = Get-ChildItem -Path build -Filter "ia-la-d50.exe" -Recurse | Where-Object { $_.FullName -match "Standalone" } | Select-Object -First 1
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item -Recurse $plugin.FullName package/
