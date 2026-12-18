@@ -46,8 +46,8 @@ jobs:
       - name: Render through the built VST3 (headless host)
         shell: pwsh
         run: |
-          $host_ = Get-ChildItem -Path build -Filter d50host.exe -Recurse | Select-Object -First 1
-          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" } | Select-Object -First 1
+          $host_ = Get-ChildItem -Path build -Filter d50host.exe -Recurse | Where-Object { $_.Directory.Name -eq "Release" } | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" -and $_.Parent.Parent.Name -eq "Release" } | Select-Object -First 1
           Write-Host "host:   $($host_.FullName)"
           Write-Host "plugin: $($plugin.FullName)"
           & $host_.FullName $plugin.FullName "$PWD\render-check.wav"
@@ -62,19 +62,24 @@ jobs:
           Expand-Archive -Path pluginval.zip -DestinationPath pluginval
           $validator = Get-ChildItem -Path pluginval -Filter pluginval.exe -Recurse | Select-Object -First 1
           if (-not $validator) { throw "pluginval.exe was not found in the release archive" }
-          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" } | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" -and $_.Parent.Parent.Name -eq "Release" } | Select-Object -First 1
+          if (-not $plugin) { throw "Release ia-la-d50.vst3 was not found" }
           & $validator.FullName --strictness-level 5 --validate $plugin.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package VST3 and standalone
         shell: pwsh
         run: |
-          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" } | Select-Object -First 1
-          $app = Get-ChildItem -Path build -Filter "ia-la-d50.exe" -Recurse | Where-Object { $_.FullName -match "Standalone" } | Select-Object -First 1
+          $plugin = Get-ChildItem -Path build -Filter "ia-la-d50.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" -and $_.Parent.Parent.Name -eq "Release" } | Select-Object -First 1
+          $app = Get-ChildItem -Path build -Filter "ia-la-d50.exe" -Recurse | Where-Object { $_.FullName -match "\\Release\\Standalone\\" } | Select-Object -First 1
+          if (-not $plugin) { throw "Release ia-la-d50.vst3 was not found" }
+          if (-not $app) { throw "Release standalone ia-la-d50.exe was not found" }
+          Write-Host "VST3:       $($plugin.FullName)"
+          Write-Host "Standalone: $($app.FullName)"
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item -Recurse $plugin.FullName package/
-          if ($app) { Copy-Item $app.FullName package/ }
-          Copy-Item d50/machines/d50/ENGINE.md, d50/machines/d50/THIRD_PARTY.md, d50/machines/d50/AB_REPORT.md package/ -ErrorAction SilentlyContinue
+          Copy-Item $app.FullName package/
+          Copy-Item d50/machines/d50/ENGINE.md, d50/machines/d50/THIRD_PARTY.md, d50/machines/d50/AB_REPORT.md package/
           Compress-Archive -Path package/* -DestinationPath IA-LA-D50-Windows-x64-noROM.zip -Force
 
       - name: Upload build
