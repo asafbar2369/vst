@@ -1,0 +1,15 @@
+PASS VST3 instrument discovery
+PASS instantiate the built binary
+PASS silence before note
+PASS sample-offset MIDI preserves preceding silence
+PASS audible stereo output
+PASS pedal sustains released note
+Factory release plus effects tail: 3.744 seconds to -100 dB, peak 8.96064e-06
+PASS pedal release returns to silence
+PASS automation parameters exposed
+PASS read VST3 host component state
+PASS packaged VST3 automatically loads the three physical ROM images
+PASS host automation state restored
+1200s, 48000 Hz, 256 frames: peak 0.600629 RMS 0.0294358 DC 7.26335e-07 full-scale 0
+PASS extended offline VST3 run
+Wall seconds 134.100, CPU seconds 128.453, peak working set 78.66 MiB, last sample 49.77 MiB

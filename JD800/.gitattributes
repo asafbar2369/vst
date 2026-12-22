@@ -1,0 +1,2 @@
+# Keep the release package bytes exactly as delivered (CRLF sources, UI hash checks in QA/GUI.txt).
+* -text

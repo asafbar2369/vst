@@ -1,0 +1,353 @@
+PASS chorus delay follows hardware time steps
+PASS phaser manual reference frequencies
+PASS Spectrum center frequency gives requested +6 dB
+PASS Spectrum center frequency gives requested +6 dB
+PASS Spectrum center frequency gives requested +6 dB
+PASS Spectrum center frequency gives requested +6 dB
+PASS Spectrum center frequency gives requested +6 dB
+PASS Spectrum center frequency gives requested +6 dB
+PASS international factory bank imported at A-11 and A-88
+WARNING! Verify that distortion effect drive sounds as intended!
+WARNING! Verify that distortion effect drive sounds as intended!
+PASS JD-990 conversion comparison for all slots
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch envelope cannot go lower than one octave
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch envelope cannot go lower than one octave
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+PASS JDTools model export
+PASS model import with CRC
+Model bin names 64 waves 256
+PASS model recall preserves 64 names and 256 wave IDs
+Compressed data CRC32 mismatch!
+PASS corrupt model import is atomic
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch envelope cannot go lower than one octave
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch envelope cannot go lower than one octave
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+LOSSY CONVERSION! Pitch Random values 1-19 do nothing, setting to 20 instead
+PASS JDTools model export
+PASS model import with CRC
+Model svz names 64 waves 256
+PASS model recall preserves 64 names and 256 wave IDs
+PASS corrupt model import is atomic
+PASS Tone Copy all 72 bytes
+PASS Tone initialize
+PASS favorite recall
+PASS load independent library
+Original audible slots 64
+PASS all independent presets play without a PCM dump
+PASS missing PCM detection
+PASS Multi stereo Direct and hard left pan
+PASS Multi unassigned channel muted
+PASS Multi melodic part with selected output route
+PASS Multi melodic part with selected output route
+PASS Multi melodic part with selected output route
+PASS Multi melodic part with selected output route
+PASS Multi melodic part with selected output route
+PASS part key limit
+PASS part channel Program Change
+PASS Special receives only keys 36-96
+PASS Special map parser
+PASS 48-voice Multi stress and irregular buffer lengths
+PASS Multi, Special, expansion and program restore
+PASS WAV export
+PASS WAV loaded and assigned
+PASS WAV, assignment and favorite state restored
+PASS all 64 original factory patches survive recall byte for byte
+PASS original chips decode to 669 playable zones
+PASS every MIDI key resolves for all 108 waveform IDs
+PASS ROM sine at A4 within 0.1 Hz of 440
+A4 loop frequency 440.008 Hz
+Rendered neutral A4 at 44100 Hz: 440.008 Hz
+PASS neutral A4 stereo output in tune
+Rendered neutral A4 at 48000 Hz: 440.008 Hz
+PASS neutral A4 stereo output in tune
+Rendered neutral A4 at 88200 Hz: 440.008 Hz
+PASS neutral A4 stereo output in tune
+Rendered neutral A4 at 96000 Hz: 440.008 Hz
+PASS neutral A4 stereo output in tune
+PASS ROM survives session restore without external files
+PASS file import restores all 64 patches into a cleared bank
+PASS project restores imported bank and selected patch
+PASS all 64 factory patches render finite audible audio from original PCM
+PASS preset library exposes selection, naming and saving
+PASS selecting destination preserves sounding patch
+PASS write copies sounding patch into selected slot
+PASS rename selected bank slot
+PASS preset browser selects Hearts of Space
+PASS save and reload named user preset
+PASS saved preset loads into any selected slot
+PASS Load INIT restores neutral single-tone template
+PASS export INIT into current slot SYX
+PASS 2x PCM playback suppresses foldback while passing the fundamental
+PASS edited Crystal Rhodes muted
+PASS Compare auditions stored Crystal Rhodes
+PASS Compare release returns to edit
+PASS restore factory slot byte-for-byte
+PASS Solo legato overlap keeps amplitude envelope
+PASS Solo release returns to held key
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS tone configuration
+PASS all 108 waveform IDs rendered individually
+PASS 960 factory key/velocity/duration trials finite and within digital full scale
+PASS TVF tracking over one octave agrees with selected percentage
+PASS TVF tracking over one octave agrees with selected percentage
+PASS TVF tracking over one octave agrees with selected percentage
+PASS TVF tracking over one octave agrees with selected percentage
+PASS free-running LFO follows the shared Tone phase
+PASS continuous random LFO crosses cycle boundary without resetting
+PASS 100 percent wet reverb excludes direct impulse (I-94)
+PASS 40 ms reverb pre-delay gives first wet output at sample 1920
+PASS TVA UP LOW U&L 128 keys, 21 slopes, A3-E4 complementary crossfade
+PASS TVA aftertouch level limits
+PASS pitch random low range
+PASS velocity curve monotonic over all 127 strikes with full upper endpoint
+PASS velocity curve monotonic over all 127 strikes with full upper endpoint
+PASS velocity curve monotonic over all 127 strikes with full upper endpoint
+PASS velocity curve monotonic over all 127 strikes with full upper endpoint
+PASS velocity plateaus I-17
+PASS positive time velocity shortens T1 only
+PASS triangle begins at centre and rises
+PASS maximum neutral envelope time about 30 seconds
+PASS maximum neutral envelope time about 30 seconds
+PASS maximum neutral envelope time about 30 seconds
+PASS six B orders, 100 percent wet mute and 75 percent dry gain
+PASS three-tap delay centre / left / right at 10 / 20 / 30 ms in every chain position
+PASS EQ feeds FAT DIST before saturation
+PASS chorus to delay at 10 and 30 ms, no spurious 20 ms dry send
+PASS adaptive loop fade preserves attack and period and removes boundary step
+PASS one-shot bypasses loop processing
+PASS program change retains outgoing audio during crossfade
+PASS outgoing audio ends after the 12 ms crossfade
+PASS write malformed ROM fixture
+PASS bad ROM leaves bank and PCM unchanged
+PASS write malformed SYX fixture
+PASS bad SysEx leaves bank unchanged
+PASS channel pressure on amp and recovery
+PASS volume or expression mute and restore
+PASS volume or expression mute and restore
+PASS CC10 hard right
+PASS Special one-shot ignores note-off and pans right
+PASS Special mute group chokes previous key
+PASS Special note-off follows mapped Tone Hold under pedal
+Stress Hz 44100 frames 64 peak 0.260986 wall/audio 0.128882
+Stress Hz 44100 frames 128 peak 0.230605 wall/audio 0.129161
+Stress Hz 44100 frames 256 peak 0.210855 wall/audio 0.128393
+Stress Hz 44100 frames 512 peak 0.21564 wall/audio 0.128515
+Stress Hz 44100 frames 1024 peak 0.239656 wall/audio 0.128903
+Stress Hz 48000 frames 64 peak 0.212833 wall/audio 0.144484
+Stress Hz 48000 frames 128 peak 0.254553 wall/audio 0.145708
+Stress Hz 48000 frames 256 peak 0.212072 wall/audio 0.142429
+Stress Hz 48000 frames 512 peak 0.236332 wall/audio 0.1427
+Stress Hz 48000 frames 1024 peak 0.226226 wall/audio 0.142697
+Stress Hz 88200 frames 64 peak 0.271374 wall/audio 0.225793
+Stress Hz 88200 frames 128 peak 0.227045 wall/audio 0.221404
+Stress Hz 88200 frames 256 peak 0.245949 wall/audio 0.220516
+Stress Hz 88200 frames 512 peak 0.213048 wall/audio 0.222356
+Stress Hz 88200 frames 1024 peak 0.227014 wall/audio 0.220667
+Stress Hz 96000 frames 64 peak 0.228985 wall/audio 0.236579
+Stress Hz 96000 frames 128 peak 0.242468 wall/audio 0.23567
+Stress Hz 96000 frames 256 peak 0.246982 wall/audio 0.236396
+Stress Hz 96000 frames 512 peak 0.216379 wall/audio 0.23811
+Stress Hz 96000 frames 1024 peak 0.263058 wall/audio 0.240522
+PASS 120 seconds offline 16-channel pressure on voice pool across four rates and five block sizes
+PASS white and black keys illuminate together in rendered panel
+PASS overlapping key stays pressed until final note-off
+PASS physical key release independent of sustained audio
+PASS 64-patch DT1 bank round trip
+PASS bad checksum rejected atomically
+PASS partial patch rejected
+PASS FCE-DPCM signed deltas, root, zone and loop
+PASS wrong ROM fingerprint rejected
+PASS live Roland DT1 sets Tone A cutoff
+PASS live RQ1 returns original patch byte
+PASS readable editor opens
+PASS four-tone polyphony under voice stealing
+PASS All Sound Off clears voiced audio
+PASS four-tone polyphony under voice stealing
+PASS All Sound Off clears voiced audio
+PASS four-tone polyphony under voice stealing
+PASS All Sound Off clears voiced audio
+PASS four-tone polyphony under voice stealing
+PASS All Sound Off clears voiced audio

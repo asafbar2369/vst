@@ -1,0 +1,6 @@
+Compared with 0.5.2. All five files identical.
+40378a76a902fefc4d211b5662d01efd7bc32f7aa29cf44abd4d40a51e50a6cb  FinalPanel.png
+bc7d7ef020ff038991b996003fddc4f1d6004a5319cf974f3ba5342afde270e7  Faceplate.h
+d045ca4b4c67b6d8bc363fb5db0471f897abaf601fad4daa342b30f1718dfa4d  Panel.h
+532c4a582f30c6e0647e2f78f32f6525c7c08ece05a8bdc814fa6e408636407c  ReadableEditor.h
+7b921a9885074b14437682ab4b10b3ed92c5bf0f62b0381d39790177c433d1a0  PresetBrowser.h

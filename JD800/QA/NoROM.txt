@@ -1,0 +1,14 @@
+PASS VST3 instrument discovery
+PASS instantiate the built binary
+PASS silence before note
+PASS sample-offset MIDI preserves preceding silence
+PASS audible stereo output
+PASS pedal sustains released note
+Factory release plus effects tail: 3.06133 seconds to -100 dB, peak 9.89089e-06
+PASS pedal release returns to silence
+PASS automation parameters exposed
+PASS host automation state restored
+INIT MIDI Hz: 440 -> 493.876 -> 391.995 -> 440; CC1 span 7.53061 -> 0.015755
+PASS VST3 channel 3 pitch bend up/down/centre
+PASS VST3 channel 3 mod wheel and reset
+Verified on Windows x64 at 48000 Hz

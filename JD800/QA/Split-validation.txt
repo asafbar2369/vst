@@ -1,0 +1,11 @@
+PASS rejected bad checksum - Mixed device IDs, non-MIDI bytes or incorrect checksum
+PASS rejected truncated - Expected complete Roland JD-800 DT1 messages
+PASS rejected missing last packet - Incomplete patch data
+PASS rejected wrong model - Expected complete Roland JD-800 DT1 messages
+PASS rejected empty - Incomplete patch data
+PASS rejected conflict - Conflicting fragments
+PASS rejected wrong address - Unexpected address
+PASS rejected 8-bit - Mixed device IDs, non-MIDI bytes or incorrect checksum
+PASS reversed and duplicate messages
+Input SHA-256 fc49654381eaaf3ac0b9541a8b0fd3f31c10fac2b0e9cdf4ad4b9378b4ba0932
+24576 bytes of payload SHA-256 ddb9602d41b7825e2237f5613750f5a39d473c880bfea340cf941b36fde0dd5a

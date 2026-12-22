@@ -1,0 +1,20 @@
+PASS VST3 instrument discovery
+PASS instantiate the built binary
+PASS silence before note
+PASS sample-offset MIDI preserves preceding silence
+PASS audible stereo output
+PASS pedal sustains released note
+Factory release plus effects tail: 3.744 seconds to -100 dB, peak 8.96064e-06
+PASS pedal release returns to silence
+PASS automation parameters exposed
+PASS read VST3 host component state
+PASS packaged VST3 automatically loads the three physical ROM images
+PASS host automation state restored
+PASS second independent VST3 instance
+PASS requested demonstration patch selected
+PASS open audition directory
+PASS 64 stereo WAVs from the packaged VST3 with no full-scale samples
+INIT MIDI Hz: 440.008 -> 493.885 -> 392.002 -> 440.008; CC1 span 7.5433 -> 0.0393895
+PASS VST3 channel 3 pitch bend up/down/centre
+PASS VST3 channel 3 mod wheel and reset
+Verified on Windows x64 at 48000 Hz

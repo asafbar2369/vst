@@ -1,0 +1,10 @@
+# Build trees and private resources stay out of the repository.
+Build-x64/
+build*/
+Source/vendor/
+PCM.zip
+jd800.zip
+Internal.syx
+Source/JD800/Factory/Internal.syx
+*.vst3
+*.exe

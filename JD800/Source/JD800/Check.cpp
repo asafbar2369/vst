@@ -1,0 +1,243 @@
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "Bank.h"
+#include <iostream>
+#include <stdexcept>
+using namespace juce;
+static void require(bool ok, const char* msg) {
+    if (!ok) throw std::runtime_error(msg);
+    std::cout << "PASS " << msg << std::endl;
+}
+int main(int argc, char** argv) {
+    ScopedJuceInitialiser_GUI init;
+    try {
+        if (argc < 2) return 2;
+        VST3PluginFormat format;
+        OwnedArray<PluginDescription> found;
+        format.findAllTypesForFile(found, argv[1]);
+        require(found.size() == 1 && found[0]->isInstrument, "VST3 instrument discovery");
+        String error;
+        auto synth = format.createInstanceFromDescription(*found[0],48000,256,error);
+        require(synth != nullptr, "instantiate the built binary");
+        synth->prepareToPlay(48000,256);
+        AudioBuffer<float> audio(2,256);
+        MidiBuffer events;
+        auto render = [&] {
+            audio.clear(); synth->processBlock(audio,events); events.clear();
+            auto peak=audio.getMagnitude(0,256);
+            if (!std::isfinite(peak) || peak>2) throw std::runtime_error("invalid output");
+            return peak;
+        };
+        if(argc==4 && String(argv[2])=="check-splits"){
+            File bankFile=File(argv[1]).getChildFile("Contents/Resources/Internal.syx");
+            MemoryBlock data; jd::Bank reference{}; int first=-1;
+            require(bankFile.loadFileAsData(data)&&jd::readDump(data,reference,0,first,error),"read private bank");
+            for(int i=0;i<64;++i){
+                auto files=File(argv[3]).findChildFiles(File::findFiles,false,"A-"+String(i/8+1)+String(i%8+1)+"*.syx");
+                data.reset();jd::Bank target{}; int slot=(i+11)%64;
+                if(files.size()!=1)throw std::runtime_error("Expected one matching SYX for index "+std::to_string(i));
+                if(!files[0].loadFileAsData(data)||!jd::readDump(data,target,slot,first,error))
+                    throw std::runtime_error("Read failed: "+error.toStdString());
+                require(first==slot&&target[slot]==reference[i],"temporary patch identical at relocated slot");
+            }
+            return 0;
+        }
+        bool original=argc>2 && String(argv[2])=="original";
+        require(render()==0, "silence before note");
+        events.addEvent(MidiMessage::noteOn(1,60,(uint8)100),100);
+        auto peak=render();
+        require(audio.getMagnitude(0,100)==0,"sample-offset MIDI preserves preceding silence");
+        if(original)for(int i=0;i<85;++i)peak=std::max(peak,render());
+        require(peak>0.0001f,"audible stereo output");
+        events.addEvent(MidiMessage::controllerEvent(1,64,127),0);
+        events.addEvent(MidiMessage::noteOff(1,60),1);
+        for(int i=0;i<150;i++) peak=render();
+        require(peak>0.0001f, "pedal sustains released note");
+        events.addEvent(MidiMessage::controllerEvent(1,64,0),0);
+        int blocks=0;while(blocks<11250 && peak>=0.00001f){peak=render();++blocks;}
+        std::cout<<"Factory release plus effects tail: "<<blocks*256./48000<<" seconds to -100 dB, peak "<<peak<<std::endl;
+        require(peak<0.00001f, "pedal release returns to silence");
+        auto& params=synth->getParameters();
+        require(params.size()>40, "automation parameters exposed");
+        params[0]->setValueNotifyingHost(0.31f);
+        MemoryBlock state; synth->getStateInformation(state);
+                if(argc>2 && !original){
+            static const String tag="INTERNAL-JD800-v1";
+            auto xml=AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());
+            auto* child=xml?xml->getChildByName("IComponent"):nullptr;
+            MemoryBlock component;
+            require(child && component.fromBase64Encoding(child->getAllSubText()),"read VST3 host component state");
+            auto first=static_cast<const char*>(component.getData());
+            auto last=first+component.getSize();
+            require(component.getSize()>3*1024*1024 && std::search(first,last,tag.toRawUTF8(),tag.toRawUTF8()+tag.getNumBytesAsUTF8())!=last,
+                    "packaged VST3 automatically loads the three physical ROM images");
+        }
+        float saved=params[0]->getValue();
+        params[0]->setValueNotifyingHost(0.8f);
+        synth->setStateInformation(state.getData(),(int)state.getSize());
+        require(std::abs(params[0]->getValue()-saved)<0.02f,"host automation state restored");
+        if((argc==4 || argc==5) && String(argv[3])=="holds"){
+            std::cout<<"slot,key,velocity,block,peak,rms,dc,delta"<<std::endl;
+            for(int slot=0;slot<64;slot++){
+                auto test=format.createInstanceFromDescription(*found[0],48000,256,error);
+                if(!test)throw std::runtime_error("hold test instance failed");
+                test->prepareToPlay(48000,256);test->setCurrentProgram(slot);
+                if(test->getCurrentProgram()!=slot)throw std::runtime_error("hold program failed");
+                const int id=10*(slot/8+1)+slot%8+1;
+                WavAudioFormat fmt;
+                std::unique_ptr<AudioFormatWriter> writer;
+                if(argc==5 && (id==11||id==13||id==15||id==37||id==38||id==51||id==61)){
+                    File dir(argv[4]);
+                    if(!dir.createDirectory().wasOk())throw std::runtime_error("Hold directory");
+                    auto fs=dir.getChildFile(String(id)+".wav").createOutputStream();
+                    if(!fs || !fs->setPosition(0)||fs->truncate().failed())throw std::runtime_error("Hold output");
+                    std::unique_ptr<OutputStream> stream=std::move(fs);
+                    writer=fmt.createWriterFor(stream,AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(2).withBitsPerSample(24));
+                    if(!writer)throw std::runtime_error("Hold writer");
+                }
+                float prev[2]={};
+                for(int block=0;block<4500;++block){
+                    events.clear();audio.clear();
+                    if(!block)events.addEvent(MidiMessage::noteOn(1,60,(uint8)100),0);
+                    if(block==3000)events.addEvent(MidiMessage::noteOff(1,60),0);
+                    test->processBlock(audio,events);
+                    if(writer&&!writer->writeFromAudioSampleBuffer(audio,0,256))throw std::runtime_error("Hold write");
+                    double power=0,dc=0;float jump=0,top=0;
+                    for(int ch=0;ch<2;ch++)for(int frame=0;frame<256;frame++){
+                        float x=audio.getSample(ch,frame);
+                        if(!std::isfinite(x)||std::abs(x)>=1)throw std::runtime_error("Invalid held note");
+                        jump=std::max(jump,std::abs(x-prev[ch]));prev[ch]=x;
+                        top=std::max(top,std::abs(x));power+=x*x;dc+=x;
+                    }
+                    std::cout<<(10*(slot/8+1)+slot%8+1)<<",60,100,"<<block<<","<<top<<","<<std::sqrt(power/512)<<","<<dc/512<<","<<jump<<"\n";
+                }
+                test->releaseResources();
+            }
+            return 0;
+        }
+        if(argc==4 && String(argv[3])=="soak"){
+            // Real host callback API, offline clock, changing programs and controllers.
+            int full=0;double ss=0,dc=0;float maxPeak=0;
+            for(int i=0;i<225000;++i){
+                if(i%3000==0)synth->setCurrentProgram((i/3000)%64);
+                if(i%40==0){
+                    int j=i/40,ch=j%16+1;
+                    if(j>=16)events.addEvent(MidiMessage::noteOff(ch,36+(j-16)%48),0);
+                    events.addEvent(MidiMessage::noteOn(ch,36+j%48,uint8(32+j%80)),35);
+                    events.addEvent(MidiMessage::controllerEvent(ch,1,j%65),90);
+                    events.addEvent(MidiMessage::channelPressureChange(ch,j%90),156);
+                }
+                render();
+                for(int c=0;c<2;++c)for(int k=0;k<256;++k){
+                    double x=audio.getSample(c,k);
+                    if(!std::isfinite(x))throw std::runtime_error("invalid stress output");
+                    maxPeak=std::max(maxPeak,float(std::abs(x)));ss+=x*x;dc+=x;full+=std::abs(x)>=1.;
+                }
+            }
+            std::cout<<"1200s, 48000 Hz, 256 frames: peak "<<maxPeak<<" RMS "<<std::sqrt(ss/115200000.)<<" DC "<<dc/115200000.<<" full-scale "<<full<<std::endl;
+            require(ss>1 && full==0,"extended offline VST3 run");
+            synth->releaseResources();return 0;
+        }
+                if(argc>3){
+            // Fresh instance at factory settings. Render the host's stereo output, including tails.
+            auto demo=format.createInstanceFromDescription(*found[0],48000,256,error);
+            require(demo!=nullptr,"second independent VST3 instance");
+            demo->prepareToPlay(48000,256);
+            if(argc>4){int requested=String(argv[4]).getIntValue();demo->setCurrentProgram(requested);
+                require(demo->getCurrentProgram()==requested,"requested demonstration patch selected");}
+            File dest=File::getCurrentWorkingDirectory().getChildFile(argv[3]);
+            std::unique_ptr<OutputStream> stream=dest.createOutputStream();
+            if(!stream)throw std::runtime_error("Cannot create WAV");
+            auto* fileStream=dynamic_cast<FileOutputStream*>(stream.get());fileStream->setPosition(0);fileStream->truncate();
+            WavAudioFormat fmt;
+            auto options=AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(2).withBitsPerSample(24);
+            auto wav=fmt.createWriterFor(stream,options);
+            if(!wav)throw std::runtime_error("Cannot create WAV writer");
+            int notes[]={50,57,60,64,69,67,64,62};
+            for(int block=0;block<1500;++block){
+                events.clear();audio.clear();
+                if(block<480 && block%60==0)events.addEvent(MidiMessage::noteOn(1,notes[block/60],(uint8)100),0);
+                if(block>=180 && block<660 && block%60==0)events.addEvent(MidiMessage::noteOff(1,notes[(block-180)/60]),0);
+                demo->processBlock(audio,events);
+                if(!wav->writeFromAudioSampleBuffer(audio,0,256))throw std::runtime_error("WAV write failed");
+            }
+            demo->releaseResources();wav.reset();
+        }
+        if(argc>5){
+            File directory(argv[5]);require(directory.createDirectory().wasOk(),"open audition directory");
+            WavAudioFormat wavFormat;
+            // Identical phrase for every slot. Isolated notes precede the held chord.
+            for(int slot=0;slot<64;++slot){
+                auto instrument=format.createInstanceFromDescription(*found[0],48000,256,error);
+                if(!instrument)throw std::runtime_error(error.toStdString());
+                instrument->prepareToPlay(48000,256);instrument->setCurrentProgram(slot);
+                if(instrument->getCurrentProgram()!=slot)throw std::runtime_error("Program selection failed");
+                File file=directory.getChildFile(String(slot/8+1)+String(slot%8+1)+".wav");
+                auto fs=file.createOutputStream();
+                if(!fs || !fs->setPosition(0) || fs->truncate().failed())throw std::runtime_error("Cannot open WAV");
+                std::unique_ptr<OutputStream> stream=std::move(fs);
+                auto writer=wavFormat.createWriterFor(stream,AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(2).withBitsPerSample(24));
+                if(!writer)throw std::runtime_error("Cannot initialise WAV");
+                float largest=0;
+                for(int block=0;block<1600;++block){
+                    events.clear();audio.clear();
+                    if(block==0 || block==180 || block==390)events.addEvent(MidiMessage::noteOn(1,block==0?48:block==180?60:69,(uint8)(block==0?64:block==180?96:112)),0);
+                    if(block==124 || block==325 || block==570)events.addEvent(MidiMessage::noteOff(1,block==124?48:block==325?60:69),0);
+                    if(block==660 || block==1230)for(int key:{48,55,60,64})events.addEvent(block==660?MidiMessage::noteOn(1,key,(uint8)88):MidiMessage::noteOff(1,key),0);
+                    instrument->processBlock(audio,events);
+                    largest=std::max(largest,audio.getMagnitude(0,256));
+                    for(int ch=0;ch<2;++ch)for(int j=0;j<256;++j){
+                        float x=audio.getSample(ch,j);
+                        if(!std::isfinite(x)||std::abs(x)>=1.f)throw std::runtime_error("Full-scale or non-finite audition in "+std::to_string(slot));
+                    }
+                    if(!writer->writeFromAudioSampleBuffer(audio,0,256))throw std::runtime_error("WAV write failed");
+                }
+                if(largest<1e-6f)throw std::runtime_error("Silent factory audition");
+                instrument->releaseResources();
+            }
+            require(true,"64 stereo WAVs from the packaged VST3 with no full-scale samples");
+        }
+        // Drive the released VST3 through the same MIDI mapping as a DAW.
+        jd::Bank initBank{};initBank[0]=jd::initial();
+        if(original)for(int i=0;i<4;++i){auto b=initBank[0].data()+96+72*i;b[14]=1;b[15]=1;b[16]=0;}
+        auto initDump=jd::dump(initBank,0,1,true);
+        auto bytes=static_cast<const uint8*>(initDump.getData());
+        for(int offset=0;offset<int(initDump.getSize());offset+=138)
+            events.addEvent(MidiMessage(bytes+offset,138),0);
+        render();
+        events.addEvent(MidiMessage::noteOn(3,69,(uint8)100),0);
+        auto measure=[&](double* variation=nullptr){
+            double first=0,last=0,minHz=1e5,maxHz=0;float prev=0;int crossings=0;
+            for(int block=0;block<130;++block){
+                render();
+                for(int j=0;j<256;++j){
+                    float x=audio.getSample(0,j);
+                    if(block>20 && prev<0 && x>=0){
+                        double when=block*256+j-x/(x-prev);
+                        if(!crossings)first=when;
+                        else {auto hz=48000./(when-last);minHz=std::min(minHz,hz);maxHz=std::max(maxHz,hz);}
+                        last=when;++crossings;
+                    }
+                    prev=x;
+                }
+            }
+            if(variation)*variation=maxHz-minHz;
+            return crossings>2?(crossings-1)*48000./(last-first):0.;
+        };
+        auto centre=measure();events.addEvent(MidiMessage::pitchWheel(3,16383),0);auto up=measure();
+        events.addEvent(MidiMessage::pitchWheel(3,0),0);auto downHz=measure();
+        events.addEvent(MidiMessage::pitchWheel(3,8192),0);auto centred=measure();
+        events.addEvent(MidiMessage::controllerEvent(3,1,127),0);double vibrato=0;measure(&vibrato);
+        events.addEvent(MidiMessage::controllerEvent(3,1,0),0);double resetSpread=0;measure(&resetSpread);
+        std::cout<<"INIT MIDI Hz: "<<centre<<" -> "<<up<<" -> "<<downHz<<" -> "<<centred<<"; CC1 span "<<vibrato<<" -> "<<resetSpread<<std::endl;
+        require(std::abs(centre-440)<.15 && std::abs(centred-440)<.15 && std::abs(up-493.883)<.25 && std::abs(downHz-391.995)<.25,"VST3 channel 3 pitch bend up/down/centre");
+        require(vibrato>5 && resetSpread<1,"VST3 channel 3 mod wheel and reset");
+        synth->releaseResources();
+        std::cout << "Verified on Windows x64 at 48000 Hz" << std::endl;
+        return 0;
+    } catch(const std::exception& e) { std::cerr << e.what() << std::endl; return 1; }
+}
+
+
+
+
+

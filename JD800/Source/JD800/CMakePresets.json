@@ -1,0 +1,5 @@
+{
+ "version": 3,
+ "configurePresets": [{"name":"windows-x64","generator":"Visual Studio 17 2022","architecture":"x64","binaryDir":"${sourceDir}/../../Build-x64","cacheVariables":{"CMAKE_CXX_FLAGS":"/EHsc /MP3 /utf-8"}}],
+ "buildPresets": [{"name":"release","configurePreset":"windows-x64","configuration":"Release","jobs":2,"targets":["JD800_VST3","JD800_Standalone","PanelCheck","JDCheck","JDSetup"]}]
+}

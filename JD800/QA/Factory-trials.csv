@@ -1,0 +1,961 @@
+slot,name,midi_key,velocity,hold_ms,peak_dBFS
+11,Millennium,36,1,320,-29.81
+11,Millennium,60,1,1280,-38.39
+11,Millennium,84,1,320,-42.58
+11,Millennium,36,32,320,-28.46
+11,Millennium,60,32,1280,-37.04
+11,Millennium,84,32,320,-42.08
+11,Millennium,36,64,320,-28.13
+11,Millennium,60,64,1280,-35.35
+11,Millennium,84,64,320,-40.31
+11,Millennium,36,96,320,-20.37
+11,Millennium,60,96,1280,-24.92
+11,Millennium,84,96,320,-25.07
+11,Millennium,36,127,320,-19.53
+11,Millennium,60,127,1280,-22.77
+11,Millennium,84,127,320,-24.85
+12,Massive Pad,36,1,320,-49.10
+12,Massive Pad,60,1,1280,-34.23
+12,Massive Pad,84,1,320,-46.05
+12,Massive Pad,36,32,320,-47.00
+12,Massive Pad,60,32,1280,-32.83
+12,Massive Pad,84,32,320,-44.28
+12,Massive Pad,36,64,320,-44.78
+12,Massive Pad,60,64,1280,-31.62
+12,Massive Pad,84,64,320,-42.35
+12,Massive Pad,36,96,320,-41.62
+12,Massive Pad,60,96,1280,-29.75
+12,Massive Pad,84,96,320,-37.80
+12,Massive Pad,36,127,320,-34.24
+12,Massive Pad,60,127,1280,-26.50
+12,Massive Pad,84,127,320,-31.01
+13,Crystal Rhodes,36,1,320,-40.57
+13,Crystal Rhodes,60,1,1280,-45.23
+13,Crystal Rhodes,84,1,320,-42.30
+13,Crystal Rhodes,36,32,320,-38.34
+13,Crystal Rhodes,60,32,1280,-43.40
+13,Crystal Rhodes,84,32,320,-40.10
+13,Crystal Rhodes,36,64,320,-35.67
+13,Crystal Rhodes,60,64,1280,-41.01
+13,Crystal Rhodes,84,64,320,-37.36
+13,Crystal Rhodes,36,96,320,-30.00
+13,Crystal Rhodes,60,96,1280,-31.38
+13,Crystal Rhodes,84,96,320,-27.60
+13,Crystal Rhodes,36,127,320,-26.86
+13,Crystal Rhodes,60,127,1280,-29.03
+13,Crystal Rhodes,84,127,320,-25.26
+14,Synthadelic Bass,36,1,320,-27.94
+14,Synthadelic Bass,60,1,1280,-27.80
+14,Synthadelic Bass,84,1,320,-30.03
+14,Synthadelic Bass,36,32,320,-27.67
+14,Synthadelic Bass,60,32,1280,-27.70
+14,Synthadelic Bass,84,32,320,-30.02
+14,Synthadelic Bass,36,64,320,-27.19
+14,Synthadelic Bass,60,64,1280,-27.82
+14,Synthadelic Bass,84,64,320,-30.01
+14,Synthadelic Bass,36,96,320,-26.45
+14,Synthadelic Bass,60,96,1280,-27.71
+14,Synthadelic Bass,84,96,320,-29.60
+14,Synthadelic Bass,36,127,320,-26.20
+14,Synthadelic Bass,60,127,1280,-27.44
+14,Synthadelic Bass,84,127,320,-29.35
+15,Wailing Guitar,36,1,320,-27.40
+15,Wailing Guitar,60,1,1280,-27.41
+15,Wailing Guitar,84,1,320,-27.46
+15,Wailing Guitar,36,32,320,-27.01
+15,Wailing Guitar,60,32,1280,-27.25
+15,Wailing Guitar,84,32,320,-25.21
+15,Wailing Guitar,36,64,320,-24.56
+15,Wailing Guitar,60,64,1280,-24.78
+15,Wailing Guitar,84,64,320,-23.80
+15,Wailing Guitar,36,96,320,-24.20
+15,Wailing Guitar,60,96,1280,-23.95
+15,Wailing Guitar,84,96,320,-23.01
+15,Wailing Guitar,36,127,320,-24.54
+15,Wailing Guitar,60,127,1280,-21.98
+15,Wailing Guitar,84,127,320,-24.37
+16,Fantasia 90's,36,1,320,-35.19
+16,Fantasia 90's,60,1,1280,-35.35
+16,Fantasia 90's,84,1,320,-38.71
+16,Fantasia 90's,36,32,320,-34.96
+16,Fantasia 90's,60,32,1280,-34.87
+16,Fantasia 90's,84,32,320,-38.47
+16,Fantasia 90's,36,64,320,-34.16
+16,Fantasia 90's,60,64,1280,-33.98
+16,Fantasia 90's,84,64,320,-36.22
+16,Fantasia 90's,36,96,320,-32.01
+16,Fantasia 90's,60,96,1280,-31.98
+16,Fantasia 90's,84,96,320,-31.68
+16,Fantasia 90's,36,127,320,-28.05
+16,Fantasia 90's,60,127,1280,-27.33
+16,Fantasia 90's,84,127,320,-25.95
+17,Spun Glass,36,1,320,-58.15
+17,Spun Glass,60,1,1280,-32.33
+17,Spun Glass,84,1,320,-42.85
+17,Spun Glass,36,32,320,-55.21
+17,Spun Glass,60,32,1280,-31.48
+17,Spun Glass,84,32,320,-40.79
+17,Spun Glass,36,64,320,-56.05
+17,Spun Glass,60,64,1280,-26.30
+17,Spun Glass,84,64,320,-39.61
+17,Spun Glass,36,96,320,-50.48
+17,Spun Glass,60,96,1280,-30.03
+17,Spun Glass,84,96,320,-39.41
+17,Spun Glass,36,127,320,-43.04
+17,Spun Glass,60,127,1280,-23.89
+17,Spun Glass,84,127,320,-27.26
+18,Mother Afrika!,36,1,320,-24.11
+18,Mother Afrika!,60,1,1280,-27.65
+18,Mother Afrika!,84,1,320,-37.22
+18,Mother Afrika!,36,32,320,-24.01
+18,Mother Afrika!,60,32,1280,-27.33
+18,Mother Afrika!,84,32,320,-35.01
+18,Mother Afrika!,36,64,320,-23.69
+18,Mother Afrika!,60,64,1280,-27.01
+18,Mother Afrika!,84,64,320,-31.67
+18,Mother Afrika!,36,96,320,-22.97
+18,Mother Afrika!,60,96,1280,-24.12
+18,Mother Afrika!,84,96,320,-22.01
+18,Mother Afrika!,36,127,320,-22.55
+18,Mother Afrika!,60,127,1280,-23.06
+18,Mother Afrika!,84,127,320,-20.07
+21,Swimotion,36,1,320,-81.35
+21,Swimotion,60,1,1280,-59.52
+21,Swimotion,84,1,320,-92.37
+21,Swimotion,36,32,320,-81.42
+21,Swimotion,60,32,1280,-59.25
+21,Swimotion,84,32,320,-92.38
+21,Swimotion,36,64,320,-80.48
+21,Swimotion,60,64,1280,-58.88
+21,Swimotion,84,64,320,-91.18
+21,Swimotion,36,96,320,-80.05
+21,Swimotion,60,96,1280,-57.57
+21,Swimotion,84,96,320,-88.79
+21,Swimotion,36,127,320,-77.47
+21,Swimotion,60,127,1280,-55.81
+21,Swimotion,84,127,320,-88.39
+22,Classic Sweeper,36,1,320,-30.93
+22,Classic Sweeper,60,1,1280,-32.28
+22,Classic Sweeper,84,1,320,-35.67
+22,Classic Sweeper,36,32,320,-29.93
+22,Classic Sweeper,60,32,1280,-31.28
+22,Classic Sweeper,84,32,320,-34.67
+22,Classic Sweeper,36,64,320,-28.65
+22,Classic Sweeper,60,64,1280,-30.00
+22,Classic Sweeper,84,64,320,-33.39
+22,Classic Sweeper,36,96,320,-26.49
+22,Classic Sweeper,60,96,1280,-27.84
+22,Classic Sweeper,84,96,320,-31.22
+22,Classic Sweeper,36,127,320,-23.32
+22,Classic Sweeper,60,127,1280,-24.67
+22,Classic Sweeper,84,127,320,-28.05
+23,LA MIDI'ed Piano,36,1,320,-35.29
+23,LA MIDI'ed Piano,60,1,1280,-41.34
+23,LA MIDI'ed Piano,84,1,320,-41.50
+23,LA MIDI'ed Piano,36,32,320,-33.84
+23,LA MIDI'ed Piano,60,32,1280,-39.16
+23,LA MIDI'ed Piano,84,32,320,-39.51
+23,LA MIDI'ed Piano,36,64,320,-32.12
+23,LA MIDI'ed Piano,60,64,1280,-36.82
+23,LA MIDI'ed Piano,84,64,320,-36.33
+23,LA MIDI'ed Piano,36,96,320,-29.25
+23,LA MIDI'ed Piano,60,96,1280,-34.25
+23,LA MIDI'ed Piano,84,96,320,-33.94
+23,LA MIDI'ed Piano,36,127,320,-26.67
+23,LA MIDI'ed Piano,60,127,1280,-31.70
+23,LA MIDI'ed Piano,84,127,320,-32.22
+24,Meaty Bass,36,1,320,-27.51
+24,Meaty Bass,60,1,1280,-28.59
+24,Meaty Bass,84,1,320,-26.58
+24,Meaty Bass,36,32,320,-27.16
+24,Meaty Bass,60,32,1280,-27.97
+24,Meaty Bass,84,32,320,-26.13
+24,Meaty Bass,36,64,320,-26.34
+24,Meaty Bass,60,64,1280,-26.87
+24,Meaty Bass,84,64,320,-25.47
+24,Meaty Bass,36,96,320,-25.23
+24,Meaty Bass,60,96,1280,-24.90
+24,Meaty Bass,84,96,320,-24.21
+24,Meaty Bass,36,127,320,-23.00
+24,Meaty Bass,60,127,1280,-21.40
+24,Meaty Bass,84,127,320,-22.01
+25,Stratomaster,36,1,320,-40.84
+25,Stratomaster,60,1,1280,-38.82
+25,Stratomaster,84,1,320,-33.00
+25,Stratomaster,36,32,320,-40.84
+25,Stratomaster,60,32,1280,-38.82
+25,Stratomaster,84,32,320,-33.00
+25,Stratomaster,36,64,320,-40.84
+25,Stratomaster,60,64,1280,-38.82
+25,Stratomaster,84,64,320,-33.00
+25,Stratomaster,36,96,320,-32.68
+25,Stratomaster,60,96,1280,-27.15
+25,Stratomaster,84,96,320,-31.15
+25,Stratomaster,36,127,320,-30.94
+25,Stratomaster,60,127,1280,-25.85
+25,Stratomaster,84,127,320,-29.66
+26,Perc-Vox Stack,36,1,320,-46.64
+26,Perc-Vox Stack,60,1,1280,-42.80
+26,Perc-Vox Stack,84,1,320,-44.08
+26,Perc-Vox Stack,36,32,320,-44.04
+26,Perc-Vox Stack,60,32,1280,-40.28
+26,Perc-Vox Stack,84,32,320,-41.49
+26,Perc-Vox Stack,36,64,320,-41.34
+26,Perc-Vox Stack,60,64,1280,-37.61
+26,Perc-Vox Stack,84,64,320,-38.13
+26,Perc-Vox Stack,36,96,320,-35.34
+26,Perc-Vox Stack,60,96,1280,-32.88
+26,Perc-Vox Stack,84,96,320,-29.20
+26,Perc-Vox Stack,36,127,320,-33.54
+26,Perc-Vox Stack,60,127,1280,-30.82
+26,Perc-Vox Stack,84,127,320,-27.67
+27,Killer Pad,36,1,320,-46.10
+27,Killer Pad,60,1,1280,-36.43
+27,Killer Pad,84,1,320,-45.79
+27,Killer Pad,36,32,320,-44.86
+27,Killer Pad,60,32,1280,-34.79
+27,Killer Pad,84,32,320,-42.32
+27,Killer Pad,36,64,320,-43.27
+27,Killer Pad,60,64,1280,-32.68
+27,Killer Pad,84,64,320,-41.50
+27,Killer Pad,36,96,320,-39.43
+27,Killer Pad,60,96,1280,-30.35
+27,Killer Pad,84,96,320,-39.17
+27,Killer Pad,36,127,320,-31.51
+27,Killer Pad,60,127,1280,-29.08
+27,Killer Pad,84,127,320,-29.23
+28,Waveblower,36,1,320,-38.05
+28,Waveblower,60,1,1280,-40.90
+28,Waveblower,84,1,320,-43.85
+28,Waveblower,36,32,320,-36.23
+28,Waveblower,60,32,1280,-39.19
+28,Waveblower,84,32,320,-41.30
+28,Waveblower,36,64,320,-34.09
+28,Waveblower,60,64,1280,-37.10
+28,Waveblower,84,64,320,-38.12
+28,Waveblower,36,96,320,-30.79
+28,Waveblower,60,96,1280,-34.04
+28,Waveblower,84,96,320,-34.31
+28,Waveblower,36,127,320,-26.79
+28,Waveblower,60,127,1280,-29.98
+28,Waveblower,84,127,320,-29.24
+31,Sci-Fi Groove,36,1,320,-89.34
+31,Sci-Fi Groove,60,1,1280,-71.58
+31,Sci-Fi Groove,84,1,320,-87.08
+31,Sci-Fi Groove,36,32,320,-70.81
+31,Sci-Fi Groove,60,32,1280,-61.71
+31,Sci-Fi Groove,84,32,320,-74.05
+31,Sci-Fi Groove,36,64,320,-64.85
+31,Sci-Fi Groove,60,64,1280,-53.15
+31,Sci-Fi Groove,84,64,320,-66.06
+31,Sci-Fi Groove,36,96,320,-57.70
+31,Sci-Fi Groove,60,96,1280,-46.54
+31,Sci-Fi Groove,84,96,320,-56.22
+31,Sci-Fi Groove,36,127,320,-54.87
+31,Sci-Fi Groove,60,127,1280,-44.28
+31,Sci-Fi Groove,84,127,320,-52.65
+32,Mr.Brass!,36,1,320,-26.63
+32,Mr.Brass!,60,1,1280,-27.32
+32,Mr.Brass!,84,1,320,-28.13
+32,Mr.Brass!,36,32,320,-26.66
+32,Mr.Brass!,60,32,1280,-26.57
+32,Mr.Brass!,84,32,320,-27.89
+32,Mr.Brass!,36,64,320,-26.73
+32,Mr.Brass!,60,64,1280,-26.22
+32,Mr.Brass!,84,64,320,-28.45
+32,Mr.Brass!,36,96,320,-26.87
+32,Mr.Brass!,60,96,1280,-27.01
+32,Mr.Brass!,84,96,320,-31.64
+32,Mr.Brass!,36,127,320,-27.16
+32,Mr.Brass!,60,127,1280,-28.81
+32,Mr.Brass!,84,127,320,-30.15
+33,Bruiser Tines,36,1,320,-31.36
+33,Bruiser Tines,60,1,1280,-34.02
+33,Bruiser Tines,84,1,320,-28.32
+33,Bruiser Tines,36,32,320,-31.09
+33,Bruiser Tines,60,32,1280,-32.84
+33,Bruiser Tines,84,32,320,-27.83
+33,Bruiser Tines,36,64,320,-30.24
+33,Bruiser Tines,60,64,1280,-30.87
+33,Bruiser Tines,84,64,320,-26.67
+33,Bruiser Tines,36,96,320,-27.85
+33,Bruiser Tines,60,96,1280,-28.09
+33,Bruiser Tines,84,96,320,-24.26
+33,Bruiser Tines,36,127,320,-22.49
+33,Bruiser Tines,60,127,1280,-24.39
+33,Bruiser Tines,84,127,320,-20.39
+34,Wet Bass,36,1,320,-19.94
+34,Wet Bass,60,1,1280,-25.59
+34,Wet Bass,84,1,320,-30.18
+34,Wet Bass,36,32,320,-19.86
+34,Wet Bass,60,32,1280,-25.82
+34,Wet Bass,84,32,320,-30.14
+34,Wet Bass,36,64,320,-20.26
+34,Wet Bass,60,64,1280,-25.77
+34,Wet Bass,84,64,320,-29.98
+34,Wet Bass,36,96,320,-20.36
+34,Wet Bass,60,96,1280,-25.55
+34,Wet Bass,84,96,320,-29.49
+34,Wet Bass,36,127,320,-20.04
+34,Wet Bass,60,127,1280,-24.77
+34,Wet Bass,84,127,320,-27.12
+35,Throaty Clav,36,1,320,-29.45
+35,Throaty Clav,60,1,1280,-33.18
+35,Throaty Clav,84,1,320,-39.28
+35,Throaty Clav,36,32,320,-28.91
+35,Throaty Clav,60,32,1280,-32.69
+35,Throaty Clav,84,32,320,-38.70
+35,Throaty Clav,36,64,320,-28.47
+35,Throaty Clav,60,64,1280,-31.81
+35,Throaty Clav,84,64,320,-36.72
+35,Throaty Clav,36,96,320,-26.47
+35,Throaty Clav,60,96,1280,-27.02
+35,Throaty Clav,84,96,320,-32.12
+35,Throaty Clav,36,127,320,-25.86
+35,Throaty Clav,60,127,1280,-24.75
+35,Throaty Clav,84,127,320,-28.34
+36,Rockin' Wire,36,1,320,-31.23
+36,Rockin' Wire,60,1,1280,-32.34
+36,Rockin' Wire,84,1,320,-32.00
+36,Rockin' Wire,36,32,320,-30.28
+36,Rockin' Wire,60,32,1280,-31.28
+36,Rockin' Wire,84,32,320,-30.38
+36,Rockin' Wire,36,64,320,-29.16
+36,Rockin' Wire,60,64,1280,-29.66
+36,Rockin' Wire,84,64,320,-27.93
+36,Rockin' Wire,36,96,320,-26.99
+36,Rockin' Wire,60,96,1280,-26.83
+36,Rockin' Wire,84,96,320,-23.89
+36,Rockin' Wire,36,127,320,-23.44
+36,Rockin' Wire,60,127,1280,-23.99
+36,Rockin' Wire,84,127,320,-21.11
+37,Iceman,36,1,320,-44.39
+37,Iceman,60,1,1280,-31.31
+37,Iceman,84,1,320,-35.98
+37,Iceman,36,32,320,-44.38
+37,Iceman,60,32,1280,-31.00
+37,Iceman,84,32,320,-35.86
+37,Iceman,36,64,320,-44.39
+37,Iceman,60,64,1280,-30.66
+37,Iceman,84,64,320,-35.68
+37,Iceman,36,96,320,-44.39
+37,Iceman,60,96,1280,-30.13
+37,Iceman,84,96,320,-35.34
+37,Iceman,36,127,320,-44.39
+37,Iceman,60,127,1280,-29.15
+37,Iceman,84,127,320,-34.70
+38,Ming Dynasty,36,1,320,-34.52
+38,Ming Dynasty,60,1,1280,-34.01
+38,Ming Dynasty,84,1,320,-34.15
+38,Ming Dynasty,36,32,320,-33.48
+38,Ming Dynasty,60,32,1280,-32.97
+38,Ming Dynasty,84,32,320,-33.04
+38,Ming Dynasty,36,64,320,-32.15
+38,Ming Dynasty,60,64,1280,-31.65
+38,Ming Dynasty,84,64,320,-31.56
+38,Ming Dynasty,36,96,320,-29.92
+38,Ming Dynasty,60,96,1280,-29.45
+38,Ming Dynasty,84,96,320,-28.84
+38,Ming Dynasty,36,127,320,-26.59
+38,Ming Dynasty,60,127,1280,-26.58
+38,Ming Dynasty,84,127,320,-27.30
+41,Planetarium,36,1,320,-74.42
+41,Planetarium,60,1,1280,-78.59
+41,Planetarium,84,1,320,-77.56
+41,Planetarium,36,32,320,-52.88
+41,Planetarium,60,32,1280,-57.10
+41,Planetarium,84,32,320,-55.81
+41,Planetarium,36,64,320,-45.51
+41,Planetarium,60,64,1280,-49.74
+41,Planetarium,84,64,320,-48.45
+41,Planetarium,36,96,320,-38.75
+41,Planetarium,60,96,1280,-42.97
+41,Planetarium,84,96,320,-41.68
+41,Planetarium,36,127,320,-32.38
+41,Planetarium,60,127,1280,-36.60
+41,Planetarium,84,127,320,-35.32
+42,Pulse Pad,36,1,320,-47.58
+42,Pulse Pad,60,1,1280,-34.39
+42,Pulse Pad,84,1,320,-46.17
+42,Pulse Pad,36,32,320,-46.40
+42,Pulse Pad,60,32,1280,-34.12
+42,Pulse Pad,84,32,320,-44.87
+42,Pulse Pad,36,64,320,-44.78
+42,Pulse Pad,60,64,1280,-32.78
+42,Pulse Pad,84,64,320,-43.21
+42,Pulse Pad,36,96,320,-41.69
+42,Pulse Pad,60,96,1280,-30.56
+42,Pulse Pad,84,96,320,-40.00
+42,Pulse Pad,36,127,320,-36.18
+42,Pulse Pad,60,127,1280,-26.81
+42,Pulse Pad,84,127,320,-34.27
+43,All Stops Out,36,1,320,-26.98
+43,All Stops Out,60,1,1280,-27.81
+43,All Stops Out,84,1,320,-33.51
+43,All Stops Out,36,32,320,-26.97
+43,All Stops Out,60,32,1280,-27.80
+43,All Stops Out,84,32,320,-33.49
+43,All Stops Out,36,64,320,-26.96
+43,All Stops Out,60,64,1280,-27.80
+43,All Stops Out,84,64,320,-33.48
+43,All Stops Out,36,96,320,-26.95
+43,All Stops Out,60,96,1280,-27.82
+43,All Stops Out,84,96,320,-33.46
+43,All Stops Out,36,127,320,-26.95
+43,All Stops Out,60,127,1280,-27.82
+43,All Stops Out,84,127,320,-33.45
+44,Fusion Solo,36,1,320,-28.83
+44,Fusion Solo,60,1,1280,-29.31
+44,Fusion Solo,84,1,320,-32.84
+44,Fusion Solo,36,32,320,-28.54
+44,Fusion Solo,60,32,1280,-28.87
+44,Fusion Solo,84,32,320,-32.24
+44,Fusion Solo,36,64,320,-28.15
+44,Fusion Solo,60,64,1280,-28.27
+44,Fusion Solo,84,64,320,-32.84
+44,Fusion Solo,36,96,320,-27.51
+44,Fusion Solo,60,96,1280,-27.14
+44,Fusion Solo,84,96,320,-31.08
+44,Fusion Solo,36,127,320,-26.48
+44,Fusion Solo,60,127,1280,-24.26
+44,Fusion Solo,84,127,320,-29.42
+45,MIDI Guitar,36,1,320,-38.95
+45,MIDI Guitar,60,1,1280,-38.60
+45,MIDI Guitar,84,1,320,-37.23
+45,MIDI Guitar,36,32,320,-38.37
+45,MIDI Guitar,60,32,1280,-37.02
+45,MIDI Guitar,84,32,320,-34.99
+45,MIDI Guitar,36,64,320,-37.21
+45,MIDI Guitar,60,64,1280,-35.24
+45,MIDI Guitar,84,64,320,-33.10
+45,MIDI Guitar,36,96,320,-32.04
+45,MIDI Guitar,60,96,1280,-27.55
+45,MIDI Guitar,84,96,320,-27.92
+45,MIDI Guitar,36,127,320,-30.16
+45,MIDI Guitar,60,127,1280,-26.17
+45,MIDI Guitar,84,127,320,-26.72
+46,Pain&Injury Keyz,36,1,320,-36.38
+46,Pain&Injury Keyz,60,1,1280,-33.62
+46,Pain&Injury Keyz,84,1,320,-31.29
+46,Pain&Injury Keyz,36,32,320,-35.62
+46,Pain&Injury Keyz,60,32,1280,-32.02
+46,Pain&Injury Keyz,84,32,320,-30.46
+46,Pain&Injury Keyz,36,64,320,-34.25
+46,Pain&Injury Keyz,60,64,1280,-31.54
+46,Pain&Injury Keyz,84,64,320,-27.31
+46,Pain&Injury Keyz,36,96,320,-29.41
+46,Pain&Injury Keyz,60,96,1280,-28.31
+46,Pain&Injury Keyz,84,96,320,-27.19
+46,Pain&Injury Keyz,36,127,320,-26.29
+46,Pain&Injury Keyz,60,127,1280,-25.53
+46,Pain&Injury Keyz,84,127,320,-22.66
+47,Deep Breath Pad,36,1,320,-47.53
+47,Deep Breath Pad,60,1,1280,-39.16
+47,Deep Breath Pad,84,1,320,-39.33
+47,Deep Breath Pad,36,32,320,-46.28
+47,Deep Breath Pad,60,32,1280,-37.87
+47,Deep Breath Pad,84,32,320,-37.27
+47,Deep Breath Pad,36,64,320,-43.95
+47,Deep Breath Pad,60,64,1280,-35.40
+47,Deep Breath Pad,84,64,320,-35.43
+47,Deep Breath Pad,36,96,320,-40.31
+47,Deep Breath Pad,60,96,1280,-32.80
+47,Deep Breath Pad,84,96,320,-32.03
+47,Deep Breath Pad,36,127,320,-34.39
+47,Deep Breath Pad,60,127,1280,-27.40
+47,Deep Breath Pad,84,127,320,-27.46
+48,Harlequin,36,1,320,-40.03
+48,Harlequin,60,1,1280,-43.85
+48,Harlequin,84,1,320,-43.72
+48,Harlequin,36,32,320,-38.85
+48,Harlequin,60,32,1280,-42.31
+48,Harlequin,84,32,320,-42.68
+48,Harlequin,36,64,320,-32.13
+48,Harlequin,60,64,1280,-39.11
+48,Harlequin,84,64,320,-39.37
+48,Harlequin,36,96,320,-27.92
+48,Harlequin,60,96,1280,-29.48
+48,Harlequin,84,96,320,-30.96
+48,Harlequin,36,127,320,-26.79
+48,Harlequin,60,127,1280,-28.83
+48,Harlequin,84,127,320,-29.63
+51,Hearts of Space,36,1,320,-55.22
+51,Hearts of Space,60,1,1280,-42.55
+51,Hearts of Space,84,1,320,-52.26
+51,Hearts of Space,36,32,320,-53.37
+51,Hearts of Space,60,32,1280,-41.04
+51,Hearts of Space,84,32,320,-49.85
+51,Hearts of Space,36,64,320,-50.73
+51,Hearts of Space,60,64,1280,-39.00
+51,Hearts of Space,84,64,320,-47.33
+51,Hearts of Space,36,96,320,-46.33
+51,Hearts of Space,60,96,1280,-37.36
+51,Hearts of Space,84,96,320,-42.65
+51,Hearts of Space,36,127,320,-38.88
+51,Hearts of Space,60,127,1280,-35.79
+51,Hearts of Space,84,127,320,-35.38
+52,Analog Brass,36,1,320,-31.33
+52,Analog Brass,60,1,1280,-28.02
+52,Analog Brass,84,1,320,-26.00
+52,Analog Brass,36,32,320,-31.62
+52,Analog Brass,60,32,1280,-27.97
+52,Analog Brass,84,32,320,-26.75
+52,Analog Brass,36,64,320,-31.98
+52,Analog Brass,60,64,1280,-27.31
+52,Analog Brass,84,64,320,-27.17
+52,Analog Brass,36,96,320,-27.57
+52,Analog Brass,60,96,1280,-26.69
+52,Analog Brass,84,96,320,-26.05
+52,Analog Brass,36,127,320,-27.70
+52,Analog Brass,60,127,1280,-25.93
+52,Analog Brass,84,127,320,-25.72
+53,Ac.Piano 1,36,1,320,-42.46
+53,Ac.Piano 1,60,1,1280,-47.03
+53,Ac.Piano 1,84,1,320,-50.40
+53,Ac.Piano 1,36,32,320,-40.56
+53,Ac.Piano 1,60,32,1280,-44.62
+53,Ac.Piano 1,84,32,320,-46.75
+53,Ac.Piano 1,36,64,320,-38.17
+53,Ac.Piano 1,60,64,1280,-41.66
+53,Ac.Piano 1,84,64,320,-43.07
+53,Ac.Piano 1,36,96,320,-34.78
+53,Ac.Piano 1,60,96,1280,-37.02
+53,Ac.Piano 1,84,96,320,-37.11
+53,Ac.Piano 1,36,127,320,-30.53
+53,Ac.Piano 1,60,127,1280,-32.74
+53,Ac.Piano 1,84,127,320,-32.90
+54,Modular Bass,36,1,320,-26.07
+54,Modular Bass,60,1,1280,-19.78
+54,Modular Bass,84,1,320,-20.53
+54,Modular Bass,36,32,320,-27.99
+54,Modular Bass,60,32,1280,-19.97
+54,Modular Bass,84,32,320,-20.07
+54,Modular Bass,36,64,320,-26.32
+54,Modular Bass,60,64,1280,-19.66
+54,Modular Bass,84,64,320,-19.88
+54,Modular Bass,36,96,320,-24.04
+54,Modular Bass,60,96,1280,-19.46
+54,Modular Bass,84,96,320,-19.81
+54,Modular Bass,36,127,320,-23.62
+54,Modular Bass,60,127,1280,-18.96
+54,Modular Bass,84,127,320,-19.75
+55,Clavinut,36,1,320,-32.35
+55,Clavinut,60,1,1280,-32.36
+55,Clavinut,84,1,320,-26.13
+55,Clavinut,36,32,320,-32.24
+55,Clavinut,60,32,1280,-32.24
+55,Clavinut,84,32,320,-26.85
+55,Clavinut,36,64,320,-32.12
+55,Clavinut,60,64,1280,-31.08
+55,Clavinut,84,64,320,-27.11
+55,Clavinut,36,96,320,-31.83
+55,Clavinut,60,96,1280,-25.71
+55,Clavinut,84,96,320,-22.62
+55,Clavinut,36,127,320,-30.37
+55,Clavinut,60,127,1280,-20.05
+55,Clavinut,84,127,320,-21.20
+56,Vocostrat,36,1,320,-30.24
+56,Vocostrat,60,1,1280,-41.51
+56,Vocostrat,84,1,320,-40.68
+56,Vocostrat,36,32,320,-30.14
+56,Vocostrat,60,32,1280,-39.47
+56,Vocostrat,84,32,320,-39.24
+56,Vocostrat,36,64,320,-29.95
+56,Vocostrat,60,64,1280,-36.84
+56,Vocostrat,84,64,320,-36.17
+56,Vocostrat,36,96,320,-26.98
+56,Vocostrat,60,96,1280,-30.20
+56,Vocostrat,84,96,320,-31.50
+56,Vocostrat,36,127,320,-21.77
+56,Vocostrat,60,127,1280,-25.62
+56,Vocostrat,84,127,320,-26.45
+57,Invocation,36,1,320,-31.09
+57,Invocation,60,1,1280,-46.10
+57,Invocation,84,1,320,-50.88
+57,Invocation,36,32,320,-30.97
+57,Invocation,60,32,1280,-43.03
+57,Invocation,84,32,320,-47.26
+57,Invocation,36,64,320,-30.81
+57,Invocation,60,64,1280,-39.07
+57,Invocation,84,64,320,-43.68
+57,Invocation,36,96,320,-30.48
+57,Invocation,60,96,1280,-34.13
+57,Invocation,84,96,320,-38.45
+57,Invocation,36,127,320,-29.60
+57,Invocation,60,127,1280,-28.74
+57,Invocation,84,127,320,-33.11
+58,Ethnic Logs,36,1,320,-39.04
+58,Ethnic Logs,60,1,1280,-44.55
+58,Ethnic Logs,84,1,320,-58.37
+58,Ethnic Logs,36,32,320,-37.83
+58,Ethnic Logs,60,32,1280,-42.96
+58,Ethnic Logs,84,32,320,-54.33
+58,Ethnic Logs,36,64,320,-36.47
+58,Ethnic Logs,60,64,1280,-39.85
+58,Ethnic Logs,84,64,320,-47.32
+58,Ethnic Logs,36,96,320,-26.59
+58,Ethnic Logs,60,96,1280,-25.21
+58,Ethnic Logs,84,96,320,-23.66
+58,Ethnic Logs,36,127,320,-24.62
+58,Ethnic Logs,60,127,1280,-18.47
+58,Ethnic Logs,84,127,320,-17.40
+61,2-way Slide,36,1,320,-59.40
+61,2-way Slide,60,1,1280,-41.92
+61,2-way Slide,84,1,320,-49.73
+61,2-way Slide,36,32,320,-59.40
+61,2-way Slide,60,32,1280,-41.92
+61,2-way Slide,84,32,320,-49.73
+61,2-way Slide,36,64,320,-59.40
+61,2-way Slide,60,64,1280,-41.92
+61,2-way Slide,84,64,320,-49.73
+61,2-way Slide,36,96,320,-59.40
+61,2-way Slide,60,96,1280,-41.92
+61,2-way Slide,84,96,320,-49.73
+61,2-way Slide,36,127,320,-59.40
+61,2-way Slide,60,127,1280,-41.92
+61,2-way Slide,84,127,320,-49.73
+62,Macho Swell,36,1,320,-45.66
+62,Macho Swell,60,1,1280,-38.67
+62,Macho Swell,84,1,320,-48.05
+62,Macho Swell,36,32,320,-44.84
+62,Macho Swell,60,32,1280,-38.16
+62,Macho Swell,84,32,320,-47.29
+62,Macho Swell,36,64,320,-43.67
+62,Macho Swell,60,64,1280,-37.13
+62,Macho Swell,84,64,320,-45.67
+62,Macho Swell,36,96,320,-41.33
+62,Macho Swell,60,96,1280,-35.29
+62,Macho Swell,84,96,320,-43.20
+62,Macho Swell,36,127,320,-36.85
+62,Macho Swell,60,127,1280,-33.00
+62,Macho Swell,84,127,320,-38.47
+63,Sunday Best,36,1,320,-23.11
+63,Sunday Best,60,1,1280,-30.01
+63,Sunday Best,84,1,320,-36.90
+63,Sunday Best,36,32,320,-23.11
+63,Sunday Best,60,32,1280,-30.01
+63,Sunday Best,84,32,320,-36.90
+63,Sunday Best,36,64,320,-23.11
+63,Sunday Best,60,64,1280,-30.01
+63,Sunday Best,84,64,320,-36.90
+63,Sunday Best,36,96,320,-23.11
+63,Sunday Best,60,96,1280,-30.01
+63,Sunday Best,84,96,320,-36.90
+63,Sunday Best,36,127,320,-23.11
+63,Sunday Best,60,127,1280,-30.01
+63,Sunday Best,84,127,320,-36.90
+64,Synth Pipe Solo,36,1,320,-41.50
+64,Synth Pipe Solo,60,1,1280,-37.14
+64,Synth Pipe Solo,84,1,320,-34.03
+64,Synth Pipe Solo,36,32,320,-40.40
+64,Synth Pipe Solo,60,32,1280,-36.28
+64,Synth Pipe Solo,84,32,320,-33.04
+64,Synth Pipe Solo,36,64,320,-38.97
+64,Synth Pipe Solo,60,64,1280,-35.36
+64,Synth Pipe Solo,84,64,320,-31.19
+64,Synth Pipe Solo,36,96,320,-36.48
+64,Synth Pipe Solo,60,96,1280,-35.57
+64,Synth Pipe Solo,84,96,320,-30.96
+64,Synth Pipe Solo,36,127,320,-33.52
+64,Synth Pipe Solo,60,127,1280,-29.37
+64,Synth Pipe Solo,84,127,320,-27.42
+65,Nylon Choir,36,1,320,-39.44
+65,Nylon Choir,60,1,1280,-42.35
+65,Nylon Choir,84,1,320,-44.39
+65,Nylon Choir,36,32,320,-38.18
+65,Nylon Choir,60,32,1280,-41.01
+65,Nylon Choir,84,32,320,-41.55
+65,Nylon Choir,36,64,320,-36.81
+65,Nylon Choir,60,64,1280,-38.02
+65,Nylon Choir,84,64,320,-36.25
+65,Nylon Choir,36,96,320,-28.48
+65,Nylon Choir,60,96,1280,-33.73
+65,Nylon Choir,84,96,320,-27.75
+65,Nylon Choir,36,127,320,-27.64
+65,Nylon Choir,60,127,1280,-32.88
+65,Nylon Choir,84,127,320,-25.92
+66,Scrapeing Bone,36,1,320,-27.87
+66,Scrapeing Bone,60,1,1280,-33.38
+66,Scrapeing Bone,84,1,320,-40.48
+66,Scrapeing Bone,36,32,320,-27.18
+66,Scrapeing Bone,60,32,1280,-32.79
+66,Scrapeing Bone,84,32,320,-39.03
+66,Scrapeing Bone,36,64,320,-26.30
+66,Scrapeing Bone,60,64,1280,-31.19
+66,Scrapeing Bone,84,64,320,-37.29
+66,Scrapeing Bone,36,96,320,-25.27
+66,Scrapeing Bone,60,96,1280,-29.72
+66,Scrapeing Bone,84,96,320,-34.53
+66,Scrapeing Bone,36,127,320,-23.25
+66,Scrapeing Bone,60,127,1280,-26.24
+66,Scrapeing Bone,84,127,320,-30.76
+67,Hybrid Strings,36,1,320,-48.71
+67,Hybrid Strings,60,1,1280,-37.04
+67,Hybrid Strings,84,1,320,-46.59
+67,Hybrid Strings,36,32,320,-46.56
+67,Hybrid Strings,60,32,1280,-35.09
+67,Hybrid Strings,84,32,320,-45.34
+67,Hybrid Strings,36,64,320,-43.63
+67,Hybrid Strings,60,64,1280,-32.12
+67,Hybrid Strings,84,64,320,-42.74
+67,Hybrid Strings,36,96,320,-38.12
+67,Hybrid Strings,60,96,1280,-28.68
+67,Hybrid Strings,84,96,320,-37.87
+67,Hybrid Strings,36,127,320,-28.39
+67,Hybrid Strings,60,127,1280,-23.98
+67,Hybrid Strings,84,127,320,-28.37
+68,JD-bells 1,36,1,320,-36.38
+68,JD-bells 1,60,1,1280,-42.39
+68,JD-bells 1,84,1,320,-47.14
+68,JD-bells 1,36,32,320,-33.09
+68,JD-bells 1,60,32,1280,-39.16
+68,JD-bells 1,84,32,320,-44.72
+68,JD-bells 1,36,64,320,-30.72
+68,JD-bells 1,60,64,1280,-36.79
+68,JD-bells 1,84,64,320,-37.98
+68,JD-bells 1,36,96,320,-26.87
+68,JD-bells 1,60,96,1280,-22.83
+68,JD-bells 1,84,96,320,-26.76
+68,JD-bells 1,36,127,320,-26.03
+68,JD-bells 1,60,127,1280,-21.19
+68,JD-bells 1,84,127,320,-25.47
+71,1974!,36,1,320,-37.58
+71,1974!,60,1,1280,-36.12
+71,1974!,84,1,320,-34.00
+71,1974!,36,32,320,-34.48
+71,1974!,60,32,1280,-34.05
+71,1974!,84,32,320,-33.06
+71,1974!,36,64,320,-31.12
+71,1974!,60,64,1280,-29.81
+71,1974!,84,64,320,-30.77
+71,1974!,36,96,320,-26.75
+71,1974!,60,96,1280,-27.55
+71,1974!,84,96,320,-27.63
+71,1974!,36,127,320,-22.59
+71,1974!,60,127,1280,-23.96
+71,1974!,84,127,320,-22.92
+72,Polysynth,36,1,320,-34.49
+72,Polysynth,60,1,1280,-38.15
+72,Polysynth,84,1,320,-40.06
+72,Polysynth,36,32,320,-32.80
+72,Polysynth,60,32,1280,-36.43
+72,Polysynth,84,32,320,-38.20
+72,Polysynth,36,64,320,-30.77
+72,Polysynth,60,64,1280,-34.42
+72,Polysynth,84,64,320,-35.99
+72,Polysynth,36,96,320,-27.60
+72,Polysynth,60,96,1280,-31.33
+72,Polysynth,84,96,320,-32.89
+72,Polysynth,36,127,320,-23.42
+72,Polysynth,60,127,1280,-27.45
+72,Polysynth,84,127,320,-28.81
+73,Metallic Rhodes,36,1,320,-37.70
+73,Metallic Rhodes,60,1,1280,-44.92
+73,Metallic Rhodes,84,1,320,-39.64
+73,Metallic Rhodes,36,32,320,-36.85
+73,Metallic Rhodes,60,32,1280,-43.52
+73,Metallic Rhodes,84,32,320,-38.77
+73,Metallic Rhodes,36,64,320,-35.67
+73,Metallic Rhodes,60,64,1280,-41.21
+73,Metallic Rhodes,84,64,320,-37.43
+73,Metallic Rhodes,36,96,320,-31.78
+73,Metallic Rhodes,60,96,1280,-32.11
+73,Metallic Rhodes,84,96,320,-35.36
+73,Metallic Rhodes,36,127,320,-28.82
+73,Metallic Rhodes,60,127,1280,-29.24
+73,Metallic Rhodes,84,127,320,-31.17
+74,Face Bass,36,1,320,-27.70
+74,Face Bass,60,1,1280,-26.55
+74,Face Bass,84,1,320,-27.04
+74,Face Bass,36,32,320,-27.62
+74,Face Bass,60,32,1280,-26.45
+74,Face Bass,84,32,320,-26.98
+74,Face Bass,36,64,320,-27.58
+74,Face Bass,60,64,1280,-26.26
+74,Face Bass,84,64,320,-26.97
+74,Face Bass,36,96,320,-27.20
+74,Face Bass,60,96,1280,-26.10
+74,Face Bass,84,96,320,-26.66
+74,Face Bass,36,127,320,-27.18
+74,Face Bass,60,127,1280,-26.03
+74,Face Bass,84,127,320,-26.86
+75,Velo-Crunch,36,1,320,-31.90
+75,Velo-Crunch,60,1,1280,-32.46
+75,Velo-Crunch,84,1,320,-33.51
+75,Velo-Crunch,36,32,320,-31.89
+75,Velo-Crunch,60,32,1280,-32.05
+75,Velo-Crunch,84,32,320,-31.64
+75,Velo-Crunch,36,64,320,-31.08
+75,Velo-Crunch,60,64,1280,-30.71
+75,Velo-Crunch,84,64,320,-27.93
+75,Velo-Crunch,36,96,320,-28.21
+75,Velo-Crunch,60,96,1280,-25.52
+75,Velo-Crunch,84,96,320,-23.39
+75,Velo-Crunch,36,127,320,-20.67
+75,Velo-Crunch,60,127,1280,-19.28
+75,Velo-Crunch,84,127,320,-22.73
+76,Stack Attack!,36,1,320,-35.13
+76,Stack Attack!,60,1,1280,-33.17
+76,Stack Attack!,84,1,320,-34.49
+76,Stack Attack!,36,32,320,-33.66
+76,Stack Attack!,60,32,1280,-31.97
+76,Stack Attack!,84,32,320,-33.28
+76,Stack Attack!,36,64,320,-31.77
+76,Stack Attack!,60,64,1280,-30.18
+76,Stack Attack!,84,64,320,-31.78
+76,Stack Attack!,36,96,320,-28.09
+76,Stack Attack!,60,96,1280,-25.88
+76,Stack Attack!,84,96,320,-26.97
+76,Stack Attack!,36,127,320,-24.49
+76,Stack Attack!,60,127,1280,-23.58
+76,Stack Attack!,84,127,320,-24.97
+77,Girlish Vox,36,1,320,-35.60
+77,Girlish Vox,60,1,1280,-31.54
+77,Girlish Vox,84,1,320,-34.41
+77,Girlish Vox,36,32,320,-34.96
+77,Girlish Vox,60,32,1280,-30.89
+77,Girlish Vox,84,32,320,-33.90
+77,Girlish Vox,36,64,320,-34.18
+77,Girlish Vox,60,64,1280,-30.08
+77,Girlish Vox,84,64,320,-33.19
+77,Girlish Vox,36,96,320,-32.52
+77,Girlish Vox,60,96,1280,-28.40
+77,Girlish Vox,84,96,320,-31.49
+77,Girlish Vox,36,127,320,-31.79
+77,Girlish Vox,60,127,1280,-27.74
+77,Girlish Vox,84,127,320,-30.83
+78,Shakuflute,36,1,320,-41.28
+78,Shakuflute,60,1,1280,-36.83
+78,Shakuflute,84,1,320,-40.13
+78,Shakuflute,36,32,320,-41.25
+78,Shakuflute,60,32,1280,-36.70
+78,Shakuflute,84,32,320,-39.93
+78,Shakuflute,36,64,320,-40.96
+78,Shakuflute,60,64,1280,-36.30
+78,Shakuflute,84,64,320,-39.43
+78,Shakuflute,36,96,320,-38.26
+78,Shakuflute,60,96,1280,-32.32
+78,Shakuflute,84,96,320,-29.27
+78,Shakuflute,36,127,320,-35.02
+78,Shakuflute,60,127,1280,-29.37
+78,Shakuflute,84,127,320,-27.88
+81,Aurora Borealis,36,1,320,-29.45
+81,Aurora Borealis,60,1,1280,-36.21
+81,Aurora Borealis,84,1,320,-40.96
+81,Aurora Borealis,36,32,320,-29.01
+81,Aurora Borealis,60,32,1280,-35.61
+81,Aurora Borealis,84,32,320,-40.09
+81,Aurora Borealis,36,64,320,-28.47
+81,Aurora Borealis,60,64,1280,-35.81
+81,Aurora Borealis,84,64,320,-39.77
+81,Aurora Borealis,36,96,320,-22.09
+81,Aurora Borealis,60,96,1280,-26.98
+81,Aurora Borealis,84,96,320,-26.22
+81,Aurora Borealis,36,127,320,-21.02
+81,Aurora Borealis,60,127,1280,-25.63
+81,Aurora Borealis,84,127,320,-24.94
+82,Pulsation,36,1,320,-34.20
+82,Pulsation,60,1,1280,-37.85
+82,Pulsation,84,1,320,-40.50
+82,Pulsation,36,32,320,-31.91
+82,Pulsation,60,32,1280,-36.03
+82,Pulsation,84,32,320,-38.19
+82,Pulsation,36,64,320,-29.30
+82,Pulsation,60,64,1280,-33.51
+82,Pulsation,84,64,320,-35.28
+82,Pulsation,36,96,320,-25.94
+82,Pulsation,60,96,1280,-30.27
+82,Pulsation,84,96,320,-32.32
+82,Pulsation,36,127,320,-21.73
+82,Pulsation,60,127,1280,-26.12
+82,Pulsation,84,127,320,-27.86
+83,Waveola Keys,36,1,320,-31.87
+83,Waveola Keys,60,1,1280,-37.24
+83,Waveola Keys,84,1,320,-40.09
+83,Waveola Keys,36,32,320,-30.77
+83,Waveola Keys,60,32,1280,-35.61
+83,Waveola Keys,84,32,320,-38.57
+83,Waveola Keys,36,64,320,-28.29
+83,Waveola Keys,60,64,1280,-33.83
+83,Waveola Keys,84,64,320,-36.51
+83,Waveola Keys,36,96,320,-24.44
+83,Waveola Keys,60,96,1280,-30.12
+83,Waveola Keys,84,96,320,-31.61
+83,Waveola Keys,36,127,320,-22.12
+83,Waveola Keys,60,127,1280,-28.47
+83,Waveola Keys,84,127,320,-28.22
+84,Tekno Funk Bass,36,1,320,-33.21
+84,Tekno Funk Bass,60,1,1280,-31.53
+84,Tekno Funk Bass,84,1,320,-32.08
+84,Tekno Funk Bass,36,32,320,-33.21
+84,Tekno Funk Bass,60,32,1280,-31.54
+84,Tekno Funk Bass,84,32,320,-32.04
+84,Tekno Funk Bass,36,64,320,-33.19
+84,Tekno Funk Bass,60,64,1280,-31.45
+84,Tekno Funk Bass,84,64,320,-32.00
+84,Tekno Funk Bass,36,96,320,-33.10
+84,Tekno Funk Bass,60,96,1280,-31.17
+84,Tekno Funk Bass,84,96,320,-31.91
+84,Tekno Funk Bass,36,127,320,-32.47
+84,Tekno Funk Bass,60,127,1280,-30.11
+84,Tekno Funk Bass,84,127,320,-31.72
+85,Backwards *60's,36,1,320,-23.20
+85,Backwards *60's,60,1,1280,-17.20
+85,Backwards *60's,84,1,320,-18.46
+85,Backwards *60's,36,32,320,-23.03
+85,Backwards *60's,60,32,1280,-16.76
+85,Backwards *60's,84,32,320,-18.36
+85,Backwards *60's,36,64,320,-22.60
+85,Backwards *60's,60,64,1280,-16.12
+85,Backwards *60's,84,64,320,-17.46
+85,Backwards *60's,36,96,320,-19.06
+85,Backwards *60's,60,96,1280,-15.04
+85,Backwards *60's,84,96,320,-16.79
+85,Backwards *60's,36,127,320,-15.11
+85,Backwards *60's,60,127,1280,-12.37
+85,Backwards *60's,84,127,320,-16.34
+86,Chinkvox/Bass,36,1,320,-32.59
+86,Chinkvox/Bass,60,1,1280,-34.92
+86,Chinkvox/Bass,84,1,320,-71.35
+86,Chinkvox/Bass,36,32,320,-31.55
+86,Chinkvox/Bass,60,32,1280,-34.98
+86,Chinkvox/Bass,84,32,320,-49.65
+86,Chinkvox/Bass,36,64,320,-30.23
+86,Chinkvox/Bass,60,64,1280,-34.72
+86,Chinkvox/Bass,84,64,320,-42.41
+86,Chinkvox/Bass,36,96,320,-27.90
+86,Chinkvox/Bass,60,96,1280,-32.29
+86,Chinkvox/Bass,84,96,320,-30.71
+86,Chinkvox/Bass,36,127,320,-27.07
+86,Chinkvox/Bass,60,127,1280,-30.75
+86,Chinkvox/Bass,84,127,320,-28.94
+87,Bottle It,36,1,320,-39.86
+87,Bottle It,60,1,1280,-38.15
+87,Bottle It,84,1,320,-35.95
+87,Bottle It,36,32,320,-38.26
+87,Bottle It,60,32,1280,-36.49
+87,Bottle It,84,32,320,-34.42
+87,Bottle It,36,64,320,-36.37
+87,Bottle It,60,64,1280,-34.66
+87,Bottle It,84,64,320,-32.58
+87,Bottle It,36,96,320,-33.59
+87,Bottle It,60,96,1280,-31.72
+87,Bottle It,84,96,320,-29.71
+87,Bottle It,36,127,320,-29.67
+87,Bottle It,60,127,1280,-27.78
+87,Bottle It,84,127,320,-25.78
+88,Doo Pipes,36,1,320,-27.49
+88,Doo Pipes,60,1,1280,-34.22
+88,Doo Pipes,84,1,320,-37.53
+88,Doo Pipes,36,32,320,-26.83
+88,Doo Pipes,60,32,1280,-34.39
+88,Doo Pipes,84,32,320,-36.89
+88,Doo Pipes,36,64,320,-26.10
+88,Doo Pipes,60,64,1280,-34.01
+88,Doo Pipes,84,64,320,-36.41
+88,Doo Pipes,36,96,320,-24.35
+88,Doo Pipes,60,96,1280,-34.12
+88,Doo Pipes,84,96,320,-34.35
+88,Doo Pipes,36,127,320,-21.54
+88,Doo Pipes,60,127,1280,-29.98
+88,Doo Pipes,84,127,320,-31.69

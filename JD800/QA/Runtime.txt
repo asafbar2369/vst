@@ -1,0 +1,47 @@
+Roland JD-800.exe
+            8664 machine (x64)
+    KERNEL32.dll
+    USER32.dll
+    GDI32.dll
+    SHELL32.dll
+    ole32.dll
+    OLEAUT32.dll
+    COMDLG32.dll
+    SHLWAPI.dll
+    WINMM.dll
+    api-ms-win-shcore-scaling-l1-1-1.dll
+    DWrite.dll
+    d2d1.dll
+    dxgi.dll
+    d3d11.dll
+    dcomp.dll
+    IMM32.dll
+    COMCTL32.dll
+    dwmapi.dll
+    CFGMGR32.dll
+Roland JD-800.vst3/Contents/x86_64-win/Roland JD-800.vst3
+            8664 machine (x64)
+    KERNEL32.dll
+    USER32.dll
+    GDI32.dll
+    SHELL32.dll
+    ole32.dll
+    OLEAUT32.dll
+    COMDLG32.dll
+    SHLWAPI.dll
+    WINMM.dll
+    api-ms-win-shcore-scaling-l1-1-1.dll
+    DWrite.dll
+    d2d1.dll
+    dxgi.dll
+    d3d11.dll
+    dcomp.dll
+    IMM32.dll
+    COMCTL32.dll
+    dwmapi.dll
+JD-800 Setup.exe
+            8664 machine (x64)
+    SHELL32.dll
+    ole32.dll
+    KERNEL32.dll
+    USER32.dll
