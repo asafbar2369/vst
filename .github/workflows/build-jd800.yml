@@ -70,8 +70,12 @@ jobs:
           Expand-Archive -Path pluginval.zip -DestinationPath pluginval
           $validator = Get-ChildItem -Path pluginval -Filter pluginval.exe -Recurse | Select-Object -First 1
           if (-not $validator) { throw "pluginval.exe was not found in the release archive" }
-          & $validator.FullName --strictness-level 10 --validate-in-process --validate "Build-x64/JD800_artefacts/Release/VST3/Roland JD-800.vst3"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # pluginval.exe is a GUI-subsystem program: wait for it and check its exit code.
+          $plugin = (Resolve-Path "Build-x64/JD800_artefacts/Release/VST3/Roland JD-800.vst3").Path
+          $run = Start-Process -FilePath $validator.FullName -Wait -NoNewWindow -PassThru `
+            -ArgumentList @('--strictness-level', '10', '--validate-in-process', '--output-dir', 'pluginval-logs', '--validate', "`"$plugin`"")
+          Get-ChildItem pluginval-logs -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
+          if ($run.ExitCode -ne 0) { throw "pluginval failed with exit code $($run.ExitCode)" }
 
       - name: Package
         shell: pwsh
