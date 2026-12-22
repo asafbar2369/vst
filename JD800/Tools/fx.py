@@ -17,5 +17,5 @@ with (d/'QA/Effects.csv').open('w',newline='') as f:
     p=b[i*384:i*384+384];e=p[50:95]
     order=['CDR','CRD','DCR','DRC','RCD','RDC'][e[1]]
     base=delay(e[36]) if e[36]<60 else 10+min(e[36],99)-59
-    w.writerow([str(i//8+1)+str(i%8+1),bytes(p[:16]).decode().strip(),order]+[on(e[6+order.index(ch)]) for ch in 'CDR']+[round(.1+e[34]*.1,1),base,round(e[35]*.08,2),delay(e[27]),delay(e[29]),delay(e[31]),e[40],e[43],e[9]])
+    w.writerow([str(i//8+1)+str(i%8+1),bytes(p[:16]).decode().strip(),order]+[on(e[6+order.index(ch)]) for ch in 'CDR']+[round(.1+e[34]*.1,1),base,round(8*(2**(e[35]/100)-1),2),delay(e[27]),delay(e[29]),delay(e[31]),e[40],e[43],e[9]])
 

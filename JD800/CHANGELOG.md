@@ -1,3 +1,12 @@
+# 0.5.7 from 0.5.6
+
+- Effect parameter values decoded from the IC31 program ROM, the H8/500 code that drives the effects processor. The processor runs at 44.1 kHz. Each formula below reproduces every entry of its firmware table exactly. The tables are read at the addresses noted in Effects.h; no firmware data is copied into the source.
+- Phaser: eight first-order allpass stages, not four. The Manual frequency is the first notch: 0x350F0 holds the stage coefficient for that notch, with no error over all 100 values. Before, the notch sat about 2.4 times lower than the panel value. Resonance is 0.9 x (2^(v/100) - 1) (0x351B8), was 0.008 x v.
+- Phaser and chorus depth follow 2^(v/100) - 1 (0x35026). The modulation range at 100 is unchanged. Mid settings now modulate less, for example 0.41 instead of 0.5 of the range at 50.
+- Reverb HF Damp: the loop low-pass has its exact -3 dB point at 500 Hz to 16 kHz, or none at Bypass (0x3550C). juce::Reverb could not go below about 7 kHz, so the reverb now uses the same comb and allpass layout with that damping. Reverb time, room types and early reflections are unchanged.
+- Confirmed unchanged against the firmware: delay taps (0x35282) and chorus delay (0x35444) in samples at 44.1 kHz, pre-delay 0-100 ms (0x35550), chorus and phaser rate (v + 1) x 0.1 Hz (0x34F5E), delay feedback steps of 2 percent (0x3537E), and the linear effect levels (0x34E94).
+- With the user's archive, 63 of 64 factory auditions change, mostly by the depth curve. Name, panel and editor files are unchanged. QA/Effects.csv reports the new chorus sweep.
+
 # 0.5.6 from 0.5.5
 
 - Only the 64 factory patches. They are read from the IC31 program ROM in jd800.zip, which stores them as 382-byte records without the two unused SysEx bytes. The result is accepted only if it hashes to ddb9602d..., the verified factory bank in QA/Split-validation.txt. With the user's archive, all 64 factory auditions and the demo phrase are byte-identical to 0.5.5 with that bank imported as Internal.syx.

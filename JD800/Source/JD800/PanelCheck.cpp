@@ -11,6 +11,7 @@ int main(int argc,char** argv){
         if(argc<8)throw std::runtime_error("Provide two PNG paths, ROM ZIP, bank, raw output, INIT and CSV paths.");
         check(std::abs(jd::Effects::chorusDelayMs(0)-.1)<1e-9 && jd::Effects::chorusDelayMs(75)==26 && jd::Effects::chorusDelayMs(99)==50,"chorus delay follows hardware time steps");
         check(jd::Effects::phaserHz(28)==380 && jd::Effects::phaserHz(99)==15000,"phaser manual reference frequencies");
+        check(std::abs(jd::Effects::phaserCoefficient(50,44100)*2048-1976)<.5f && std::abs(jd::Effects::phaserCoefficient(15000,44100)*2048+1645)<.5f && std::abs((1-jd::Effects::dampingPole(0,44100))*2048-141)<.5f && std::abs((1-jd::Effects::dampingPole(15,44100))*2048-1647)<.5f && std::abs(jd::Effects::depthCurve(50)*1843-763)<.5f,"phaser, depth and HF damp coefficients match IC31");
         for(int band=0;band<6;++band){
             jd::Effects fx;fx.prepare(48000);
             jd::Patch p{};p[36]=p[39]=p[41]=15;p[54]=1;

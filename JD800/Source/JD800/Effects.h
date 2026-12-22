@@ -4,9 +4,58 @@ namespace jd {
 struct Effects {
     struct Pole {float y=0; float low(float x,float alpha){return y+=alpha*(x-y);} };
     struct Side {
-        std::vector<float> echo,chorus,predelay;float phase[4]{},phFeedback=0,lastDrive=0;Pole low,high,enh,driveTone,cabinet;
+        std::vector<float> echo,chorus,predelay;float phase[8]{},phFeedback=0,lastDrive=0;Pole low,high,enh,driveTone,cabinet;
     } side[2];
-    juce::Reverb verb;
+    // juce::Reverb's comb and allpass layout, with the loop damping given as the pole of its low-pass.
+    // juce::Reverb stops at a pole of .4, about 7 kHz, while the JD-800 reaches 500 Hz.
+    struct Verb {
+        struct Line {
+            std::vector<float> b;int i=0;float last=0;
+            void size(int n){b.assign(size_t(std::max(1,n)),0.f);i=0;last=0;}
+            void clear(){std::fill(b.begin(),b.end(),0.f);last=0;}
+            float comb(float in,float pole,float feedback){
+                float out=b[size_t(i)];last=out*(1-pole)+last*pole;JUCE_UNDENORMALISE(last);
+                float t=in+last*feedback;JUCE_UNDENORMALISE(t);b[size_t(i)]=t;i=(i+1)%int(b.size());return out;
+            }
+            float pass(float in){
+                float held=b[size_t(i)],t=in+held*.5f;JUCE_UNDENORMALISE(t);b[size_t(i)]=t;i=(i+1)%int(b.size());return held-in;
+            }
+        };
+        Line combs[2][8],passes[2][4];
+        juce::SmoothedValue<float> pole,feedback,wet1,wet2;bool primed=false;
+        void setSampleRate(double rate){
+            constexpr int combLength[]={1116,1188,1277,1356,1422,1491,1557,1617},passLength[]={556,441,341,225};
+            const int r=int(rate);
+            for(int i=0;i<8;++i){combs[0][i].size(r*combLength[i]/44100);combs[1][i].size(r*(combLength[i]+23)/44100);}
+            for(int i=0;i<4;++i){passes[0][i].size(r*passLength[i]/44100);passes[1][i].size(r*(passLength[i]+23)/44100);}
+            for(auto* v:{&pole,&feedback,&wet1,&wet2})v->reset(rate,.01);
+            primed=false;
+        }
+        void reset(){for(auto& c:combs)for(auto& l:c)l.clear();for(auto& c:passes)for(auto& l:c)l.clear();}
+        void set(float roomSize,float dampingPole,float wetLevel,float width){
+            const float wet=wetLevel*3,targets[]={dampingPole,roomSize*.28f+.7f,.5f*wet*(1+width),.5f*wet*(1-width)};
+            juce::SmoothedValue<float>* values[]={&pole,&feedback,&wet1,&wet2};
+            for(int i=0;i<4;++i){if(primed)values[i]->setTargetValue(targets[i]);else values[i]->setCurrentAndTargetValue(targets[i]);}
+            primed=true;
+        }
+        void processStereo(float& l,float& r){
+            const float input=(l+r)*.015f,p=pole.getNextValue(),fb=feedback.getNextValue();
+            float outL=0,outR=0;
+            for(int j=0;j<8;++j){outL+=combs[0][j].comb(input,p,fb);outR+=combs[1][j].comb(input,p,fb);}
+            for(int j=0;j<4;++j){outL=passes[0][j].pass(outL);outR=passes[1][j].pass(outR);}
+            const float a=wet1.getNextValue(),b=wet2.getNextValue();
+            l=outL*a+outR*b;r=outR*a+outL*b;
+        }
+    } verb;
+    // IC31 at 0x3550C: the loop low-pass is c=1-p with an exact -3 dB point at the HF damp frequency.
+    static float dampingPole(int value,double rate){
+        constexpr double hz[]={500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000};
+        if(value>=16)return 0; // Bypass
+        double b=2-std::cos(6.283185307179586*std::min(hz[value],rate*.45)/rate);
+        return float(b-std::sqrt(b*b-1));
+    }
+    // IC31 at 0x35026 and 0x351B8: chorus and phaser depth, and phaser resonance, follow 2^(v/100)-1.
+    static float depthCurve(int value){return float(std::exp2(std::min(value,100)*.01)-1);}
     bool verbReady=false;
     std::array<Byte,6> lastVerb{};
     juce::SingleThreadedIIRFilter eq[2][3];
@@ -35,6 +84,11 @@ struct Effects {
         if(value<=49)return 350+30*(value-27);
         if(value<=85)return 1100+200*(value-50);
         return 8500+500*(std::min(value,99)-86);
+    }
+    // IC31 at 0x350F0: eight first-order allpasses at 44.1 kHz whose first notch is the manual frequency.
+    static float phaserCoefficient(double notchHz,double rate){
+        double t=std::tan(3.141592653589793*std::clamp(notchHz,20.,rate*.45)/rate)/std::tan(3.141592653589793/16);
+        return float((1-t)/(1+t));
     }
     static double chorusDelayMs(int value){
         if(value<50)return .1*(value+1);
@@ -119,10 +173,9 @@ struct Effects {
                 }
                 break;}
             case '1':{
-                double hz=phaserHz(e[13])*std::exp2(2.*std::sin(6.2831853*phase)*e[15]*.01);
-                double tangent=std::tan(3.14159265*std::clamp(hz,20.,sr*.45)/sr);
-                float f=float((1.-tangent)/(1.+tangent));
-                float wet=x+s.phFeedback*e[16]*.008f;
+                double hz=phaserHz(e[13])*std::exp2(2.*std::sin(6.2831853*phase)*depthCurve(e[15]));
+                float f=phaserCoefficient(hz,sr);
+                float wet=x+s.phFeedback*.9f*depthCurve(e[16]);
                 for(auto& z:s.phase){float v=z-f*wet;z=wet+f*v;wet=v;}
                 s.phFeedback=wet;x+=(wet-x)*e[17]*.01f;break;}
             case '2':{
@@ -142,8 +195,6 @@ struct Effects {
                 constexpr float sizes[]={.46f,.56f,.66f,.79f,.9f,.98f,.71f,.82f,.54f,.4f};
                 constexpr float widths[]={.59f,.67f,.82f,.88f,.93f,1,.72f,.91f,.74f,.45f};
                 auto type=std::min<int>(9,e[39]);
-                juce::Reverb::Parameters v;v.roomSize=std::min(.96f,.1f+.0087f*e[43]*sizes[type]);
-                v.width=widths[type];v.damping=1.f-std::min<int>(16,e[42])/16.f;
                 float delayed[2],early[2];
                 for(int ch=0;ch<2;++ch){
                     auto& line=side[ch].predelay;line[cursor]=send;
@@ -152,9 +203,9 @@ struct Effects {
                 }
                 if(!verbReady||!std::equal(lastVerb.begin(),lastVerb.end(),e+39)){
                     std::copy_n(e+39,6,lastVerb.begin());verbReady=true;
-                    v.wetLevel=e[44]/300.f;v.dryLevel=0;verb.setParameters(v);
+                    verb.set(std::min(.96f,.1f+.0087f*e[43]*sizes[type]),dampingPole(std::min<int>(16,e[42]),sr),e[44]/300.f,widths[type]);
                 }
-                verb.processStereo(delayed,delayed+1,1);
+                verb.processStereo(delayed[0],delayed[1]);
                 for(int ch=0;ch<2;++ch){
                     wetBus[ch]+=delayed[ch]+early[ch]*e[41]*e[44]*.0001f;
                 }
@@ -162,7 +213,7 @@ struct Effects {
                 float taps[2];
                 for(int ch=0;ch<2;++ch){
                     auto& s=side[ch];
-                    taps[ch]=tap(s.chorus,cursor,sr*(chorusDelayMs(e[36])*.001+(1+std::sin(chorusPhase*6.283+ch*1.57))*e[35]*.00004));
+                    taps[ch]=tap(s.chorus,cursor,sr*(chorusDelayMs(e[36])*.001+(1+std::sin(chorusPhase*6.283+ch*1.57))*.004*depthCurve(e[35])));
                     s.chorus[cursor]=send+taps[ch]*std::clamp((int(e[37])-49)*.02f,-.98f,.98f);
                 }
                 // Approximate chorus crossfeed preserves the mono sum
