@@ -53,7 +53,8 @@ public:
     void changeProgramName(int,const String&) override;
     void getStateInformation(MemoryBlock&) override;
     void setStateInformation(const void*,int) override;
-    String importFile(const File&);
+    // A verified jd800.zip imported with remember set is kept for later instances.
+    String importFile(const File&,bool remember=true);
     bool exportFile(const File&,bool);
     void capture();
     void recall();

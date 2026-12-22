@@ -23,7 +23,7 @@ int main(int argc,char** argv){
             }
             check(std::abs(10*std::log10(output/input)-6)<.05,"Spectrum center frequency gives requested +6 dB");
         }
-        Instrument p;p.importFile(File(argv[3])); p.importFile(File(argv[4]));p.startupBank=p.bank; p.prepareToPlay(48000,256);
+        Instrument p;p.importFile(File(argv[3]),false); p.importFile(File(argv[4]),false);p.startupBank=p.bank; p.prepareToPlay(48000,256);
         std::unique_ptr<AudioProcessorEditor> ui(p.createEditor());
         auto snap=[&]{return ui->createComponentSnapshot(ui->getLocalBounds());};
         auto red=[](Image img){int n=0;Image::BitmapData bm(img,Image::BitmapData::readOnly);
@@ -119,7 +119,7 @@ int main(int argc,char** argv){
         check(p.bank==originalBank,"all 64 original factory patches survive recall byte for byte");
                 Instrument probe;
         if(argc>3){
-            auto status=probe.importFile(File(argv[3]));
+            auto status=probe.importFile(File(argv[3]),false);
             if(!probe.rom)throw std::runtime_error(status.toStdString());
             check(probe.rom->zones.size()==669,"original chips decode to 669 playable zones");
             for(int wave=0;wave<108;++wave)for(int key=0;key<128;++key)

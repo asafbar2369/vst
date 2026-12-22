@@ -14,6 +14,9 @@ on:
 jobs:
   linux-check:
     runs-on: ubuntu-24.04
+    env:
+      # Checks run without the ROM, even on a machine that keeps one.
+      JD800_IGNORE_USER_PCM: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +46,9 @@ jobs:
 
   build-windows:
     runs-on: windows-latest
+    env:
+      # Checks run without the ROM, even on a machine that keeps one.
+      JD800_IGNORE_USER_PCM: '1'
     steps:
       - uses: actions/checkout@v4
 

@@ -1,3 +1,9 @@
+# 0.5.5 from 0.5.4
+
+- Importing a verified jd800.zip from Presets now keeps a copy at %APPDATA%/Independent Instruments/JD-800/jd800.zip. Every later instance, project and version starts with it, so the archive is imported once. An Internal.syx beside the kept copy loads the factory bank at startup. Archives inside the bundle or beside the EXE still take precedence. Startup only reads. A rejected file is never kept. JD800_IGNORE_USER_PCM=1 ignores the kept copy for checks without the ROM.
+- PanelCheck and BankAudit find the JUCE modules wherever the build takes JUCE from. They import QA archives without keeping a copy.
+- Without a kept archive the 64 no-ROM auditions and the demo phrase remain byte-identical to 0.5.3. With the user's archive kept, the VST3 started with the three ROM images and tuned INIT to 440.008 Hz, as the 0.5.3 Windows factory check did. Name, panel and editor files are unchanged.
+
 # 0.5.4 from 0.5.3
 
 - Added Gearmulator's JD-990 analog output stage (PCM61P sample-and-hold, reconstruction filter and low shelf) to the Mix and Direct outputs. Source files copied unchanged from Gearmulator ad02e30 under GPLv3. Off by default. Enable it with the new Analog output host parameter. Latency is reported to the host while it is on (6 samples at 44.1 and 48 kHz, 10 at 96 kHz). Switching fades over 5 ms.

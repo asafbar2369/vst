@@ -12,12 +12,26 @@ inline void protectStereo(float& l,float& r){
     float gain=(knee+headroom*std::tanh((peak-knee)/headroom))/peak;
     l*=gain;r*=gain;
 }
+// The verified archive the user imported last. Later instances and versions start with it.
+File rememberedPCM(){
+    return File::getSpecialLocation(File::userApplicationDataDirectory)
+        .getChildFile("Independent Instruments").getChildFile("JD-800").getChildFile("jd800.zip");
+}
 File bundledPCM(){
-    // Resolve only resources shipped beside this instrument; never scan user folders.
+    // Resources shipped beside this instrument first, then the one remembered archive.
+    // No other user folder is searched. JD800_IGNORE_USER_PCM keeps QA runs isolated.
     auto module=File::getSpecialLocation(File::currentExecutableFile).getParentDirectory();
     auto pcmFile=module.getChildFile("jd800.zip");
     if(!pcmFile.existsAsFile() && module.getFileName()=="x86_64-win")pcmFile=module.getSiblingFile("Resources").getChildFile("jd800.zip");
+    if(!pcmFile.existsAsFile() && SystemStats::getEnvironmentVariable("JD800_IGNORE_USER_PCM",{}).isEmpty()
+       && rememberedPCM().existsAsFile())pcmFile=rememberedPCM();
     return pcmFile;
+}
+void rememberPCM(const File& file){
+    auto target=rememberedPCM();
+    if(file==target || !target.getParentDirectory().createDirectory().wasOk())return;
+    TemporaryFile temporary(target);
+    if(file.copyFileTo(temporary.getFile()))temporary.overwriteTargetFileWithTemporary();
 }
 MemoryBlock defaultPatches(){
     int bytes=0;auto ptr=BinaryData::getNamedResource("Internal_syx",bytes);
@@ -88,7 +102,7 @@ Instrument::Instrument():AudioProcessor(BusesProperties().withOutput("Stereo",Au
     loadDefaultPCM();
     if(rom && rom->map=="INTERNAL-JD800-v1"){
         auto syx=bundledPCM().getSiblingFile("Internal.syx");
-        if(syx.existsAsFile())importFile(syx);
+        if(syx.existsAsFile())importFile(syx,false);
     }
     startupBank=bank;
 }
@@ -104,7 +118,7 @@ void Instrument::loadDefaultPCM(){
         return;
     }
     auto pcmFile=bundledPCM();
-    if(pcmFile.existsAsFile())importFile(pcmFile);
+    if(pcmFile.existsAsFile())importFile(pcmFile,false);
 }
 const jd::Zone* Instrument::findZone(int source,int wave,int key)const{
     if(source==1 && wave>=128 && wave<140)return jd::companion().find(source,wave,key);
@@ -410,7 +424,7 @@ void Instrument::processBlock(AudioBuffer<float>& out,MidiBuffer& midi){
     }
     render(out,pos,out.getNumSamples());midi.clear();midi.addEvents(replies,0,-1,0);replies.clear();
 }
-String Instrument::importFile(const File& file){
+String Instrument::importFile(const File& file,bool remember){
     MemoryBlock data;if(file.getSize()>8*1024*1024 || !file.loadFileAsData(data))return "Cannot read this file (8 MB limit).";
     String error;
     if(file.hasFileExtension("jdkeys")){
@@ -441,6 +455,7 @@ String Instrument::importFile(const File& file){
     auto map=file.withFileExtension(".jdmap");if(next->map.isEmpty() && map.getSize()<1024*1024)next->map=map.loadFileAsString();
     if(!next->decode(error))return error;
     {const ScopedLock lock(getCallbackLock());panic();rom.swap(next);}
+    if(remember && file.hasFileExtension("zip"))rememberPCM(file);
     return file.hasFileExtension("zip")?"JD-800 internal PCM loaded: 108 waves":"Mapped ROM loaded";
 }
 bool Instrument::exportWav(const File& file){
