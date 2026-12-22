@@ -53,7 +53,7 @@ Every statement carries one of these labels.
    * p.43, internal diagrams of the PCM61 and the 4051. [S]
 2. **JD-990 Service Notes**. https://www.synfo.nl/servicemanuals/Roland/JD-990_SERVICE_NOTES.pdf. Comparison only. Parts list p.4 and p.13.
 3. **JD-800 Owner's Manual**. https://cdn.roland.com/assets/media/pdf/JD-800_OM.pdf. The specifications page gives no output level or impedance (a negative result).
-4. **Roland support, JD-800 Technical Specifications**. https://support.roland.com/hc/en-us/articles/201938439-JD-800-Technical-Specifications. Again no output level or impedance.
+4. **Roland support, JD-800 Technical Specifications**. https://support.roland.com/hc/en-us/articles/201938439-JD-800-Technical-Specifications. Not read: the page answers automated requests with a bot challenge, so whether it gives an output level is [U].
 5. **TI NE5532 datasheet SLOS075K**. https://www.ti.com/lit/ds/symlink/ne5532.pdf. [D] The board uses the JRC NJM5532D [P]. The JRC sheet was not obtained, so the TI sheet stands in for it.
 6. **TI CD74HC4051 datasheet SCHS122O**. https://www.ti.com/lit/ds/symlink/cd74hc4051.pdf. [D] The board uses the Toshiba TC74HC4051 [P]. Its sheet was not obtained, so the TI sheet stands in for it.
 7. **Burr-Brown PCM61P datasheet PDS-972E**. Only search-result excerpts were seen [D2]:
@@ -63,7 +63,7 @@ Every statement carries one of these labels.
 
    The TI product links (https://www.ti.com/lit/ds/symlink/pcm61p.pdf) returned 404.
 8. **Sumida PFB-2 listing**. https://www.alldatasheet.com/datasheet-pdf/pdf/221062/SUMIDA/PFB-2.html. Excerpt only [D2]. It does not cover the -069 variant.
-9. **Gearmulator** (dsp56300/gearmulator), the JD-990 analog model that 0.5.4–0.5.7 used. Comparison only (section 17).
+9. **Gearmulator** (dsp56300/gearmulator), the JD-990 analog model that 0.5.4–0.5.7 used. Comparison only (section 15).
 
 The scans and datasheets are copyrighted, so they are cited here, not copied into the repository.
 
@@ -432,6 +432,7 @@ The model assumes a 10 kΩ line load. `JackBoardFilter::prepare` takes the load 
 |---|---|---|
 | 44.1 kHz rate, aliasing in the voice and effects engine | Digital (IC21, IC22, IC24) | [S] [F] |
 | Waveforms, TVF, TVA, envelopes, effects | Digital | [T] [F] |
+| "Mix Out Filter" (listed among the effects on the owner's manual Specifications page) | Digital effects chain, not the jack board | Owner's manual |
 | Word length into the DAC, dither | Digital (IC22) | [U] |
 | DAC linearity, MSB trim residual | DAC (mixed-signal) | [S] [T] [U] |
 | sinc roll-off (−3.17 dB at 20 kHz) | DAC hold (S/H) | [C] |
@@ -541,7 +542,7 @@ The largest peak rose from 0.326 to 0.379. No audition reached full scale.
 | Plug-in, stage off, vs 0.5.7 | 64 of 64 factory auditions and the demo phrase byte-identical |
 | **Hardware measurements or recordings** | **None found** |
 
-**What was searched.** No published frequency response, output level, output impedance, noise or distortion measurement of a JD-800 was found. No recording with a known reference signal was found either. The service notes contain no level figures for the jack board. The owner's manual and Roland's specification page list no output level or impedance. The model is therefore validated only up to the schematic: any error in the scan reading, in the datasheet stand-ins, or in the unmodelled LC modules is untested against hardware.
+**What was searched.** No published frequency response, output level, output impedance, noise or distortion measurement of a JD-800 was found. No recording with a known reference signal was found either. The service notes contain no level figures for the jack board. The owner's manual lists no output level or impedance. Roland's online specification page could not be read (section 2, item 4). The model is therefore validated only up to the schematic: any error in the scan reading, in the datasheet stand-ins, or in the unmodelled LC modules is untested against hardware.
 
 ## 15. Comparison with the JD-990 model used in 0.5.4–0.5.7
 
