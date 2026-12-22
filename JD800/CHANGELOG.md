@@ -1,3 +1,10 @@
+# 0.5.9 from 0.5.8
+
+- Headphone path added to the jack board model (JackBoard.h): R27 and R16 into IC1a (R15 with C7), then C52, R9 and R10 into the headphones. Its response depends on the headphone impedance: -3 dB at 120.6 Hz into 32 ohm, 22.7 Hz into 600 ohm, with a 10.3 kHz pole. The C++ model agrees with Tools/spice/phones.cir within 0.023 dB; the real-time filter agrees with the equations within 0.01 dB at 44.1 kHz. JDCheck analog now asserts both. The plug-in has no headphone output, so this path is not routed and the sound is unchanged.
+- Power supply documented from the power-supply board diagram (Service Notes p.29): AN78M15F and AN79M15F regulators after 1000 uF reservoirs on a centre-tapped winding, a separate 5 V supply, and analog and digital grounds that join chassis at one point. Docs/Analog section 11.1 estimates the ripple at 0.42 V or more at the reservoirs. It shows that hum stays below the analog noise floor if the regulators reject more than 33 dB. Their datasheets were not obtained, so this is not verified.
+- The LC filter module 4502-069 is also used in the Roland DJ-70 (same Roland part 12449369) with the same 3.3 kohm source and termination. That corroborates the termination, but neither service manual gives the module's internal values. Sumida's PFB-2 datasheet and the Sweetwater specification page could not be read (bot challenge), so the module stays unmodelled and no new hardware figures were found.
+- Name, panel and editor files are unchanged.
+
 # 0.5.8 from 0.5.7
 
 - Analog output stage rebuilt from the JD-800 jack board itself. Before, it used Gearmulator's JD-990 model. The source is the JD-800 Service Notes (Apr. 1991): circuit diagram p.25, parts list p.14-15, block diagram p.16, clocks p.18. Docs/Analog/JD-800-jack-board.md documents every stage, equation and source, and marks each value as schematic, datasheet, calculated, simulated, assumed or unknown.

@@ -1,4 +1,4 @@
-# Roland JD-800 • independent Windows x64 build 0.5.8
+# Roland JD-800 • independent Windows x64 build 0.5.9
 
 This is an experimental instrument for evaluation. Hardware equivalence, clean Windows installation and production readiness remain open. Roland has not endorsed this package.
 

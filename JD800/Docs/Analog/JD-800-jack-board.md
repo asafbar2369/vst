@@ -1,6 +1,6 @@
 # Roland JD-800 analog output path: reverse engineering and model
 
-Plug-in version 0.5.8. This document covers the JD-800 jack board from the D/A converter to the output jacks. It records the evidence, the circuit equations, the simulations, and the real-time model in `Source/JD800/JackBoard.h`.
+Plug-in version 0.5.9. This document covers the JD-800 jack board from the D/A converter to the output jacks, and the power supply that feeds it. It records the evidence, the circuit equations, the simulations, and the real-time model in `Source/JD800/JackBoard.h`.
 
 ## Evidence key
 
@@ -8,7 +8,7 @@ Every statement carries one of these labels.
 
 | Label | Meaning |
 |---|---|
-| **[S]** | Read from the circuit diagrams in the JD-800 Service Notes |
+| **[S]** | Read from the circuit diagrams or PCB drawings in the JD-800 Service Notes. **[S-DJ70]** marks a reading from the Roland DJ-70 Service Notes. |
 | **[P]** | Read from the parts list in the same notes |
 | **[T]** | Read from the circuit-description, adjustment or troubleshooting text in the notes |
 | **[D]** | Read from a manufacturer datasheet that was obtained in full |
@@ -31,9 +31,11 @@ Every statement carries one of these labels.
 | An HF shelf at the equaliser input (R87 + C41) almost cancels two 33.9 kHz op-amp feedback poles. | MIX +0.67 dB, DIRECT +3.26 dB at 20 kHz (before the S/H) | [S] [C] [Sim] |
 | DAC word to MIX OUT, quarter-frame acquisition | +5.3 dB at 20 Hz, −0.13 dB at 10 kHz, −2.54 dB at 20 kHz | [C] |
 | DIRECT OUT is brighter than MIX OUT. | +2.6 dB at 20 kHz | [C] [Sim] |
-| The LC filter modules LC1–LC4 (Sumida 4502-069) sit between each hold buffer and its equaliser. Their values are not published, so they are excluded from the model. | Uncertain above about 10 kHz | [S] [P] [U] |
+| The LC filter modules LC1–LC4 (Sumida 4502-069) sit between each hold buffer and its equaliser. Their values are not published, so they are excluded from the model. The Roland DJ-70 uses the same part (Roland 12449369) with the same 3.3 kΩ source and the same 4.7 kΩ / 15 kΩ / 10 kΩ + 470 pF termination. That corroborates the termination, but its drawing shows no internals either. | Uncertain above about 10 kHz | [S] [P] [S-DJ70] [U] |
 | The MIX OUT source impedance makes the level and the bass response depend on the load. | 1675 Ω at 1 kHz; level −8.98 dB into 600 Ω vs +1.25 dB into 10 kΩ | [S] [C] |
-| PHONES has a 10.3 kHz feedback pole and a load-dependent coupling high-pass. | −3 dB at 120.6 Hz into 32 Ω, 22.7 Hz into 600 Ω | [S] [C] [Sim] |
+| PHONES has a 10.3 kHz feedback pole and a load-dependent coupling high-pass. 0.5.9 adds this path to `JackBoard.h`. | −3 dB at 120.6 Hz into 32 Ω, 22.7 Hz into 600 Ω | [S] [C] [Sim] |
+| The analog rails come from AN78M15F / AN79M15F regulators fed by 1000 µF reservoirs from a centre-tapped winding. Analog and digital grounds run separately and join with chassis at one point on the power-supply board. | Reservoir ripple ≥ 0.42 V p-p at 50 Hz mains, from the jack board's 5532s alone | [S] [P] [D] [C] |
+| Supply ripple stays below the analog noise floor if the regulators reject it by more than 33 dB (5532 kSVR minimum) or 13 dB (typical). The regulator datasheet was not obtained. | ≈ 1.0 µV hum per mV of rail ripple, at the 5532 minimum kSVR | [D] [C] [U] |
 | Analog-stage noise, 20 Hz–20 kHz | 10.3 µV rms, 107.6 dB below DAC full scale | [Sim] |
 | Component tolerance (tolerances assumed) | ±0.7 dB response shape at 20 kHz; ±2.1 dB L/R level (99 %) | [A] [C] |
 | Validation against the hardware itself | **Not possible: no measurements or recordings were found.** | [M] none |
@@ -41,13 +43,15 @@ Every statement carries one of these labels.
 ## 2. Sources
 
 1. **JD-800 Service Notes**, First Edition, Roland, April 1991 (page header "Apr.1991"). https://www.synfo.nl/servicemanuals/Roland/JD-800_SERVICE_NOTES.pdf. Page numbers below are the notes' own.
-   * p.10, power-supply text: the unregulated +15 V feeds the mute circuit, "the actual voltage of … unregulated +15V is about +22V". [T]
+   * p.10, power-supply text: "By IC3 and IC4 (on the PB) a stable power supply of +15V is provided for the analog power supply … the +15V source is 500mA." The unregulated +15 V feeds the mute circuit, "the actual voltage of … unregulated +15V is about +22V". [T]
    * p.13, [SOUND SOURCE] text and Fig.16, the mute circuit. [T] [S]
    * p.14–15, parts list. [P]
    * p.16, block diagram. [S]
    * p.18, main-board diagram: clocks and the DAC control lines. [S]
+   * p.24, jack-board PCB layout, component side. [S]
    * p.25, jack-board circuit diagram. **This is the primary source for every component value below.** [S]
    * p.28, bender board: the VOLUME slider. [S]
+   * p.29, power-supply board: layout and circuit diagram, including the primary and jumper boards. [S]
    * p.32, adjustment [15], the DAC MSB trim. [T]
    * p.39, troubleshooting "No sound". [T]
    * p.43, internal diagrams of the PCM61 and the 4051. [S]
@@ -62,8 +66,14 @@ Every statement carries one of these labels.
    * https://manualmachine.com/datasheet/pcm61pj/4268763-datasheet-burr-brown
 
    The TI product links (https://www.ti.com/lit/ds/symlink/pcm61p.pdf) returned 404.
-8. **Sumida PFB-2 listing**. https://www.alldatasheet.com/datasheet-pdf/pdf/221062/SUMIDA/PFB-2.html. Excerpt only [D2]. It does not cover the -069 variant.
-9. **Gearmulator** (dsp56300/gearmulator), the JD-990 analog model that 0.5.4–0.5.7 used. Comparison only (section 15).
+8. **Sumida PFB-2 listing**. https://www.alldatasheet.com/datasheet-pdf/pdf/221062/SUMIDA/PFB-2.html. Search excerpt only [D2]: "Filter Coils", 2 pages. The page and its PDF viewer (pdf1.alldatasheet.com) answer automated requests with a bot challenge, so the datasheet was not read. Whether it covers the -069 variant is [U].
+9. **Roland DJ-70 Service Notes**, analog board drawn July 1992. https://www.synfo.nl/servicemanuals/Roland/DJ-70_SERVICE_NOTES.pdf. Parts list also at https://www.manualslib.com/manual/1262989/Roland-Dj-70.html?page=6. [S-DJ70]
+   * p.6, parts list: "12449369 4502-069 FILTER", the same Roland part number as the JD-800's LC1–LC4. It also lists 12449367 4502-066A and 12449368 4502-066B FILTER.
+   * p.16, analog board PCB layout: FL6 and FL7 are marked "069", next to a 4051 and a PCM54HP converter.
+   * p.17, analog board circuit diagram (section 6.1).
+   * Two other Roland service notes on the same site were checked for the module, with a negative result. The D-70 notes (May 1990, analog board on p.14) show a PCM61 and a 4052 demultiplexer followed by an active NJM4565 low-pass, with no LC module. The JV-80 notes (jack board on p.21) show no such module on the jack board; their main board was not examined.
+10. **Sweetwater, "Roland JD-800 Technical Specifications"**. https://www.sweetwater.com/sweetcare/articles/roland-jd-800-technical-specifications/. Not read: the page answers automated requests with a bot challenge.
+11. **Gearmulator** (dsp56300/gearmulator), the JD-990 analog model that 0.5.4–0.5.7 used. Comparison only (section 15).
 
 The scans and datasheets are copyrighted, so they are cited here, not copied into the repository.
 
@@ -186,9 +196,24 @@ All op-amps run from the ±15 V rails supplied through CN3 [S]. Below, `s = j2π
 
 **Pins [S].** 2 is the input (from R89). 6 is the output. 1, 8, 9 and 10 go to ground. 4–12 are linked internally.
 
-**Purpose.** The block diagram calls this stage "LPF" [S]. A Sumida PFB-2 listing describes a pin-type audio LC filter [D2]. **The inductance, capacitance and order of the -069 variant are not published [U].**
+**Purpose.** The block diagram calls this stage "LPF" [S]. A Sumida PFB-2 listing describes it as a filter coil [D2]. **The inductance, capacitance and order of the -069 variant are not published [U].**
 
 **Termination [S] [C].** The module sees a 3.3 kΩ source (R89). Its load is R88 4.7 kΩ to ground in parallel with the equaliser input. That is consistent with a passive filter designed for kilohm terminations [A].
+
+**Same part in the DJ-70 [S-DJ70] [P].** The Roland DJ-70 sampler (1992) lists the same Roland part, 12449369 4502-069, as FL6 and FL7. Its analog board (p.17) uses it the same way:
+
+* A PCM54HP DAC feeds a 4051 demultiplexer onto 5600 pF hold capacitors (C87 on this channel), buffered by M5238P followers (IC18A).
+* R52 3.3 kΩ feeds FL6 pin 2. Pin 6 is the output. Pins 1, 8, 9 and 10 go to ground; pins 3, 4, 5 and 12 are linked.
+* The output node carries R55 4.7 kΩ to ground, R54 15 kΩ to the inverting input of IC17A (NE5532), and R53 10 kΩ + C88 470 pF 5 % to the same input. R62 56 kΩ also leaves this node; its function was not traced.
+* IC17A's feedback is R56 39 kΩ ∥ C89 22 pF 5 %. The JD-800's C42 bass shelf is absent.
+
+The drawing shows the module as a box, so it gives **no internal values** either. The DJ-70 also uses two other modules, FL2 4502-066B and FL3 4502-066A, in cascade before R32 3.3 kΩ and IC14A. Their internals are not drawn.
+
+What the DJ-70 adds [C] [A]:
+
+* The 3.3 kΩ source and the 4.7 kΩ ∥ 15 kΩ (∥ 10 kΩ + 470 pF) load are the same in two instruments. They are therefore the module's design terminations, not a board-specific choice.
+* The load is 3.58 kΩ at low frequency and 2.64 kΩ above about 30 kHz. That is close to the 3.3 kΩ source, consistent with a doubly terminated passive LC ladder designed for about 3.3 kΩ [A].
+* The termination divider, 3.58 / (3.3 + 3.58) = −5.67 dB at DC, is already in the model, because the model keeps R89 and R88 [C].
 
 **In the model** the module is a short (R89 connects straight to node A). The model is exact wherever the LC filter is transparent. Above about 10 kHz it is [U]. Section 16 gives the measurement that would close this gap.
 
@@ -297,6 +322,15 @@ IC6b feeds R66 680 Ω, C56 10 µF bipolar, the node (R5 100 kΩ, C4 1 nF, Q5), R
 * Source impedance ≈ R10 = 100 Ω, plus C52
 
 **Datasheet [U].** The BA15218 sheet was not obtained, so its output swing and current limit are unknown.
+
+**In the model (0.5.9).** `JackBoard::analog(JackBoard::phones, f, parts, load)` gives the buffer → JK1 response: H_eq × IC3a × IC1a × the C52/R9/R10 network into the headphone load. `JackBoardFilter::prepare(rate, JackBoard::phones, window, load)` builds the real-time filter. Its coupling high-pass uses `τ = C52 · (R9 ∥ (R10 + R_L))`. The IC3a → JK1 stage agrees with `Tools/spice/phones.cir`:
+
+| Load | 1 kHz level | 20 Hz re 1 kHz | 20 kHz re 1 kHz | C++ vs SPICE |
+|---|---|---|---|---|
+| 32 Ω | −2.13 dB | −15.63 dB | −6.71 dB | ≤ 0.023 dB |
+| 600 Ω | +8.90 dB | −3.59 dB | −6.77 dB | ≤ 0.023 dB |
+
+The plug-in does not route this model to any output, because the plug-in has no PHONES output and no control for it. The model is there for hosts or tools that want it.
 
 ### 6.8 Mute circuit
 
@@ -417,14 +451,47 @@ How the plug-in's float level maps to DAC codes is [U], so the model does not cl
 
 So under these assumed tolerances, units can differ audibly in level and L/R balance, but hardly in tone. The shape spread stays under 0.75 dB. Only measurements of real units can confirm the tolerance assumption.
 
-**Power supply [C] [D].** The 5532's supply rejection (≥80 dB) puts supply-borne signals at least 80 dB down, times the stage noise gain. For ripple below 10 mV that is under about 3 µV at the output, beneath the 10 µV analog noise floor [C] [A]. The DAC runs from its own 78L05/79L05 regulators [S]. The PSU board's ripple is [U].
-
 **Output impedance [C].** This is the largest controllable influence on the sound:
 
 * MIX and DIRECT (1675 Ω source): 10.2 dB level change between 600 Ω and 10 kΩ loads, and a 0.5 dB change in the 20 Hz shelf.
 * PHONES: 32 Ω phones lose bass below 120 Hz; 600 Ω phones only below 23 Hz.
 
-The model assumes a 10 kΩ line load. `JackBoardFilter::prepare` takes the load as a parameter.
+The model assumes a 10 kΩ line load for MIX and DIRECT. `JackBoardFilter::prepare` takes the load as a parameter, for the PHONES path too.
+
+### 11.1 Power supply and grounding (p.29, p.10, p.24)
+
+**Circuit [S] [P].**
+
+* **Primary.** The AC inlet feeds power switch WK2 and the transformer T1 (22455636U0, "BE1-KJW Power transformer Universal" [P]). A jumper selects the 100, 117, 230 or 240 V tap. C17 4700 pF (DE7150F472MVA1) sits across the primary. Only the 240 V inlet has its earth pin connected ("240V ONLY").
+* **Analog rails.** A centre-tapped winding (jumper-board pins 3–4–5) feeds bridge D2 (1B4B41). The centre tap is analog ground. Reservoirs C5 and C6 are 1000 µF / 35 V, with C2 and C3 0.1 µF / 50 V across the winding halves. IC3 AN78M15F and IC4 AN79M15F regulate to +15 V and −15 V, with C12, C13, C15 and C16 0.1 µF at their pins, C11 and C14 47 µF / 25 V at the outputs, and D4, D5 (1SR35-100A) as reverse-polarity clamps.
+* **Unregulated tap.** The C5 node also leaves as "UNREG +21.5V" (CN1 pin 14) to the jack board. It powers the mute circuit (section 6.8); the text gives "about +22V" [T].
+* **Digital rail.** A separate winding (pins 1–2) feeds bridge D1 (4B4B41) through R1 (ERQ 12HK R22, 0.22 Ω, marked as a safety part), into C4 6800 µF / 25 V ("UNREG+10V"). IC2 AN7805F regulates +5 V. IC1 M51953AL makes the reset, delayed by C7 1 µF [T].
+* **Distribution.** The 14-pin CN1 carries to the jack board, on separate pins: UNREG +21.5 V; +15 V (2 pins); −15 V (2); A.GND (2); D.GND (2); +5 V (2); RST; UNREG +10 V (2). The 12-pin CN3 carries ±15 V, A.GND and D.GND to the main board as well. The jack board makes the DAC's ±5 V from the ±15 V rails with its own 78L05 and 79L05 (IC14, IC15) [S].
+* **Grounding.** The PSU drawing joins the D ground, the A ground and the chassis symbol at one point. Everywhere else, analog and digital returns travel on separate conductors. This is a single-point (star) ground at the supply [S]. The jack sleeves reach ground through L2 and L3 (EXC-ELDR25V) [S]. The jack-board PCB (p.24) is mostly ground-plane fill. Parasitic values cannot be extracted from a printed layout [U].
+
+**Load and ripple [D] [C].** The jack board carries seven NE5532 packages (IC2–IC7, IC12) [S]. Each draws 6 mA typical, 16 mA maximum, unloaded (SLOS075K; the revision history notes the typical changed from 8 to 6 mA) [D]. That is 42 mA typical and 112 mA maximum on each rail, before the BA15218, the NJM4565 (IC8), the DAC regulators and the main board's ±15 V loads, all [U]. With full-wave rectification into 1000 µF, the ripple at C5 and C6 is ΔV ≈ I / (2 f_mains C):
+
+| Load | 50 Hz mains | 60 Hz mains |
+|---|---|---|
+| 42 mA (5532s, typical) | 0.42 V p-p at 100 Hz | 0.35 V p-p at 120 Hz |
+| 112 mA (5532s, maximum) | 1.12 V p-p | 0.93 V p-p |
+
+These are lower bounds, because the other loads are unknown [C] [U]. The unregulated level, about 21.5 V, leaves about 6.5 V over the regulator output. The AN78M15F dropout figure is [U].
+
+**Effect on the sound [D] [C].** Ripple that reaches the ±15 V rails appears at the MIX output through each op-amp's supply rejection (5532 kSVR: 80 dB minimum, 100 dB typical, for symmetric supply changes [D]). Each op-amp's contribution scales with its noise gain and the gain after it. At 100 Hz these factors are:
+
+* hold buffer: 1 × 1.62 (EQ gain);
+* EQ: 3.72;
+* IC3a: 3.01 (with the DIRECT normalling);
+* IC2a: 2.00.
+
+The sum is 10.35 [C]. The MIX output therefore carries **1.03 µV of hum per mV of rail ripple** at the minimum kSVR, and 0.10 µV at the typical. Hum stays below the 10 µV analog noise floor (section 8; comparing peak-to-peak hum with rms noise, which errs on the safe side) if the rail ripple stays below 9.7 mV (minimum kSVR) or 97 mV (typical). From 0.42 V at the reservoir, that needs at least 33 dB (or 13 dB) of regulator ripple rejection [C]. The AN78M15F / AN79M15F datasheets were not obtained, so their rejection is [U]. Three-terminal regulators are normally specified well above 33 dB, so hum below the noise floor is the expected outcome [A]. It is not verified. The DAC sits behind two regulators in series (AN78M15F, then 78L05) [S].
+
+The mute driver runs from the unregulated +21.5 V and carries its ripple. During play the mute transistors are held off at −15 V (section 6.8), so that ripple does not enter the signal path [S] [A].
+
+**Mains earth [S] [C].** Except on 240 V units, the inlet has no earth pin, so the JD-800's audio ground has no direct path to mains earth through its own mains lead. On those units it cannot close a hum loop through that lead. Coupling through the transformer's capacitance and C17 remains, of unknown size [U].
+
+**In the model.** Supply effects are below the noise floor on the figures above, so the model adds nothing for them [C] [A].
 
 ## 12. Digital vs analog origin
 
@@ -446,6 +513,7 @@ The model assumes a 10 kΩ line load. `JackBoardFilter::prepare` takes the load 
 | Level vs load | Analog (R2, R13, R1) | [S] [C] |
 | VOLUME law | Analog (loaded linear slider) | [S] [P] [C] |
 | Analog noise floor (−107.6 dB) | Analog | [Sim] |
+| Hum from supply ripple | Analog supply (C5, C6, AN78M15F, AN79M15F). Expected below the noise floor; regulator rejection [U]. | [S] [D] [C] [U] |
 | Clipping at full-scale bass | Analog rails (phones; summed MIX + DIRECT) | [C] [U] |
 | L/R level mismatch | Component tolerance | [A] [C] |
 | Inter-channel skew | DAC multiplex order | [U] |
@@ -458,13 +526,14 @@ The model assumes a 10 kΩ line load. `JackBoardFilter::prepare` takes the load 
 * **`JackBoardParts`** holds the page 25 values. `ron = 45` comes from the TI stand-in datasheet.
 * **`JackBoard`** holds the closed-form equations of sections 5–6:
   * `eq` (H_eq), `mixAmps` (IC3a × IC2a), `outNet` (H_out);
-  * `analog(path, f)` (buffer → jack);
+  * `phonesAmps` (IC3a × IC1a), `phonesNet` (C52, R9, R10 into the headphone load);
+  * `analog(path, f, parts, load)` (buffer → jack) for `mixOut`, `directOut` and `phones`;
   * `sampleHold(f, window)` (H_acq × H_zoh);
   * `response(path, f, window)`: the DAC word → jack response, non-inverted and normalised to unity at 1 kHz.
 * **`JackBoardFilter`** is the per-channel real-time filter at the host rate. It has three sections in series:
   1. **FIR**: 32 taps with 12 samples of delay at host rates up to 50 kHz; 32/8 up to 200 kHz; 64/16 above.
   2. **Low shelf**: first-order bilinear from Zf/R86, `(R84+R86) + s R84 R86 C42` over `R86 (1 + s R84 C42)`. It is pre-warped at √(ω_p ω_z), the geometric centre of the shelf.
-  3. **Coupling high-pass**: first-order bilinear, `s τ / (1 + s τ)` with `τ = C54 (R13 + R1 ∥ (R2 + R_L))`.
+  3. **Coupling high-pass**: first-order bilinear, `s τ / (1 + s τ)` with `τ = C54 (R13 + R1 ∥ (R2 + R_L))`. DIRECT uses C56, R66, R5 and R6; PHONES uses `τ = C52 (R9 ∥ (R10 + R_L))`.
 
   The FIR is fitted at `prepare` by weighted complex least squares over 2048 frequencies. The target is `response / (shelf × highpass) × e^(−jωD)`. The weight is 1 up to 20 kHz and 0.003 above. The Toeplitz normal equations are solved by Cholesky. The FIR therefore carries the S/H, the sinc, the HF shelf and the op-amp poles, in magnitude and phase.
 
@@ -472,11 +541,11 @@ The model assumes a 10 kΩ line load. `JackBoardFilter::prepare` takes the load 
 
 Checked in `Check.cpp`, analog mode, against `JackBoard::response` from 5 Hz to 20 kHz:
 
-| Host rate | MIX | DIRECT |
-|---|---|---|
-| 44.1 kHz | 0.018 dB, 0.20° | 0.038 dB, 0.26° |
-| 48 kHz | 0.009 dB, 0.04° | 0.018 dB, 0.17° |
-| 88.2–384 kHz | ≤ 0.0007 dB, ≤ 0.005° | ≤ 0.0012 dB, ≤ 0.007° |
+| Host rate | MIX | DIRECT | PHONES, 32 Ω and 600 Ω |
+|---|---|---|---|
+| 44.1 kHz | 0.018 dB, 0.20° | 0.038 dB, 0.26° | 0.009 dB, 0.06° |
+| 48 kHz | 0.009 dB, 0.04° | 0.018 dB, 0.17° | 0.001 dB, 0.01° |
+| 88.2–384 kHz | ≤ 0.0007 dB, ≤ 0.005° | ≤ 0.0012 dB, ≤ 0.007° | ≤ 0.0018 dB, ≤ 0.021° |
 
 A sine run through `process()` matches the filter's own `response()` to 0.0000 dB at every rate.
 
@@ -530,7 +599,9 @@ The largest peak rose from 0.326 to 0.379. No audition reached full scale.
 | Images above 22.05 kHz | The plug-in's engine output is not a 44.1 kHz staircase. The sinc is applied as a filter, not as imaging. |
 | Clipping and noise injection | The level mapping is [U] |
 | Inter-channel skew | Order [U] |
-| Mono bridging, VOLUME, phones | Left to the host. VOLUME is frequency-flat [C]. |
+| Mono bridging, VOLUME | Left to the host. VOLUME is frequency-flat [C]. |
+| PHONES | Modelled in `JackBoard.h` (0.5.9), but not routed: the plug-in has no PHONES output |
+| Supply ripple and hum | Below the noise floor on the section 11.1 figures |
 | Mute transistors | Inactive during play [S] [T] |
 
 ## 14. Validation
@@ -538,11 +609,13 @@ The largest peak rose from 0.326 to 0.379. No audition reached full scale.
 | Comparison | Result |
 |---|---|
 | Closed form vs ngspice | ≤ 0.023 dB, ≤ 0.96° (section 8) [Sim] |
-| C++ real-time filter vs closed form | ≤ 0.038 dB, ≤ 0.26° at every supported rate (section 13.2) |
+| C++ PHONES stage vs ngspice | ≤ 0.023 dB at 20 Hz and 20 kHz, 32 Ω and 600 Ω (section 6.7) [Sim] |
+| C++ real-time filter vs closed form | ≤ 0.038 dB, ≤ 0.26° at every supported rate, all three paths (section 13.2) |
+| LC termination vs a second Roland design | DJ-70 uses the same module with the same terminations (section 6.1) [S-DJ70] |
 | Plug-in, stage off, vs 0.5.7 | 64 of 64 factory auditions and the demo phrase byte-identical |
 | **Hardware measurements or recordings** | **None found** |
 
-**What was searched.** No published frequency response, output level, output impedance, noise or distortion measurement of a JD-800 was found. No recording with a known reference signal was found either. The service notes contain no level figures for the jack board. The owner's manual lists no output level or impedance. Roland's online specification page could not be read (section 2, item 4). The model is therefore validated only up to the schematic: any error in the scan reading, in the datasheet stand-ins, or in the unmodelled LC modules is untested against hardware.
+**What was searched.** No published frequency response, output level, output impedance, noise or distortion measurement of a JD-800 was found. No recording with a known reference signal was found either. The service notes contain no level figures for the jack board. The owner's manual lists no output level or impedance. Roland's online specification page and the Sweetwater specification page could not be read (section 2, items 4 and 10). A search of owner forums found only the DAC MSB calibration note on donsolaris.com, which matches adjustment [15] of the notes, and no output measurements. For comparison only, the DJ-70 notes give that instrument's output impedance as 200 Ω, dynamic range > 87 dB and THD < 0.01 % [S-DJ70]. Those are not JD-800 figures. The model is therefore validated only up to the schematic: any error in the scan reading, in the datasheet stand-ins, or in the unmodelled LC modules is untested against hardware.
 
 ## 15. Comparison with the JD-990 model used in 0.5.4–0.5.7
 
@@ -565,14 +638,14 @@ Figure 2 compares the old target with the new model (quarter-frame window). They
 
 | Unknown | Effect | Measurement |
 |---|---|---|
-| LC module 4502-069 | Top-octave response, image rejection | Sweep IC5b pin 7 → IC4b pin 7 in circuit; or out of circuit with a 3.3 kΩ source and 4.7 kΩ ∥ EQ load |
+| LC module 4502-069 | Top-octave response, image rejection | Read Sumida's PFB-2 datasheet (bot-protected online). Or sweep IC5b pin 7 → IC4b pin 7 in circuit, or out of circuit with a 3.3 kΩ source and 4.7 kΩ ∥ EQ load. |
 | Acquisition window and slot order | 0.05–1.3 dB at 20 kHz; inter-channel skew; crosstalk | Scope IC13 INH (pin 6), A/B/C (pins 11/10/9), X (pin 3) and C43 |
 | DAC word length, PCM61 grade, MSB trim residual | Noise floor, low-level distortion | Read IC11's marking. Logic-analyse DATA/SCK/LE at CN5. Use a low-level sine patch and measure THD+N. |
 | Full-scale level mapping | Clipping and noise relative to the plug-in level | Play a known-level patch at maximum and measure the MIX OUT peak |
 | BA15218 output limits; 5532 swing | Exact clip levels | Datasheets or a bench test |
 | FL EMI filter values | Response above 100 kHz | Component measurement |
 | Component tolerances | Unit-to-unit level and balance | Measure several units |
-| Supply ripple | Hum floor | Scope the ±15 V rails at CN3 |
+| Supply ripple, regulator rejection | Hum floor (section 11.1) | AN78M15F / AN79M15F datasheets; scope C5, C6 and the ±15 V rails |
 | TC74HC4051 rON curve, charge injection | S/H linearity | Toshiba datasheet |
 
 ## 17. Reproducing

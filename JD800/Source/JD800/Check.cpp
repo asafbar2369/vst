@@ -83,10 +83,18 @@ int main(int argc, char** argv) {
                 // 20 kHz +0.665 dB (Mix); 20 kHz +3.277 dB (Direct), all re 1 kHz into 10 kohm.
                 require(std::abs(rel(JackBoard::mixOut,20)-5.284)<.03 && std::abs(rel(JackBoard::mixOut,20000)-.665)<.03
                         && std::abs(rel(JackBoard::directOut,20000)-3.277)<.03,"jack board equations agree with SPICE");
-                for(double rate:{44100.,48000.,96000.})for(auto path:{JackBoard::mixOut,JackBoard::directOut}){
-                    jd::JackBoardFilter f;f.prepare(rate,path);double worst=0,phase=0;
+                // Tools/spice/phones.cir, IC3a output to JK1: 32 ohm 20 Hz -15.629 dB, 20 kHz -6.730 dB;
+                // 600 ohm 20 Hz -3.594 dB, 20 kHz -6.791 dB, re 1 kHz.
+                auto stage=[](double hz,double load){JackBoard::Parts q;const std::complex<double> s(0,2*JackBoard::pi*hz);
+                    return JackBoard::phonesAmps(s,q)*JackBoard::phonesNet(s,q,load)*(1.+s*q.R29*q.C13)*q.R31/q.R29;};
+                auto prel=[&](double hz,double load){return 20*std::log10(std::abs(stage(hz,load))/std::abs(stage(1000,load)));};
+                require(std::abs(prel(20,32)+15.629)<.03 && std::abs(prel(20000,32)+6.730)<.03
+                        && std::abs(prel(20,600)+3.594)<.03 && std::abs(prel(20000,600)+6.791)<.03,"jack board phones path agrees with SPICE");
+                for(double rate:{44100.,48000.,96000.})for(int k=0;k<4;++k){
+                    const auto path=k<2?JackBoard::Path(k):JackBoard::phones;const double load=k==2?32.:k==3?600.:10e3;
+                    jd::JackBoardFilter f;f.prepare(rate,path,jd::JackBoardFilter::defaultWindow,load);double worst=0,phase=0;
                     for(double hz=5;hz<=20000;hz*=1.01){
-                        auto t=JackBoard::response(path,hz,jd::JackBoardFilter::defaultWindow),h=f.response(hz);
+                        auto t=JackBoard::response(path,hz,jd::JackBoardFilter::defaultWindow,{},load),h=f.response(hz);
                         worst=std::max(worst,std::abs(20*std::log10(std::abs(h)/std::abs(t))));phase=std::max(phase,std::abs(std::arg(h/t)));}
                     require(worst<.05 && phase<.3*JackBoard::pi/180,"jack board filter within 0.05 dB and 0.3 degrees, 5 Hz-20 kHz");
                 }

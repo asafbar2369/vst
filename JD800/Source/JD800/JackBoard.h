@@ -10,6 +10,7 @@
 //   -> IC5b follower -> R89 -> LC1 (4502-069) -> IC4b EQ -> IC3a sum -> VOLUME
 //   -> IC2a -> R13, C54, R1, C2, R2 -> JK2.
 // Direct L ends after IC4b's twin IC6b: R66, C56, R5, C4, R6 -> JK4.
+// Phones L leaves VOLUME through R27, R16 into IC1a 5218 (R15 || C7), then C52, R9, R10 -> JK1.
 //
 // Not modelled because the values are not published: the LC1..LC4 filter modules
 // (a short here), the FL EMI filters, the demultiplexer timing (the acquisition
@@ -30,11 +31,12 @@ struct JackBoardParts{
     double R31=10e3,R29=10e3,C13=470e-12,R22=10e3,R21=10e3,C9=470e-12;
     double R13=680,C54=10e-6,R1=100e3,C2=1e-9,R2=1e3;
     double R66=680,C56=10e-6,R5=100e3,C4=1e-9,R6=1e3;
+    double R27=3.3e3,R16=6.8e3,R15=33e3,C7=470e-12,C52=10e-6,R9=100e3,R10=100;
 };
 
 struct JackBoard {
     using C=std::complex<double>;
-    enum Path{mixOut,directOut};
+    enum Path{mixOut,directOut,phones};
     static constexpr double pi=3.14159265358979323846;
     // X2 28.224 MHz clocks IC21/IC22 (p.18); 640 clocks per 44.1 kHz frame.
     static constexpr double dacRate=28.224e6/640.;
@@ -49,14 +51,25 @@ struct JackBoard {
     static C mixAmps(C s,const Parts& p){
         return (p.R29/(1.+s*p.R29*p.C13)/p.R31)*(p.R21/(1.+s*p.R21*p.C9)/p.R22);
     }
+    // IC3a, then VOLUME at maximum, then IC1a (R27 + R16 in; R15 || C7 feedback).
+    static C phonesAmps(C s,const Parts& p){
+        return (p.R29/(1.+s*p.R29*p.C13)/p.R31)*(p.R15/(1.+s*p.R15*p.C7)/(p.R27+p.R16));
+    }
+    // IC1a -> C52 -> node (R9 to ground) -> R10 -> headphones.
+    static C phonesNet(C s,const Parts& p,double load){
+        const C node=1./(1./p.R9+1./(p.R10+load));
+        return node/(1./(s*p.C52)+node)*load/(p.R10+load);
+    }
     // Op-amp -> ra -> ca -> node (rb, cb to ground) -> rc -> load.
     static C outNet(C s,double ra,double ca,double rb,double cb,double rc,double load){
         const C node=1./(1./rb+s*cb+1./(rc+load));
         return node/(ra+1./(s*ca)+node)*load/(rc+load);
     }
     // From the hold capacitor buffer to the jack, with the LC module shorted.
+    // 'load' is the jack's load in ohms: about 10k for a line input, 32-600 for headphones.
     static C analog(Path path,double hz,const Parts& p={},double load=10e3){
         const C s(0.,2*pi*hz);
+        if(path==phones)return eq(s,p)*phonesAmps(s,p)*phonesNet(s,p,load);
         return path==mixOut?eq(s,p)*mixAmps(s,p)*outNet(s,p.R13,p.C54,p.R1,p.C2,p.R2,load)
                            :eq(s,p)*outNet(s,p.R66,p.C56,p.R5,p.C4,p.R6,load);
     }
@@ -74,7 +87,7 @@ struct JackBoard {
 };
 
 // Real-time model at the host rate. The low shelf (C42) and the output coupling
-// high-pass (C54 or C56) are first-order bilinear sections. The rest of the response,
+// high-pass (C54, C56 or C52) are first-order bilinear sections. The rest of the response,
 // sample-and-hold, zero-order hold and the HF shelf and op-amp poles, is a short FIR
 // fitted by complex least squares to response() divided by those two sections, so
 // magnitude and phase follow the circuit from 5 Hz to 20 kHz.
@@ -128,7 +141,7 @@ private:
         shelf.set(p.R84+p.R86,p.R84*p.R86*p.C42,p.R86,p.R86*p.R84*p.C42,w0/std::tan(w0/(2*fs)));
         const bool mix=path==JackBoard::mixOut;
         const double ra=mix?p.R13:p.R66,ca=mix?p.C54:p.C56,rb=mix?p.R1:p.R5,rc=mix?p.R2:p.R6;
-        const double tau=ca*(ra+1./(1./rb+1./(rc+load)));
+        const double tau=path==JackBoard::phones?p.C52/(1./p.R9+1./(p.R10+load)):ca*(ra+1./(1./rb+1./(rc+load)));
         highpass.set(0,tau,1,tau,2*fs);
     }
     // Minimise sum w(f) |sum_k h_k e^{-jwk} - T(f) e^{-jwD}|^2 over 2048 frequencies.
