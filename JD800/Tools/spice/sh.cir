@@ -1,0 +1,20 @@
+* JD-800 demultiplexer sample-and-hold, one channel (Mix L: IC13 X4 -> R90 -> C43 -> IC5b).
+* IC12a output modelled as an ideal source (DAC/I-V settling not included).
+* Switch: 74HC4051 on-resistance 45 ohm typ (TI CD74HC4051 SCHS122O, VCC-VEE 9 V; the board
+* uses Toshiba TC74HC4051, datasheet not obtained). Channel X4 closed for 'TACQ' each frame.
+.param TACQ=2.49u FR=22.6757u
+Vdac v 0 pwl(0 0 0.1u 0 0.11u 1 45.4u 1 45.41u -1)
+R99 v x 100
+Vg g 0 pulse(0 1 1u 1n 1n {TACQ} {FR})
+S1 x h g 0 sw
+.model sw sw vt=0.5 ron=45 roff=1g
+R90 h c 100
+C43 c 0 3.9n
+.control
+set noaskquit
+tran 50n 120u 0 10n
+linearize v(c) v(g)
+wrdata sh_tran.txt v(c) v(g)
+quit
+.endc
+.end

@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Bank.h"
+#include "JackBoard.h"
 #include <iostream>
 #include <stdexcept>
 using namespace juce;
@@ -74,7 +75,22 @@ int main(int argc, char** argv) {
             return 0;
         }
         if(argc>=3 && String(argv[2])=="analog"){
-            // 0.5.4: Gearmulator output stage. Off by default; latency and state follow the switch.
+            // 0.5.8: JD-800 jack board model (JackBoard.h). Off by default; latency and state follow the switch.
+            {
+                using jd::JackBoard;
+                auto rel=[](JackBoard::Path p,double hz){return 20*std::log10(std::abs(JackBoard::analog(p,hz))/std::abs(JackBoard::analog(p,1000.)));};
+                // ngspice, Tools/spice/mix.cir and direct.cir (finite-gain 10 MHz op-amps): 20 Hz +5.284 dB,
+                // 20 kHz +0.665 dB (Mix); 20 kHz +3.277 dB (Direct), all re 1 kHz into 10 kohm.
+                require(std::abs(rel(JackBoard::mixOut,20)-5.284)<.03 && std::abs(rel(JackBoard::mixOut,20000)-.665)<.03
+                        && std::abs(rel(JackBoard::directOut,20000)-3.277)<.03,"jack board equations agree with SPICE");
+                for(double rate:{44100.,48000.,96000.})for(auto path:{JackBoard::mixOut,JackBoard::directOut}){
+                    jd::JackBoardFilter f;f.prepare(rate,path);double worst=0,phase=0;
+                    for(double hz=5;hz<=20000;hz*=1.01){
+                        auto t=JackBoard::response(path,hz,jd::JackBoardFilter::defaultWindow),h=f.response(hz);
+                        worst=std::max(worst,std::abs(20*std::log10(std::abs(h)/std::abs(t))));phase=std::max(phase,std::abs(std::arg(h/t)));}
+                    require(worst<.05 && phase<.3*JackBoard::pi/180,"jack board filter within 0.05 dB and 0.3 degrees, 5 Hz-20 kHz");
+                }
+            }
             auto findAnalog=[](AudioPluginInstance& p)->AudioProcessorParameter*{
                 for(auto* q:p.getParameters())if(q->getName(64)=="Analog output")return q;
                 return nullptr;};
@@ -83,7 +99,7 @@ int main(int argc, char** argv) {
             render();
             require(synth->getLatencySamples()==0,"no latency while the analog stage is off");
             analog->setValueNotifyingHost(1.f);render();
-            const int expected=2+int(4.*48000/44100);
+            const int expected=12;
             require(synth->getLatencySamples()==expected,"analog stage latency reported to the host");
             MemoryBlock on;synth->getStateInformation(on);
             auto second=format.createInstanceFromDescription(*found[0],48000,256,error);

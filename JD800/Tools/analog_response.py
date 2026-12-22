@@ -14,7 +14,7 @@ import numpy as np
 import soundfile as sf
 
 BANDS = [(20, 60), (60, 200), (200, 2000), (2000, 10000), (10000, 20000), (20000, 24000)]
-LATENCY = 2 + int(4 * 48000 / 44100)
+LATENCY = 12  # JackBoardFilter at 48 kHz
 
 
 def spectrum(x, rate):

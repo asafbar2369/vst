@@ -1,3 +1,13 @@
+# 0.5.8 from 0.5.7
+
+- Analog output stage rebuilt from the JD-800 jack board itself. Before, it used Gearmulator's JD-990 model. The source is the JD-800 Service Notes (Apr. 1991): circuit diagram p.25, parts list p.14-15, block diagram p.16, clocks p.18. Docs/Analog/JD-800-jack-board.md documents every stage, equation and source, and marks each value as schematic, datasheet, calculated, simulated, assumed or unknown.
+- Path: PCM61 DAC, IC12a I/V converter, 74HC4051 sample-and-hold into 3900 pF, follower, LC module, equaliser (+6 dB shelf at 40.8/81.6 Hz, HF shelf 13.5/33.9 kHz), summing and output amplifiers, then the output network. The DAC runs at 28.224 MHz / 640 = 44.1 kHz with no oversampling.
+- The DAC-to-jack response is +5.3 dB at 20 Hz, -0.13 dB at 10 kHz and -2.5 dB at 20 kHz, relative to 1 kHz. Direct out has its own model and is 2.6 dB brighter at 20 kHz than Mix, because it skips two stages.
+- ngspice netlists (Tools/spice) agree with the closed form within 0.023 dB and 0.96 degrees. The C++ filter agrees with the closed form within 0.038 dB and 0.26 degrees, 5 Hz-20 kHz. JDCheck analog asserts both.
+- Not modelled, because the values are not published: the LC filter modules, the EMI filters and the demultiplexer timing. The acquisition window is a parameter; the default is a quarter frame. No hardware measurement or recording was available, so nothing was validated against a real unit.
+- Latency while the stage is on: 12 samples at 44.1/48 kHz, 8 at 88.2-200 kHz. The stage stays off by default. With it off, all 64 factory auditions and the demo phrase are byte-identical to 0.5.7. QA/Analog.csv has the new band changes: +3.1 dB at 20-60 Hz, -0.55 dB at 10-20 kHz.
+- Gearmulator's analog_path.h and firMagnitudeFit.h were removed. Name, panel and editor files are unchanged.
+
 # 0.5.7 from 0.5.6
 
 - Effect parameter values decoded from the IC31 program ROM, the H8/500 code that drives the effects processor. The processor runs at 44.1 kHz. Each formula below reproduces every entry of its firmware table exactly. The tables are read at the addresses noted in Effects.h; no firmware data is copied into the source.

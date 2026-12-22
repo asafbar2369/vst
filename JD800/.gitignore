@@ -8,3 +8,5 @@ Internal.syx
 Source/JD800/Factory/Internal.syx
 *.vst3
 *.exe
+__pycache__/
+Tools/spice/*.log

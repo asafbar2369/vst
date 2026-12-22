@@ -245,7 +245,7 @@ void Instrument::panic(){
     played=false;transitionRead=transition.getNumSamples();effects.clearTail();for(auto& v:voices)v.key=-1;for(auto& h:held)h.fill(0);for(auto& d:down)d=0;lastKey.fill(-1);channels.fill({});lastMidiBend=0;lastMidiMod=0;clock=0;}
 void Instrument::prepareToPlay(double rate,int){sampleRate=rate;samplePosition=0;transition.setSize(2,jlimit(2,8192,roundToInt(rate*.012)));replies.ensureSize(4096);panic();effects.prepare(rate);
     dcRate=-std::expm1(-jd::tau*5./rate);
-    for(auto& a:analog)a.setSampleRate(rate);
+    for(size_t c=0;c<analog.size();++c)analog[c].prepare(rate,c<2?jd::JackBoard::mixOut:jd::JackBoard::directOut);
     analogFade=float(1./(.005*rate));analogLatency=-1;updateAnalogLatency();
     for(auto& e:partEQ){e.sr=rate;e.eqReady=false;}
     for(int i=0;i<3;++i){
@@ -361,7 +361,7 @@ void Instrument::event(const MidiMessage& m){
         if(cc==121){c={};lastMidiBend=0;lastMidiMod=0;}if(cc==120||cc==123)resetChannel(ch,cc==120);
     }
 }
-// Gearmulator JD-990 analog stage (third_party/Gearmulator/analog). When the
+// JD-800 jack board (JackBoard.h): Mix model on outputs 1-2, Direct on 3-4. When the
 // parameter is off and the fade has finished, samples pass through unchanged.
 float Instrument::analogStage(int channel,float x){
     if(analogMix<=0.f)return x;
@@ -369,7 +369,7 @@ float Instrument::analogStage(int channel,float x){
     return analogMix>=1.f?y:x+(y-x)*analogMix;
 }
 void Instrument::updateAnalogLatency(){
-    const int wanted=analogOutput&&analogOutput->get()?analog[0].latencySamples():0;
+    const int wanted=analogOutput&&analogOutput->get()?analog[0].latency():0;
     if(wanted!=analogLatency){analogLatency=wanted;setLatencySamples(wanted);}
 }
 void Instrument::render(AudioBuffer<float>& out,int start,int end){

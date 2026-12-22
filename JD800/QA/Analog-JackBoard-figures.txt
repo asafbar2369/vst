@@ -1,0 +1,39 @@
+SPICE cross-check mix: max 0.0029 dB, 0.960 deg (10 Hz-20 kHz)
+SPICE cross-check direct: max 0.0204 dB, 0.477 deg (10 Hz-20 kHz)
+SPICE cross-check phones: max 0.0232 dB, 0.192 deg (10 Hz-20 kHz)
+DAC rate: 28.224 MHz / 640 = 44100.0 Hz
+S/H time constant (R99+Ron+R90)*C43 = 0.9555 us
+  window 2.490 us: residual 7.383 %, response at 20 kHz -1.261 dB
+  window 5.669 us: residual 0.265 %, response at 20 kHz -0.045 dB
+ZOH at 20 kHz: -3.168 dB, at 10 kHz: -0.748 dB
+EQ stage gain at DC 2.7053, at 1 kHz 1.3589
+Buffer->Mix out (10k load) at 1 kHz +1.251 dB; Direct +1.259 dB
+  Mix out level at 1 kHz into       600 ohm: -8.981 dB; 20 Hz re 1 kHz +4.797 dB
+  Mix out level at 1 kHz into     10000 ohm: +1.251 dB; 20 Hz re 1 kHz +5.282 dB
+  Mix out level at 1 kHz into     47000 ohm: +2.292 dB; 20 Hz re 1 kHz +5.304 dB
+  Mix out level at 1 kHz into   1000000 ohm: +2.582 dB; 20 Hz re 1 kHz +5.306 dB
+Mix out source impedance at 1 kHz: 1675.4 ohm
+Low shelf: pole 40.81 Hz, zero 81.62 Hz, DC/HF ratio 6.02 dB
+EQ input HF shelf (before divider loading): zero 13545 Hz, pole 33863 Hz
+IC3a / IC2a feedback poles: 33863 Hz each; IC1a phones pole 10261 Hz
+Phones coupling high-pass: 32 ohm 120.6 Hz, 600 ohm 22.7 Hz
+Volume slider law (10k B, loaded by R22 || (R27+R16)):
+  position 1.00:   +0.00 dB (unloaded   +0.00 dB)
+  position 0.90:   -2.35 dB (unloaded   -0.92 dB)
+  position 0.75:   -5.25 dB (unloaded   -2.50 dB)
+  position 0.50:   -9.53 dB (unloaded   -6.02 dB)
+  position 0.25:  -14.80 dB (unloaded  -12.04 dB)
+  position 0.10:  -21.43 dB (unloaded  -20.00 dB)
+Monte Carlo, Mix path, assumed tolerances R 5 %, C 10 %, electrolytic 20 % (uniform), 4000 runs:
+       20 Hz: 99 % of units within -1.415 .. +1.536 dB of nominal
+       40 Hz: 99 % of units within -1.443 .. +1.560 dB of nominal
+      100 Hz: 99 % of units within -1.469 .. +1.569 dB of nominal
+     1000 Hz: 99 % of units within -1.481 .. +1.578 dB of nominal
+    10000 Hz: 99 % of units within -1.405 .. +1.544 dB of nominal
+    20000 Hz: 99 % of units within -1.497 .. +1.534 dB of nominal
+  response shape re 1 kHz at      20 Hz: -0.372 .. +0.379 dB
+  response shape re 1 kHz at      40 Hz: -0.382 .. +0.416 dB
+  response shape re 1 kHz at     100 Hz: -0.258 .. +0.314 dB
+  response shape re 1 kHz at   10000 Hz: -0.330 .. +0.343 dB
+  response shape re 1 kHz at   20000 Hz: -0.735 .. +0.701 dB
+  L/R level mismatch at 1 kHz (two independent channels): 99 % within +/-2.138 dB
