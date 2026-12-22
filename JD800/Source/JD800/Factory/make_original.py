@@ -46,6 +46,8 @@ for i,p in enumerate(patches):
  for k in range(0,384,128):
   addr=81920+i*384+k;data=bytes([addr>>14,(addr>>7)&127,addr&127])+p[k:k+128]
   out+=bytes([240,65,16,61,18])+data+bytes([-sum(data)&127,247])
-(root/'Original.syx').write_bytes(out)
-with (root/'Original.csv').open('w',newline='') as f:
+# Retired from the instrument in 0.5.6. Kept as the fixed test bank for regression renders.
+docs=root.parents[2]/'Docs'
+(docs/'Original.syx').write_bytes(out)
+with (docs/'Original.csv').open('w',newline='') as f:
  w=csv.writer(f);w.writerow(['Slot','Name','Family']);w.writerows(rows)

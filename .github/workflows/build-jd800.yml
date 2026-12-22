@@ -42,6 +42,8 @@ jobs:
       - name: Instrument checks without ROM
         run: |
           xvfb-run -a "build/JDCheck_artefacts/Release/JDCheck" "build/JD800_artefacts/Release/VST3/Roland JD-800.vst3" original
+          # The retired independent library as a fixed regression bank.
+          JD800_CHECK_BANK="$PWD/JD800/Docs/Original.syx" xvfb-run -a "build/JDCheck_artefacts/Release/JDCheck" "build/JD800_artefacts/Release/VST3/Roland JD-800.vst3" original
           xvfb-run -a "build/JDCheck_artefacts/Release/JDCheck" "build/JD800_artefacts/Release/VST3/Roland JD-800.vst3" analog
 
   build-windows:
@@ -66,6 +68,10 @@ jobs:
           $vst = "Build-x64/JD800_artefacts/Release/VST3/Roland JD-800.vst3"
           & $check $vst original
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:JD800_CHECK_BANK = (Resolve-Path "JD800/Docs/Original.syx").Path
+          & $check $vst original
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:JD800_CHECK_BANK
           & $check $vst analog
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

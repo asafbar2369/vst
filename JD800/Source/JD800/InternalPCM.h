@@ -2,6 +2,7 @@
 #include "WaveNames.h"
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <vector>
 
 namespace jd::pcm {
@@ -36,6 +37,49 @@ inline bool unpack(const juce::MemoryBlock& zipped,juce::MemoryBlock& result,juc
         error="Expected original JD-800 PCM chips A, B and C in one ZIP.";return false;
     }
     result=std::move(assembled);return true;
+}
+// The program ROM keeps the 64 factory patches for the JD-800's factory reset:
+// 382-byte records, the 384-byte SysEx layout without its two unused bytes.
+// They are accepted only when the result is the verified factory bank.
+inline constexpr const char* factoryFingerprint="ddb9602d41b7825e2237f5613750f5a39d473c880bfea340cf941b36fde0dd5a";
+using FactoryBank=std::array<std::array<uint8_t,384>,64>;
+inline bool factoryPatches(const void* image,size_t size,FactoryBank& bank){
+    constexpr size_t record=382;
+    static constexpr char first[]="Millennium      ";
+    const auto* bytes=static_cast<const uint8_t*>(image);
+    for(size_t at=0;at+64*record<=size;++at){
+        if(std::memcmp(bytes+at,first,16)!=0)continue;
+        juce::MemoryBlock payload(64*384,true);
+        auto* out=static_cast<uint8_t*>(payload.getData());
+        for(size_t k=0;k<64;++k){
+            const auto* r=bytes+at+k*record;auto* p=out+k*384;
+            std::copy_n(r,49,p);std::copy_n(r+49,45,p+50);std::copy_n(r+94,288,p+96);
+        }
+        if(juce::SHA256(payload).toHexString()!=factoryFingerprint)continue;
+        for(size_t k=0;k<64;++k)std::copy_n(out+k*384,384,bank[k].begin());
+        return true;
+    }
+    return false;
+}
+inline bool factoryBank(const juce::MemoryBlock& zipped,FactoryBank& bank){
+    juce::MemoryInputStream stream(zipped,false);
+    juce::ZipFile zip(stream);
+    if(zip.getNumEntries()>64)return false;
+    for(int i=0;i<zip.getNumEntries();++i){
+        const auto size=zip.getEntry(i)->uncompressedSize;
+        if(size==juce::int64(chipSize)||size<juce::int64(64*382)||size>juce::int64(4*chipSize))continue;
+        auto input=std::unique_ptr<juce::InputStream>(zip.createStreamForEntry(i));
+        juce::MemoryBlock bytes;
+        if(input && input->readIntoMemoryBlock(bytes,(juce::pointer_sized_int)size)==size_t(size)
+           && factoryPatches(bytes.getData(),bytes.getSize(),bank))return true;
+    }
+    return false;
+}
+// One wave chip or the program ROM, as found in an extracted archive.
+inline bool verifiedImage(const juce::MemoryBlock& data){
+    FactoryBank unused;
+    if(data.getSize()==chipSize)return chipIndex(data.getData())>=0;
+    return data.getSize()<=4*chipSize && factoryPatches(data.getData(),data.getSize(),unused);
 }
 inline unsigned be(const uint8_t* p,int width){
     unsigned x=0;while(width--)x=(x<<8)|*p++;return x;

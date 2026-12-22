@@ -23,7 +23,6 @@ public:
     void changeTone(int source,int destination);
     const jd::Zone* findZone(int source,int wave,int key)const;
     String missingPCM(const jd::Patch&)const;
-    bool loadOriginalBank();
     bool exportConverted(const File&);
     bool exportWav(const File&);
     jd::Bank startupBank{};
@@ -55,6 +54,8 @@ public:
     void setStateInformation(const void*,int) override;
     // A verified jd800.zip imported with remember set is kept for later instances.
     String importFile(const File&,bool remember=true);
+    // Set when the 64 factory patches were read from the program ROM.
+    bool factoryLoaded=false;
     bool exportFile(const File&,bool);
     void capture();
     void recall();
@@ -85,6 +86,7 @@ private:
     int analogLatency=-1;
     float analogStage(int channel,float x);
     void updateAnalogLatency();
+    void adoptFactory(const jd::Bank&);
     std::array<int,16> lastKey{};
     std::array<std::array<uint64_t,128>,16> pressOrder{};
     std::array<std::array<float,128>,16> keyVelocity{};

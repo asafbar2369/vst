@@ -1,3 +1,11 @@
+# 0.5.6 from 0.5.5
+
+- Only the 64 factory patches. They are read from the IC31 program ROM in jd800.zip, which stores them as 382-byte records without the two unused SysEx bytes. The result is accepted only if it hashes to ddb9602d..., the verified factory bank in QA/Split-validation.txt. With the user's archive, all 64 factory auditions and the demo phrase are byte-identical to 0.5.5 with that bank imported as Internal.syx.
+- The independent library (Blue Hour and 63 more) is no longer in the instrument. Without the archive every slot starts as INIT. Docs/Original.syx stays as a fixed test bank: JD800_CHECK_BANK=Docs/Original.syx makes JDCheck and PanelCheck write it into each instance's state. With it the 64 no-ROM auditions and the demo remain byte-identical to 0.5.3.
+- Projects keep their saved bank. A slot that still holds an unchanged preset of the retired library recalls as the factory patch of that slot. Edited slots are kept.
+- Import: a first jd800.zip import loads the 64 factory patches and selects A-11. Importing again over an edited bank keeps the edits. Picking any one extracted ROM file (IC25, IC26, IC1, or IC31 as .bin or .rom) uses every verified image in its folder and keeps them as one archive. Before, a single chip file was refused for lack of a zone map. A rejected file is never kept.
+- An Internal.syx beside the archive still replaces the factory bank. Name, panel and editor files are unchanged.
+
 # 0.5.5 from 0.5.4
 
 - Importing a verified jd800.zip from Presets now keeps a copy at %APPDATA%/Independent Instruments/JD-800/jd800.zip. Every later instance, project and version starts with it, so the archive is imported once. An Internal.syx beside the kept copy loads the factory bank at startup. Archives inside the bundle or beside the EXE still take precedence. Startup only reads. A rejected file is never kept. JD800_IGNORE_USER_PCM=1 ignores the kept copy for checks without the ROM.

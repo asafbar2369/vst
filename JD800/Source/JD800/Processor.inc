@@ -27,16 +27,50 @@ File bundledPCM(){
        && rememberedPCM().existsAsFile())pcmFile=rememberedPCM();
     return pcmFile;
 }
-void rememberPCM(const File& file){
+void rememberPCM(const File& file,const MemoryBlock& archive){
     auto target=rememberedPCM();
     if(file==target || !target.getParentDirectory().createDirectory().wasOk())return;
     TemporaryFile temporary(target);
-    if(file.copyFileTo(temporary.getFile()))temporary.overwriteTargetFileWithTemporary();
+    if(temporary.getFile().replaceWithData(archive.getData(),archive.getSize()))temporary.overwriteTargetFileWithTemporary();
 }
-MemoryBlock defaultPatches(){
-    int bytes=0;auto ptr=BinaryData::getNamedResource("Internal_syx",bytes);
-    if(ptr)return MemoryBlock(ptr,size_t(bytes));
-    return MemoryBlock(BinaryData::Original_syx,BinaryData::Original_syxSize);
+// Loose files picked from an extracted archive: every verified wave chip and the
+// program ROM in that folder, packed as one archive.
+bool gatherPCM(const File& picked,MemoryBlock& archive){
+    ZipFile::Builder builder;int found=0;
+    for(const auto& f:picked.getParentDirectory().findChildFiles(File::findFiles,false)){
+        const auto size=f.getSize();
+        if(size!=int64(jd::pcm::chipSize) && (size<int64(64*382) || size>int64(4*jd::pcm::chipSize)))continue;
+        MemoryBlock data;
+        if(!f.loadFileAsData(data) || !jd::pcm::verifiedImage(data))continue;
+        builder.addFile(f,6,f.getFileName());
+        if(++found==8)break;
+    }
+    MemoryOutputStream out(archive,false);
+    return found && builder.writeToStream(out,nullptr);
+}
+// SHA-256 prefixes of the 64 presets of the independent library that 0.5.5 and
+// earlier started with. A saved project that still holds one unchanged gets the
+// factory patch of that slot instead.
+constexpr const char* retiredLibrary[]={
+    "af1d3251174ab02e","7b47740a9601a432","40189c9be95a07d3","5e337d56008607b8",
+    "4ac1f62bd4dc4819","3c9f9d53cf95a0ca","1015029883ba233a","fbdc94e978393f02",
+    "1d5fc74989411e58","7285f8a7a2584687","e7e01962b817d181","89fcd898336ee633",
+    "c829595dc42a49bf","96c6760427343925","67aa40a9a0153df4","edeecec026875748",
+    "feeebab899ec4cd0","aa00f97aead326d3","6f992f570893628c","6fcff12b40c260e4",
+    "674ec62843a9bdba","0aa630dba0052819","efc06c7f0f6302bb","4cbce057d56a524a",
+    "c7106a73fc1c8c49","76ac1434d221281a","0577d2cb227c1909","c44a56614e6e9a18",
+    "d1ae2085bad83da8","08731d0ee2e00866","46fd9ce67dc3df77","d7fa885e4d6df800",
+    "30a75a993be307e7","5c1c3a59518e59aa","644e894b318c9119","c5ce537b5ab8daa1",
+    "d6ccfd5cf8b08279","ef6a6f806c9a9b82","6c30ffc571a6597d","9c06992835e9b2d7",
+    "ecce1554c1c75146","c0d6cc534d20b88f","bf74728f00600a90","4334a098a06d6e33",
+    "6c0bbe73c37beca1","a1186097bfa303f6","e3dd7a24b9953873","eb01e9a19aa799cd",
+    "1af64652341a51ec","efc33b8a08c8a61e","7867a866ecd4eed0","ceed9d301d5f3726",
+    "90234b07ed8a1a4f","905d35f49d8268ed","38c1092d7e3bbebb","dc50acf4cd0669c6",
+    "d410cba0a58a4cac","5d22fc718f7e28e4","f22003d77474dc72","5cafafcdaabbd2ca",
+    "e602118dfadbc7c1","5e31a8973fc82ce4","a9b78fbf551e12b5","e1d27b7909d2bccb"};
+bool retired(const jd::Patch& p){
+    const auto hash=SHA256(p.data(),p.size()).toHexString().substring(0,16);
+    return std::any_of(std::begin(retiredLibrary),std::end(retiredLibrary),[&](const char* h){return hash==h;});
 }
 constexpr const char* toneNames[]={"Velocity curve","Hold","LFO1 rate","LFO1 delay","LFO1 fade","LFO1 wave","LFO1 offset","LFO1 trigger","LFO2 rate","LFO2 delay","LFO2 fade","LFO2 wave","LFO2 offset","LFO2 trigger","Wave source","Wave MSB","Wave number","Pitch coarse","Pitch fine","Pitch random","Pitch tracking","Bender","Pressure bend","Pitch LFO1","Pitch LFO2","Lever depth","Pressure mod","Pitch env velocity","Pitch time velocity","Pitch time tracking","Pitch L0","Pitch T1","Pitch L1","Pitch T2","Pitch T3","Pitch L2","Filter mode","Cutoff","Resonance","Filter tracking","Filter pressure","Filter LFO select","Filter LFO depth","Filter env depth","Filter env velocity","Filter time velocity","Filter time tracking","Filter T1","Filter L1","Filter T2","Filter L2","Filter T3","Filter sustain","Filter T4","Filter L4","Bias direction","Bias point","Bias level","Level","Amp pressure","Amp LFO select","Amp LFO depth","Amp velocity","Amp time velocity","Amp time tracking","Amp T1","Amp L1","Amp T2","Amp L2","Amp T3","Amp sustain","Amp T4"};
 constexpr int maxima[]={3,1,100,101,100,4,2,1,100,101,100,4,2,1,1,1,127,96,100,100,16,1,1,100,100,100,100,100,100,20,100,100,100,100,100,100,2,100,100,40,100,1,100,100,100,100,20,100,100,100,100,100,100,100,100,2,127,20,100,100,1,100,100,100,20,100,100,100,100,100,100,100};
@@ -94,12 +128,16 @@ Instrument::Instrument():AudioProcessor(BusesProperties().withOutput("Stereo",Au
     // projects keep their parameter order and recall with the stage off.
     analogOutput=new AudioParameterInt(ParameterID{"analogOut",1},"Analog output",0,1,0);
     addParameter(analogOutput);
-    String error; int first=0;
     (void)jd::companion();
-    auto factory=defaultPatches();
-        if(jd::readDump(factory,bank,0,first,error)){live=bank[0];recall();}
-    comparisonBank=bank;
+    // Only the 64 factory patches. They come from the program ROM inside the wave
+    // archive. Without it every slot starts as INIT.
     loadDefaultPCM();
+    if(!factoryLoaded){
+        bank.fill(cleanPatch());
+        String error;int first=0,bytes=0;
+        if(auto* ptr=BinaryData::getNamedResource("Internal_syx",bytes))jd::readDump(MemoryBlock(ptr,size_t(bytes)),bank,0,first,error);
+        slot=0;live=bank[0];recall();comparisonBank=bank;
+    }
     if(rom && rom->map=="INTERNAL-JD800-v1"){
         auto syx=bundledPCM().getSiblingFile("Internal.syx");
         if(syx.existsAsFile())importFile(syx,false);
@@ -113,8 +151,11 @@ void Instrument::loadDefaultPCM(){
     String error;
     if(binary && jd::pcm::unpack(MemoryBlock(binary,size_t(length)),wave->raw,error)
             && wave->decode(error)){
+        jd::Bank factory{};
+        const bool withFactory=jd::pcm::factoryBank(MemoryBlock(binary,size_t(length)),factory);
         const ScopedLock lock(getCallbackLock());
         panic();rom.swap(wave);
+        if(withFactory)adoptFactory(factory);
         return;
     }
     auto pcmFile=bundledPCM();
@@ -151,10 +192,9 @@ void Instrument::changeTone(int source,int target){
     std::copy_n(from.data()+17+source*2,2,p.data()+17+target*2);
     comparing=false;panic();recall();
 }
-bool Instrument::loadOriginalBank(){
-    jd::Bank temp{};String error;int first=0;
-    if(!jd::readDump(MemoryBlock(BinaryData::Original_syx,BinaryData::Original_syxSize),temp,0,first,error))return false;
-    const ScopedLock lock(getCallbackLock());beginPatchTransition();bank=comparisonBank=temp;slot=0;comparing=false;recall();return true;
+// Caller holds the callback lock. Slot 11 is selected, as after a factory reset.
+void Instrument::adoptFactory(const jd::Bank& factory){
+    bank=comparisonBank=startupBank=factory;slot=0;live=bank[0];comparing=false;factoryLoaded=true;recall();
 }
 void Instrument::toggleFavorite(){const ScopedLock lock(getCallbackLock());favorites[slot]=!favorites[slot];}
 void Instrument::nextFavorite(){
@@ -451,12 +491,27 @@ String Instrument::importFile(const File& file,bool remember){
         beginPatchTransition();comparing=false;slot=first;recall();auto warning=missingPCM(bank[slot]);if(warning.isNotEmpty())return warning;return error.isEmpty()?"Patch dump loaded":error;
     }
     auto next=std::make_unique<jd::WaveRom>();next->raw=std::move(data);
-    if(file.hasFileExtension("zip")){ MemoryBlock assembled;if(!jd::pcm::unpack(next->raw,assembled,error))return error;next->raw=std::move(assembled);next->map="INTERNAL-JD800-v1";}
-    auto map=file.withFileExtension(".jdmap");if(next->map.isEmpty() && map.getSize()<1024*1024)next->map=map.loadFileAsString();
+    auto map=file.withFileExtension(".jdmap");
+    MemoryBlock archive;
+    if(file.hasFileExtension("zip"))archive=next->raw;
+    else if(!map.existsAsFile() && jd::pcm::verifiedImage(next->raw) && !gatherPCM(file,archive))
+        return "Could not read the ROM files in this folder.";
+    jd::Bank factory{};bool withFactory=false;
+    if(!archive.isEmpty()){
+        withFactory=jd::pcm::factoryBank(archive,factory);
+        MemoryBlock assembled;
+        if(!jd::pcm::unpack(archive,assembled,error))return file.hasFileExtension("zip")?error:String("Expected wave chips IC25, IC26 and IC1 together in this folder.");
+        next->raw=std::move(assembled);next->map="INTERNAL-JD800-v1";
+    }
+    if(next->map.isEmpty() && map.getSize()<1024*1024)next->map=map.loadFileAsString();
     if(!next->decode(error))return error;
-    {const ScopedLock lock(getCallbackLock());panic();rom.swap(next);}
-    if(remember && file.hasFileExtension("zip"))rememberPCM(file);
-    return file.hasFileExtension("zip")?"JD-800 internal PCM loaded: 108 waves":"Mapped ROM loaded";
+    // A first import, or one over the untouched factory bank, also loads the 64 factory patches.
+    bool adopt=withFactory && (!factoryLoaded || bank==startupBank);
+    {const ScopedLock lock(getCallbackLock());panic();rom.swap(next);if(adopt)adoptFactory(factory);}
+    if(remember && !archive.isEmpty())rememberPCM(file,archive);
+    if(archive.isEmpty())return "Mapped ROM loaded";
+    if(adopt)return "JD-800 PCM and 64 factory patches loaded";
+    return withFactory?"JD-800 PCM loaded. Factory patches: Presets, Restore factory slot":"JD-800 internal PCM loaded: 108 waves";
 }
 bool Instrument::exportWav(const File& file){
     // Keep the live voices and the host sample rate untouched during export.
@@ -518,6 +573,10 @@ void Instrument::setStateInformation(const void* bytes,int len){
     if(s.getNumBytesRemaining()>=int(sizeof comparisonBank)){
         s.read(comparisonBank.data(),sizeof comparisonBank);
         for(const auto& patch:comparisonBank)if(std::any_of(patch.begin(),patch.end(),[](auto v){return v>127;})){comparisonBank=next;break;}
+    }
+    if(factoryLoaded)for(int i=0;i<64;++i){
+        if(retired(bank[i]))bank[i]=startupBank[i];
+        if(retired(comparisonBank[i]))comparisonBank[i]=startupBank[i];
     }
     float mod=s.getNumBytesRemaining()>=4?s.readFloat():0;
     favorites.fill(false);userSample.reset();

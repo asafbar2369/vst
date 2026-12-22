@@ -55,7 +55,12 @@ int main(int argc,char** argv){
             a.changeTone(-1,3);auto init=a.cleanPatch();
             check(!std::memcmp(init.data()+96,a.bank[0].data()+312,72),"Tone initialize");
             a.toggleFavorite();a.setCurrentProgram(3);a.nextFavorite();check(a.slot==0,"favorite recall");
-            check(a.loadOriginalBank(),"load independent library");
+            {   // The retired independent library stays a fixed test bank: JD800_CHECK_BANK=Docs/Original.syx.
+                MemoryBlock data;jd::Bank library{};int first=0;String e;
+                const auto path=SystemStats::getEnvironmentVariable("JD800_CHECK_BANK",{});
+                check(path.isNotEmpty() && File(path).loadFileAsData(data) && jd::readDump(data,library,0,first,e),"load the test bank from JD800_CHECK_BANK");
+                const ScopedLock lock(a.getCallbackLock());a.bank=a.comparisonBank=library;a.slot=0;
+            }
             a.rom.reset();int count=0;
             for(int slot=0;slot<64;++slot){
                 a.prepareToPlay(48000,256);a.setCurrentProgram(slot);

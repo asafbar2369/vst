@@ -21,6 +21,38 @@ int main(int argc, char** argv) {
         synth->prepareToPlay(48000,256);
         AudioBuffer<float> audio(2,256);
         MidiBuffer events;
+        // JD800_CHECK_BANK: a SysEx bank written into every instance's project state
+        // before it renders, for regression renders of a fixed bank (Docs/Original.syx
+        // in CI). No audio is processed, so free-running phases stay where they were.
+        jd::Bank checkBank{};bool haveCheckBank=false;
+        if(auto path=SystemStats::getEnvironmentVariable("JD800_CHECK_BANK",{});path.isNotEmpty()){
+            MemoryBlock data;int first=0;
+            require(File(path).loadFileAsData(data) && jd::readDump(data,checkBank,0,first,error),"read JD800_CHECK_BANK");
+            haveCheckBank=true;
+        }
+        auto useBank=[&](AudioProcessor& p){
+            if(!haveCheckBank)return;
+            MemoryBlock state;p.getStateInformation(state);
+            auto xml=AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());
+            auto* child=xml?xml->getChildByName("IComponent"):nullptr;
+            MemoryBlock component;
+            if(!child || !component.fromBase64Encoding(child->getAllSubText()) || component.getSize()<8+sizeof checkBank
+               || ByteOrder::littleEndianInt(component.getData())!=0x4a443831)
+                throw std::runtime_error("JD800_CHECK_BANK: unexpected component state");
+            // Header, slot, bank, PCM size, PCM and map, tuning, comparison bank.
+            const auto* bytes=static_cast<const uint8*>(component.getData());
+            size_t at=8+sizeof checkBank;
+            const auto romSize=size_t(ByteOrder::littleEndianInt(bytes+at));at+=4;
+            if(romSize){at+=romSize;while(at<component.getSize() && bytes[at])++at;++at;}
+            at+=4;
+            if(at+sizeof checkBank>component.getSize())throw std::runtime_error("JD800_CHECK_BANK: short component state");
+            component.copyFrom(checkBank.data(),8,sizeof checkBank);
+            component.copyFrom(checkBank.data(),at,sizeof checkBank);
+            child->deleteAllTextElements();child->addTextElement(component.toBase64Encoding());
+            MemoryBlock next;AudioProcessor::copyXmlToBinary(*xml,next);
+            p.setStateInformation(next.getData(),(int)next.getSize());
+        };
+        useBank(*synth);
         auto render = [&] {
             audio.clear(); synth->processBlock(audio,events); events.clear();
             auto peak=audio.getMagnitude(0,256);
@@ -76,7 +108,7 @@ int main(int argc, char** argv) {
             second->releaseResources();
             // Switch while a chord sustains. The 5 ms fade must not add a step.
             auto toggle=format.createInstanceFromDescription(*found[0],48000,256,error);
-            require(toggle!=nullptr,"instance for switching test");toggle->prepareToPlay(48000,256);
+            require(toggle!=nullptr,"instance for switching test");toggle->prepareToPlay(48000,256);useBank(*toggle);
             auto* sw=findAnalog(*toggle);float prev[2]{},before=0,during=0;
             for(int block=0;block<400;++block){
                 events.clear();audio.clear();
@@ -101,7 +133,7 @@ int main(int argc, char** argv) {
                 for(int slot=0;slot<64;++slot){
                     auto instrument=format.createInstanceFromDescription(*found[0],48000,256,error);
                     if(!instrument)throw std::runtime_error(error.toStdString());
-                    instrument->prepareToPlay(48000,256);instrument->setCurrentProgram(slot);
+                    instrument->prepareToPlay(48000,256);useBank(*instrument);instrument->setCurrentProgram(slot);
                     findAnalog(*instrument)->setValueNotifyingHost(1.f);
                     auto fs=directory.getChildFile(String(slot/8+1)+String(slot%8+1)+".wav").createOutputStream();
                     if(!fs || !fs->setPosition(0) || fs->truncate().failed())throw std::runtime_error("Cannot open WAV");
@@ -168,7 +200,7 @@ int main(int argc, char** argv) {
             for(int slot=0;slot<64;slot++){
                 auto test=format.createInstanceFromDescription(*found[0],48000,256,error);
                 if(!test)throw std::runtime_error("hold test instance failed");
-                test->prepareToPlay(48000,256);test->setCurrentProgram(slot);
+                test->prepareToPlay(48000,256);useBank(*test);test->setCurrentProgram(slot);
                 if(test->getCurrentProgram()!=slot)throw std::runtime_error("hold program failed");
                 const int id=10*(slot/8+1)+slot%8+1;
                 WavAudioFormat fmt;
@@ -229,7 +261,7 @@ int main(int argc, char** argv) {
             // Fresh instance at factory settings. Render the host's stereo output, including tails.
             auto demo=format.createInstanceFromDescription(*found[0],48000,256,error);
             require(demo!=nullptr,"second independent VST3 instance");
-            demo->prepareToPlay(48000,256);
+            demo->prepareToPlay(48000,256);useBank(*demo);
             if(argc>4){int requested=String(argv[4]).getIntValue();demo->setCurrentProgram(requested);
                 require(demo->getCurrentProgram()==requested,"requested demonstration patch selected");}
             File dest=File::getCurrentWorkingDirectory().getChildFile(argv[3]);
@@ -257,7 +289,7 @@ int main(int argc, char** argv) {
             for(int slot=0;slot<64;++slot){
                 auto instrument=format.createInstanceFromDescription(*found[0],48000,256,error);
                 if(!instrument)throw std::runtime_error(error.toStdString());
-                instrument->prepareToPlay(48000,256);instrument->setCurrentProgram(slot);
+                instrument->prepareToPlay(48000,256);useBank(*instrument);instrument->setCurrentProgram(slot);
                 if(instrument->getCurrentProgram()!=slot)throw std::runtime_error("Program selection failed");
                 File file=directory.getChildFile(String(slot/8+1)+String(slot%8+1)+".wav");
                 auto fs=file.createOutputStream();
