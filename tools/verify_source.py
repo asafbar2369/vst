@@ -30,7 +30,7 @@ checks = {
     "stored preset included in plugin state": "state.addChild (storedUserPreset.createCopy()" in processor and "restored.removeChild (preset, nullptr)" in processor,
     "Recall disabled when no slot stored": "recallButton.setEnabled (processor.hasStoredUserPreset())" in editor,
     "VST3-only format configured": "FORMATS VST3" in cmake and "FORMATS VST3 Standalone" not in cmake,
-    "editor builds keypad before first setSize": editor.index("keypad[(size_t) i] =") < editor.index("setSize (1057, 198);"),
+    "editor builds keypad before first size change": editor.index("keypad[(size_t) i] =") < min(editor.index("setResizeLimits ("), editor.index("setSize (1057, 198);")),
     "editor resize limits match documented minimum and maximum": "setResizeLimits (846, 158, 1586, 297)" in editor,
     "invalid audio buffer is cleared": "if (buffer.getNumChannels() < 2 || engine == nullptr)" in processor and "buffer.clear();" in processor,
     "state restore rejects nonnumeric parameter values": "value.isDouble() || value.isInt() || value.isInt64()" in processor,
