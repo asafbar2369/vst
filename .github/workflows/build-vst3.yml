@@ -37,8 +37,15 @@ jobs:
           if (-not $validator) { throw "pluginval.exe was not found in the release archive" }
           $plugin = Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Select-Object -First 1
           if (-not $plugin) { throw "Built VST3 bundle was not found" }
-          & $validator.FullName --strictness-level 5 --validate $plugin.FullName
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # pluginval.exe is a GUI-subsystem program: `&` returns before validation finishes and
+          # $LASTEXITCODE does not reflect its result. Wait for it, print its log, check its exit code.
+          $logDir = New-Item -ItemType Directory -Force -Path pluginval-logs
+          $run = Start-Process -FilePath $validator.FullName -Wait -NoNewWindow -PassThru `
+            -ArgumentList @('--strictness-level', '5', '--output-dir', "`"$($logDir.FullName)`"", '--validate', "`"$($plugin.FullName)`"")
+          $logs = Get-ChildItem -Path $logDir.FullName -Filter *.txt
+          $logs | ForEach-Object { Get-Content $_.FullName }
+          if ($run.ExitCode -ne 0) { throw "pluginval failed with exit code $($run.ExitCode)" }
+          if (-not $logs) { throw "pluginval exited with 0 but wrote no log to $($logDir.FullName)" }
 
       - name: Package VST3 bundle
         shell: pwsh
