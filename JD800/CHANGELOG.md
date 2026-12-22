@@ -1,3 +1,11 @@
+# 0.5.4 from 0.5.3
+
+- Added Gearmulator's JD-990 analog output stage (PCM61P sample-and-hold, reconstruction filter and low shelf) to the Mix and Direct outputs. Source files copied unchanged from Gearmulator ad02e30 under GPLv3. Off by default. Enable it with the new Analog output host parameter. Latency is reported to the host while it is on (6 samples at 44.1 and 48 kHz, 10 at 96 kHz). Switching fades over 5 ms.
+- Modeled response at 48 kHz: +5.4 dB at 20 Hz, +1.7 dB at 100 Hz, +0.5 dB at 200 Hz, within 0.1 dB from 1 to 18 kHz, -0.6 dB at 20 kHz. Across the 64 independent auditions: +3.9 dB at 20-60 Hz, +1.2 dB at 60-200 Hz, +0.2 dB at 200 Hz-2 kHz, no change from 2 to 20 kHz, -1.5 dB above 20 kHz. Peak rose from 0.326 to 0.388. The component values come from the JD-990 board and are not verified for the JD-800.
+- Projects from 0.5.3 and earlier recall with the stage off. Its switch is stored after the existing state, so the Multi and Special settings read as before. Name, panel, controls and editor files are unchanged. The QA/GUI.txt hashes still match.
+- The build uses Source/vendor/JUCE when present, otherwise JD800_JUCE_DIR, otherwise the public JUCE 9.0.5 tag. Builds on Linux as well. Added JDCheck analog mode and Tools/analog_response.py. The repository workflow builds Windows x64 VST3, Standalone and Setup and runs the no-ROM checks and pluginval.
+- With the stage off, all 64 no-ROM auditions and the demo phrase are byte-identical to 0.5.3 (Linux GCC build). Factory-bank, hardware and DAW checks were not repeated. Docs/Manual.pdf still describes 0.5.3.
+
 # 0.5.3 from 0.5.2
 
 - Restored per-strike pitch variation below one cent, modeled directional TVA bias with a finite crossfade, and limited the aftertouch response. Intermediate slopes remain estimates.

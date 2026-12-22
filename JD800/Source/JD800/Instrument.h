@@ -2,6 +2,7 @@
 #include "Engine.h"
 #include "Effects.h"
 #include "Multi.h"
+#include "third_party/Gearmulator/analog/analog_path.h"
 using namespace juce;
 class Instrument final : public AudioProcessor {
 public:
@@ -29,6 +30,8 @@ public:
     void toggleFavorite();
     void nextFavorite();
     AudioParameterInt *multi{},*extended{},*mixFilter{};
+    // Gearmulator's JD-990 output stage on Mix and Direct, off by default.
+    AudioParameterInt *analogOutput{};
     std::array<jd::Part,6> parts{};
     std::vector<AudioParameterInt*> extra;
     jd::SpecialMap special=jd::defaultKeys();
@@ -76,6 +79,11 @@ private:
     };
     std::array<DCBlock,4> dc{};
     double dcRate=0;
+    std::array<jadeLib::AnalogPath,4> analog;
+    float analogMix=0,analogFade=0;
+    int analogLatency=-1;
+    float analogStage(int channel,float x);
+    void updateAnalogLatency();
     std::array<int,16> lastKey{};
     std::array<std::array<uint64_t,128>,16> pressOrder{};
     std::array<std::array<float,128>,16> keyVelocity{};

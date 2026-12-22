@@ -76,6 +76,10 @@ Instrument::Instrument():AudioProcessor(BusesProperties().withOutput("Stereo",Au
         part.out=parameter(id+"route",name+"route",0,4,0);
         part.send=parameter(id+"send",name+"FX send",0,100,35);++i;
     }
+    // Appended last and stored outside the legacy Multi block, so existing
+    // projects keep their parameter order and recall with the stage off.
+    analogOutput=new AudioParameterInt(ParameterID{"analogOut",1},"Analog output",0,1,0);
+    addParameter(analogOutput);
     String error; int first=0;
     (void)jd::companion();
     auto factory=defaultPatches();
@@ -179,12 +183,16 @@ void Instrument::changeProgramName(int n,const String& name){
 }
 void Instrument::panic(){
     dc={};
+    for(auto& a:analog)a.reset();
+    analogMix=analogOutput&&analogOutput->get()?1.f:0.f;
     mixL=mixR=0;outputGain=-1;
     for(auto& s:sends)s.clearTail();
     for(auto& e:partEQ)e.clearTail();
     played=false;transitionRead=transition.getNumSamples();effects.clearTail();for(auto& v:voices)v.key=-1;for(auto& h:held)h.fill(0);for(auto& d:down)d=0;lastKey.fill(-1);channels.fill({});lastMidiBend=0;lastMidiMod=0;clock=0;}
 void Instrument::prepareToPlay(double rate,int){sampleRate=rate;samplePosition=0;transition.setSize(2,jlimit(2,8192,roundToInt(rate*.012)));replies.ensureSize(4096);panic();effects.prepare(rate);
     dcRate=-std::expm1(-jd::tau*5./rate);
+    for(auto& a:analog)a.setSampleRate(rate);
+    analogFade=float(1./(.005*rate));analogLatency=-1;updateAnalogLatency();
     for(auto& e:partEQ){e.sr=rate;e.eqReady=false;}
     for(int i=0;i<3;++i){
         sends[i].prepare(rate);auto& p=sendPatch[i];p=jd::initial();
@@ -299,8 +307,20 @@ void Instrument::event(const MidiMessage& m){
         if(cc==121){c={};lastMidiBend=0;lastMidiMod=0;}if(cc==120||cc==123)resetChannel(ch,cc==120);
     }
 }
+// Gearmulator JD-990 analog stage (third_party/Gearmulator/analog). When the
+// parameter is off and the fade has finished, samples pass through unchanged.
+float Instrument::analogStage(int channel,float x){
+    if(analogMix<=0.f)return x;
+    float y=analog[size_t(channel)].process(x);
+    return analogMix>=1.f?y:x+(y-x)*analogMix;
+}
+void Instrument::updateAnalogLatency(){
+    const int wanted=analogOutput&&analogOutput->get()?analog[0].latencySamples():0;
+    if(wanted!=analogLatency){analogLatency=wanted;setLatencySamples(wanted);}
+}
 void Instrument::render(AudioBuffer<float>& out,int start,int end){
     if(start==end)return;
+    const float analogTarget=analogOutput->get()?1.f:0.f;
     double advance[4][2]{};
     for(int t=0;t<4;++t)for(int j=0;j<2;++j){
         int rate=std::min<int>(100,live[96+72*t+2+6*j]);advance[t][j]=std::exp2(jd::curve::LFORates[rate]/80.)/(80.*sampleRate);
@@ -308,6 +328,10 @@ void Instrument::render(AudioBuffer<float>& out,int start,int end){
     float alpha=mixFilter->get()==100?1.f:float(-std::expm1(-jd::tau*90.*std::exp2(mixFilter->get()*.078)/sampleRate));
     for(int i=start;i<end;++i){
         float l=0,r=0,pl[6]{},pr[6]{},dl=0,dr=0;
+        if(analogMix!=analogTarget){
+            if(analogMix<=0.f)for(auto& a:analog)a.reset();
+            analogMix=analogTarget>analogMix?std::min(analogTarget,analogMix+analogFade):std::max(analogTarget,analogMix-analogFade);
+        }
         for(auto& v:voices)if(v.key>=0){
             auto& ch=channels[v.channel];
             const auto& patch=(v.part<0||v.program==slot)?live:bank[v.program];
@@ -347,13 +371,13 @@ void Instrument::render(AudioBuffer<float>& out,int start,int end){
                 float wetL=sl[j],wetR=sr[j];sends[j].process(wetL,wetR,sendPatch[j]);
                 l+=wetL;r+=wetR;
             }
-            if(out.getNumChannels()>=4){dl=dc[2].process(dl*.62f,dcRate);dr=dc[3].process(dr*.62f,dcRate);protectStereo(dl,dr);out.setSample(2,i,dl);out.setSample(3,i,dr);}
+            if(out.getNumChannels()>=4){dl=analogStage(2,dc[2].process(dl*.62f,dcRate));dr=analogStage(3,dc[3].process(dr*.62f,dcRate));protectStereo(dl,dr);out.setSample(2,i,dl);out.setSample(3,i,dr);}
         }else effects.process(l,r,live);
         float level=multiActive?.62f:live[16]*.0062f;
         if(outputGain<0)outputGain=level;
         outputGain+=(level-outputGain)*float(1./(.003*sampleRate));
         mixL+=alpha*(l-mixL);mixR+=alpha*(r-mixR);
-        l=dc[0].process(mixL*outputGain,dcRate);r=dc[1].process(mixR*outputGain,dcRate);protectStereo(l,r);
+        l=analogStage(0,dc[0].process(mixL*outputGain,dcRate));r=analogStage(1,dc[1].process(mixR*outputGain,dcRate));protectStereo(l,r);
         if(transitionRead<transition.getNumSamples()){
             float t=float(transitionRead)/float(transition.getNumSamples()-1);float blend=t*t*(3-2*t);
             l=transition.getSample(0,transitionRead)*(1-blend)+l*blend;
@@ -367,6 +391,7 @@ void Instrument::render(AudioBuffer<float>& out,int start,int end){
 #include "LiveSysEx.inc"
 void Instrument::processBlock(AudioBuffer<float>& out,MidiBuffer& midi){
     ScopedNoDenormals guard;out.clear();if(out.getNumChannels()<2)return;
+    updateAnalogLatency();
     if(multiActive!=(multi->get()!=0)||voicesInUse!=(extended->get()?48:24)){
         panic();multiActive=multi->get()!=0;voicesInUse=extended->get()?48:24;
     }
@@ -456,6 +481,7 @@ void Instrument::getStateInformation(MemoryBlock& out){
     s.writeInt(userSample?int(userSample->raw.getSize()):0);
     if(userSample)s.write(userSample->raw.getData(),userSample->raw.getSize());
     s.writeInt(0x4d554c31);for(auto* a:extra)s.writeInt(a->get());s.write(special.data(),sizeof special);
+    s.writeInt(0x414e4131);s.writeInt(analogOutput->get());
 }
 void Instrument::setStateInformation(const void* bytes,int len){
     if(len<12+int(sizeof bank)||len>19*1024*1024)return;
@@ -495,6 +521,10 @@ void Instrument::setStateInformation(const void* bytes,int len){
         s.read(special.data(),sizeof special);
         for(auto& k:special)if(k.program>=64||k.tone>=4||k.pan>100||k.group>31||k.oneShot>1)k={};
     }
+    // 0.5.3 and earlier states end before this block and recall with the stage off.
+    int analogState=0;
+    if(hasPartData && s.getNumBytesRemaining()>=8 && s.readInt()==0x414e4131)analogState=jlimit(0,1,s.readInt());
+    analogOutput->setValueNotifyingHost(analogOutput->convertTo0to1(float(analogState)));
     panelMod->setValueNotifyingHost(std::isfinite(mod)?jlimit(0.f,1.f,mod):0.f);recall();
 }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new Instrument();}

@@ -41,6 +41,94 @@ int main(int argc, char** argv) {
             }
             return 0;
         }
+        if(argc>=3 && String(argv[2])=="analog"){
+            // 0.5.4: Gearmulator output stage. Off by default; latency and state follow the switch.
+            auto findAnalog=[](AudioPluginInstance& p)->AudioProcessorParameter*{
+                for(auto* q:p.getParameters())if(q->getName(64)=="Analog output")return q;
+                return nullptr;};
+            auto* analog=findAnalog(*synth);
+            require(analog!=nullptr && analog->getValue()==0.f,"Analog output parameter present and off by default");
+            render();
+            require(synth->getLatencySamples()==0,"no latency while the analog stage is off");
+            analog->setValueNotifyingHost(1.f);render();
+            const int expected=2+int(4.*48000/44100);
+            require(synth->getLatencySamples()==expected,"analog stage latency reported to the host");
+            MemoryBlock on;synth->getStateInformation(on);
+            auto second=format.createInstanceFromDescription(*found[0],48000,256,error);
+            require(second!=nullptr,"second instance for state recall");second->prepareToPlay(48000,256);
+            second->setStateInformation(on.getData(),(int)on.getSize());
+            require(findAnalog(*second)->getValue()>.5f,"analog switch restored from project state");
+            // A 0.5.3 project ends before the analog block. Remove it from the component data.
+            auto xml=AudioProcessor::getXmlFromBinary(on.getData(),(int)on.getSize());
+            auto* child=xml?xml->getChildByName("IComponent"):nullptr;
+            MemoryBlock component;
+            require(child && component.fromBase64Encoding(child->getAllSubText()),"read VST3 component state");
+            const uint8 block[]={0x31,0x41,0x4e,0x41,1,0,0,0};
+            auto* first=static_cast<const uint8*>(component.getData());
+            auto* last=first+component.getSize();
+            auto* hit=std::find_end(first,last,block,block+8);
+            require(hit!=last,"analog block present in saved state");
+            component.removeSection(size_t(hit-first),8);
+            child->deleteAllTextElements();child->addTextElement(component.toBase64Encoding());
+            MemoryBlock legacy;AudioProcessor::copyXmlToBinary(*xml,legacy);
+            second->setStateInformation(legacy.getData(),(int)legacy.getSize());
+            require(findAnalog(*second)->getValue()==0.f,"legacy project state recalls with the stage off");
+            second->releaseResources();
+            // Switch while a chord sustains. The 5 ms fade must not add a step.
+            auto toggle=format.createInstanceFromDescription(*found[0],48000,256,error);
+            require(toggle!=nullptr,"instance for switching test");toggle->prepareToPlay(48000,256);
+            auto* sw=findAnalog(*toggle);float prev[2]{},before=0,during=0;
+            for(int block=0;block<400;++block){
+                events.clear();audio.clear();
+                if(block==0)for(int key:{48,55,60,64})events.addEvent(MidiMessage::noteOn(1,key,(uint8)100),0);
+                if(block==300)sw->setValueNotifyingHost(1.f);
+                if(block==340)sw->setValueNotifyingHost(0.f);
+                toggle->processBlock(audio,events);
+                for(int ch=0;ch<2;++ch)for(int j=0;j<256;++j){
+                    float x=audio.getSample(ch,j),step=std::abs(x-prev[ch]);prev[ch]=x;
+                    if(!std::isfinite(x)||std::abs(x)>=1.f)throw std::runtime_error("invalid output while switching");
+                    if(block>=200&&block<300)before=std::max(before,step);
+                    if((block>=300&&block<303)||(block>=340&&block<343))during=std::max(during,step);
+                }
+            }
+            std::cout<<"Largest step: sustained "<<before<<", switching "<<during<<std::endl;
+            require(during<=before*1.5f+1e-6f,"switching the analog stage adds no step");
+            toggle->releaseResources();
+            if(argc>=4){
+                // The audition phrase of every slot with the stage on.
+                File directory(argv[3]);require(directory.createDirectory().wasOk(),"open analog audition directory");
+                WavAudioFormat wavFormat;float loudest=0;
+                for(int slot=0;slot<64;++slot){
+                    auto instrument=format.createInstanceFromDescription(*found[0],48000,256,error);
+                    if(!instrument)throw std::runtime_error(error.toStdString());
+                    instrument->prepareToPlay(48000,256);instrument->setCurrentProgram(slot);
+                    findAnalog(*instrument)->setValueNotifyingHost(1.f);
+                    auto fs=directory.getChildFile(String(slot/8+1)+String(slot%8+1)+".wav").createOutputStream();
+                    if(!fs || !fs->setPosition(0) || fs->truncate().failed())throw std::runtime_error("Cannot open WAV");
+                    std::unique_ptr<OutputStream> stream=std::move(fs);
+                    auto writer=wavFormat.createWriterFor(stream,AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(2).withBitsPerSample(24));
+                    if(!writer)throw std::runtime_error("Cannot initialise WAV");
+                    for(int block=0;block<1600;++block){
+                        events.clear();audio.clear();
+                        if(block==0 || block==180 || block==390)events.addEvent(MidiMessage::noteOn(1,block==0?48:block==180?60:69,(uint8)(block==0?64:block==180?96:112)),0);
+                        if(block==124 || block==325 || block==570)events.addEvent(MidiMessage::noteOff(1,block==124?48:block==325?60:69),0);
+                        if(block==660 || block==1230)for(int key:{48,55,60,64})events.addEvent(block==660?MidiMessage::noteOn(1,key,(uint8)88):MidiMessage::noteOff(1,key),0);
+                        instrument->processBlock(audio,events);
+                        loudest=std::max(loudest,audio.getMagnitude(0,256));
+                        for(int ch=0;ch<2;++ch)for(int j=0;j<256;++j){
+                            float x=audio.getSample(ch,j);
+                            if(!std::isfinite(x)||std::abs(x)>=1.f)throw std::runtime_error("Full-scale or non-finite analog audition in "+std::to_string(slot));
+                        }
+                        if(!writer->writeFromAudioSampleBuffer(audio,0,256))throw std::runtime_error("WAV write failed");
+                    }
+                    instrument->releaseResources();
+                }
+                std::cout<<"Analog auditions peak "<<loudest<<std::endl;
+                require(true,"64 analog-stage auditions with no full-scale samples");
+            }
+            synth->releaseResources();
+            return 0;
+        }
         bool original=argc>2 && String(argv[2])=="original";
         require(render()==0, "silence before note");
         events.addEvent(MidiMessage::noteOn(1,60,(uint8)100),100);

@@ -1,0 +1,91 @@
+JD-800 0.5.4 | Linux x64 checks (Ubuntu 24.04, GCC, JUCE 9.0.5 from the 0.5.3 vendor tree, Release)
+No ROM, no Internal.syx. Independent library only. Windows, factory-bank, DAW and hardware checks were not repeated.
+JDCheck prints a fixed "Verified on Windows x64" line on every platform. These runs were on Linux.
+
+== JDCheck original (0.5.4 VST3)
+PASS VST3 instrument discovery
+PASS instantiate the built binary
+PASS silence before note
+PASS sample-offset MIDI preserves preceding silence
+PASS audible stereo output
+PASS pedal sustains released note
+Factory release plus effects tail: 3.06133 seconds to -100 dB, peak 9.89089e-06
+PASS pedal release returns to silence
+PASS automation parameters exposed
+PASS host automation state restored
+PASS second independent VST3 instance
+PASS requested demonstration patch selected
+PASS open audition directory
+PASS 64 stereo WAVs from the packaged VST3 with no full-scale samples
+INIT MIDI Hz: 440 -> 493.876 -> 391.995 -> 440; CC1 span 7.53061 -> 0.015755
+PASS VST3 channel 3 pitch bend up/down/centre
+PASS VST3 channel 3 mod wheel and reset
+Verified on Windows x64 at 48000 Hz
+
+== Default path against 0.5.3: 64 auditions + demo phrase, analog stage off
+0.5.3 rebuilt from the package source on the same machine. Byte comparison of every WAV.
+Differing files: 0 of 64. Demo phrase identical.
+SHA-256 of the 64 per-file hashes: bff253f7f02c635196d99a97ad4adee5bd2865ffbfd9d6da513a508a0a3877a6
+
+== JDCheck analog
+PASS VST3 instrument discovery
+PASS instantiate the built binary
+PASS Analog output parameter present and off by default
+PASS no latency while the analog stage is off
+PASS analog stage latency reported to the host
+PASS second instance for state recall
+PASS analog switch restored from project state
+PASS read VST3 component state
+PASS analog block present in saved state
+PASS legacy project state recalls with the stage off
+PASS instance for switching test
+Largest step: sustained 0.00880184, switching 0.00610938
+PASS switching the analog stage adds no step
+PASS open analog audition directory
+Analog auditions peak 0.387818
+PASS 64 analog-stage auditions with no full-scale samples
+
+== Tools/analog_response.py (off = 0.5.3 renders, on = analog auditions, aligned by 6 samples)
+All 64 summed:
+     20-60    Hz +3.94 dB
+     60-200   Hz +1.16 dB
+    200-2000  Hz +0.20 dB
+   2000-10000 Hz +0.01 dB
+  10000-20000 Hz +0.05 dB
+  20000-24000 Hz -1.49 dB
+  peak off 0.3257, on 0.3878
+
+== Model response of AnalogPath (impulse, dB)
+fs 44100 latency 6: 20:+5.41 40:+4.20 60:+3.09 100:+1.69 200:+0.54 1000:+0.01 5000:-0.02 10000:+0.03 15000:+0.12 18000:-0.00 20000:-0.55 22000:-0.91
+fs 48000 latency 6: 20:+5.40 40:+4.19 60:+3.08 100:+1.69 200:+0.53 1000:+0.01 5000:-0.01 10000:+0.02 15000:+0.08 18000:+0.06 20000:-0.56 22000:-1.68
+fs 96000 latency 10: 20:+5.44 40:+4.23 60:+3.12 100:+1.73 200:+0.57 1000:+0.03 5000:-0.03 10000:+0.01 15000:+0.11 18000:+0.01 20000:-0.49 22000:-1.51
+
+== pluginval 1.0.4 strictness 10, in-process, Xvfb
+Run on the same source before the version number changed from 0.5.3 to 0.5.4.
+  pluginval / Scan for plugins located in: <build>/JD800_artefacts/Release/VST3/Roland JD-800.vst3...
+  pluginval / Open plugin (cold)...
+  pluginval / Open plugin (warm)...
+  pluginval / Plugin info...
+  pluginval / Plugin programs...
+  pluginval / Editor...
+  pluginval / Open editor whilst processing...
+  pluginval / Audio processing...
+  pluginval / Non-releasing audio processing...
+  pluginval / Plugin state...
+  pluginval / Plugin state restoration...
+  pluginval / Automation...
+  pluginval / Editor Automation...
+  pluginval / Automatable Parameters...
+  pluginval / Parameters...
+  pluginval / Background thread state...
+  pluginval / Parameter thread safety...
+  pluginval / auval...
+  pluginval / vst3 validator...
+  pluginval / Basic bus...
+  pluginval / Listing available buses...
+  pluginval / Enabling all buses...
+  pluginval / Disabling non-main busses...
+  pluginval / Restoring default layout...
+  pluginval / Fuzz parameters...
+SUCCESS
+Result: SUCCESS (exit code 0)

@@ -1,0 +1,94 @@
+name: Build JD-800
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'JD800/**'
+      - '.github/workflows/build-jd800.yml'
+  pull_request:
+    paths:
+      - 'JD800/**'
+      - '.github/workflows/build-jd800.yml'
+
+jobs:
+  linux-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: UI files unchanged since 0.5.3
+        working-directory: JD800/Source/JD800
+        run: |
+          tr -d '\r' < ../../QA/GUI.txt | grep -E '^[0-9a-f]{64}  ' > /tmp/gui.sha256
+          sha256sum -c /tmp/gui.sha256
+
+      - name: Install JUCE dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libxi-dev \
+            libxext-dev libgl1-mesa-dev xvfb
+
+      - name: Configure
+        run: cmake -S JD800/Source/JD800 -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --target JD800_VST3 JDCheck
+
+      - name: Instrument checks without ROM
+        run: |
+          xvfb-run -a "build/JDCheck_artefacts/Release/JDCheck" "build/JD800_artefacts/Release/VST3/Roland JD-800.vst3" original
+          xvfb-run -a "build/JDCheck_artefacts/Release/JDCheck" "build/JD800_artefacts/Release/VST3/Roland JD-800.vst3" analog
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S JD800/Source/JD800 -B Build-x64 -G "Visual Studio 17 2022" -A x64 "-DCMAKE_CXX_FLAGS=/EHsc /MP /utf-8"
+
+      - name: Build
+        run: cmake --build Build-x64 --config Release --parallel --target JD800_VST3 JD800_Standalone JDCheck JDSetup
+
+      - name: Instrument checks without ROM
+        shell: pwsh
+        run: |
+          $check = "Build-x64/JDCheck_artefacts/Release/JDCheck.exe"
+          $vst = "Build-x64/JD800_artefacts/Release/VST3/Roland JD-800.vst3"
+          & $check $vst original
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $check $vst analog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate VST3 with pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive -Path pluginval.zip -DestinationPath pluginval
+          $validator = Get-ChildItem -Path pluginval -Filter pluginval.exe -Recurse | Select-Object -First 1
+          if (-not $validator) { throw "pluginval.exe was not found in the release archive" }
+          & $validator.FullName --strictness-level 10 --validate-in-process --validate "Build-x64/JD800_artefacts/Release/VST3/Roland JD-800.vst3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "package/JD-800"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item -Recurse "Build-x64/JD800_artefacts/Release/VST3/Roland JD-800.vst3" $out
+          Copy-Item "Build-x64/JD800_artefacts/Release/Standalone/Roland JD-800.exe" $out
+          Copy-Item "Build-x64/Release/JD-800 Setup.exe" $out
+          Copy-Item JD800/README.md, JD800/CHANGELOG.md, JD800/Dependencies.md $out
+          Copy-Item -Recurse JD800/Licenses $out
+          New-Item -ItemType Directory -Force -Path "$out/Docs" | Out-Null
+          Copy-Item JD800/Docs/Manual.pdf "$out/Docs"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: JD-800-Windows-x64
+          path: package
+          if-no-files-found: error
+          retention-days: 30
