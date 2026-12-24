@@ -319,7 +319,8 @@ struct FX {
     // public hardware recordings.
     static constexpr float returns=.71f;
     // MIX OUT filter, manual III-8: bass about 400 Hz, mid about 1 kHz, treble about 4 kHz.
-    // One dB a step is an estimate, with the shelves of the patch equalizer.
+    // Both shelves follow the coefficient tables of firmware 1.01 within one bit, 1 dB a step.
+    // The table of the mid band was not found: its width and its step are estimates.
     Band mixFilter[2][3];
     std::array<Byte,3> tone{5,5,5};
     void mixOut(float& l,float& r,const Byte* t){
