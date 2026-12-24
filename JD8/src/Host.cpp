@@ -66,6 +66,29 @@ int main(int argc,char** argv){
         else std::cerr<<"No response at "<<i<<std::endl;
     }
     std::cout<<count<<"/64 RMS-independent peak checks"<<std::endl;
-    TEST(count==64);plugin->releaseResources();
+    TEST(count==64);
+    AudioProcessorParameter* wave=nullptr;
+    for(auto* a:plugin->getParameters()){
+        auto name=a->getName(128);
+        if(name=="A Waveform")wave=a;
+        if(a==pg || name=="Program")break;
+        a->setValueNotifyingHost(a->getDefaultValue());
+    }
+    TEST(wave);
+    run();
+    int played=0;
+    for(int w=0;w<108;++w){
+        midi.addEvent(MidiMessage::controllerEvent(1,120,0),0);run();
+        wave->setValueNotifyingHost(w/107.f);run();
+        midi.addEvent(MidiMessage::noteOn(1,60,1.f),0);
+        float peak=0;
+        for(int i=0;i<94;++i)peak=std::max(peak,run());
+        if(peak>1.e-7f && std::isfinite(peak))++played;
+        std::cout<<"WG "<<w+1<<" peak "<<peak<<std::endl;
+    }
+    std::cout<<played<<"/108 actual VST3 WG checks"<<std::endl;
+    TEST(played==108);
+    plugin->releaseResources();
     std::cout<<"PASS"<<std::endl;
 }
+

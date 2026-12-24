@@ -41,6 +41,11 @@ Edit-Host lemus/host/LemusProcessor.cpp 'else if (art.pack.data.isEmpty())' 'els
 Edit-Host lemus/CMakeLists.txt 'LEMUS_UPDATE_CHECK=1' 'LEMUS_UPDATE_CHECK=0'
 Edit-Host lemus/CMakeLists.txt 'juce::juce_recommended_lto_flags' '# no LTO in JD8 build'
 Edit-Host lemus/CMakeLists.txt 'set(LEMUS_SOURCE "https://github.com/lemus-dev/lemus")' 'set(LEMUS_SOURCE "https://github.com/asafbar2369/vst/tree/codex/jd800-lemus/JD8")'
+# JD-800 local JUCE patch. Program selector values are a list of named patches.
+$localClient='lemus/third_party/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp'
+if((Test-Path $localClient) -and ((Resolve-Path $Juce).Path -eq (Resolve-Path lemus/third_party/JUCE).Path)){
+ Edit-Host $localClient 'info.flags = Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kCanAutomate;' 'info.flags = Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kIsList | Vst::ParameterInfo::kCanAutomate;'
+}
 $private=''
 $out='build'
 if($Rom){
@@ -104,4 +109,3 @@ if($Rom){ & "./$out/Release/j8test.exe" $private }else{ & "./$out/Release/j8test
 Confirm-Exit
 cmake --build $out --config Release --target plugin_jd800_VST3 -- /m:1 /p:CL_MPCount=3
 Confirm-Exit
-
