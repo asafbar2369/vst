@@ -66,4 +66,5 @@ jobs:
           $exe = (Get-ChildItem v -Filter validator.exe -Recurse | Select-Object -First 1).FullName
           & $exe 'plugin/Roland JD-800.vst3' | Tee-Object validator.log | Select-Object -Last 6
           if ($LASTEXITCODE -ne 0) { throw 'validator failed' }
-          if (Select-String validator.log -SimpleMatch 'not a kIsList') { throw 'program list flag missing' }
+          if (Select-String -Path validator.log -SimpleMatch -Pattern 'not a kIsList') { throw 'program list flag missing' }
+          'Program selector is marked as a list'
