@@ -8,7 +8,7 @@ struct Output {
     static constexpr int taps=64,phases=512;
     static constexpr double native=44100;
     std::vector<float> table;
-    float l[2*taps]{},r[2*taps]{};
+    float l[2*taps]{},r[2*taps]{},plug[2][2*taps]{};
     double step=1,phase=0;
     int at=0;
     bool direct=true;
@@ -30,13 +30,15 @@ struct Output {
         }
         clear();
     }
-    void clear(){std::fill_n(l,2*taps,0.f);std::fill_n(r,2*taps,0.f);phase=1;at=0;}
+    void clear(){std::fill_n(l,2*taps,0.f);std::fill_n(r,2*taps,0.f);std::fill_n(plug[0],4*taps,0.f);phase=1;at=0;}
     int latency(double host) const{return direct?0:int(std::lround(taps/2*host/native));}
-    void tick(Engine& e,float& left,float& right){
-        if(direct){e.step(left,right);return;}
+    // pair: the DIRECT OUT pair, or null while nothing is plugged into it.
+    void tick(Engine& e,float& left,float& right,float* pair=nullptr){
+        if(direct){e.step(left,right,pair);return;}
         for(;phase>=1;phase-=1){
-            float a,b;e.step(a,b);
+            float a,b,d[2]{};e.step(a,b,pair?d:nullptr);
             l[at]=l[at+taps]=a;r[at]=r[at+taps]=b;
+            for(int i=0;i<2;++i)plug[i][at]=plug[i][at+taps]=d[i];
             at=(at+1)%taps;
         }
         const float f=float(phase*phases);
@@ -48,6 +50,10 @@ struct Output {
         for(int i=0;i<taps;++i){
             const float c=k[i]+t*(n[i]-k[i]);
             left+=c*l[at+i];right+=c*r[at+i];
+        }
+        if(pair)for(int side=0;side<2;++side){
+            pair[side]=0;
+            for(int i=0;i<taps;++i)pair[side]+=(k[i]+t*(n[i]-k[i]))*plug[side][at+i];
         }
         phase+=step;
     }

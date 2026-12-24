@@ -11,6 +11,7 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
     std::vector<int> drag;
     int tone=0,page=0,focus=37,bank=0,slotSeen=-1,dragStart=0;
     int editSeen=-1;
+    unsigned displaySeen=0;
     bool bending=false;
     float fromY=0;
     String message;
@@ -21,7 +22,11 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
         studio->setVisible(true);studio->toFront(true);
     }
     int index(int offset)const{return 96+72*tone+offset;}
-    int val(int i)const{return dev.store.read(i);}
+    int val(int i)const{return dev.read(i);}
+    bool special()const{return dev.store.special();}
+    // The patch slot, or the key of the Special Part.
+    int current()const{return special()?dev.store.key.load():val(384);}
+    int count()const{return special()?specialKeys:64;}
     static void box(Graphics& g,Rect r,Colour c,float round=2){
         g.setColour(c);g.fillRoundedRectangle(r,round);
     }
@@ -52,6 +57,7 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
     }
     String shown(int i)const{
         int n=val(i);
+        if(i>=modeID)return valueText(i,n);
         if(i==385)return String(n-100)+" ct";if(i>=96 && i<384){
             int a=(i-96)%72;
             if(a==16 && n<108)return String(n+1)+" "+String(dev.e.waves.names[n]);
@@ -113,7 +119,43 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
         float col=w/tokens.size();
         for(int i=0;i<tokens.size();++i)slider(g,x+col*i,y+17,col,99,absolute?start+i:index(start+i),tokens[i]);
     }
+    // One control for each Part, six memory bytes apart. The Special Part has its own byte.
+    void strip(Graphics& g,float x,float y,float w,String title,int offset,int own,String list){
+        section(g,x,y,w,title);
+        auto tokens=StringArray::fromTokens(list," ","");
+        const float col=w/tokens.size();
+        for(int i=0;i<tokens.size();++i)
+            slider(g,x+col*i,y+17,col,99,partsID+(i<5?6*i+offset:own),tokens[i]);
+    }
+    // The settings of one key of the Special Setup, then those of the whole setup.
+    void keyPage(Graphics& g){
+        const int at=setupID+keyAt(dev.store.key.load());
+        section(g,265,14,290,"KEY   /   "+noteName(36+dev.store.key.load()));
+        const StringArray names{"Mute","No Sus","Pan","FX","Fx Lvl"};
+        for(int i=0;i<5;++i)slider(g,265+58.f*i,31,58,99,at+10+i,names[i]);
+        group(g,566,14,174,"COMMON",setupID+7,"Down Up A.T.",true);
+        group(g,751,14,406,"SPECIAL SETUP   /   EQUALIZER",setupID,"Low Gain Mid Q Gain High Gain",true);
+        section(g,1168,14,203,"SPECIAL PART");
+        const StringArray part{"Level","Ch","Out"};
+        for(int i=0;i<3;++i)slider(g,1168+67.f*i,31,67,99,partsID+30+i,part[i]);
+        group(g,265,144,146,"MIX   OUT",systemID,"Treble Mid Bass",true);
+        group(g,422,144,176,"MASTER SWITCH",systemID+3,"Chorus Delay Reverb",true);
+        group(g,609,144,74,"JACK",analogID,"Analog",true);
+    }
+    void partPage(Graphics& g){
+        strip(g,265,14,176,"PART   /   LEVEL",0,30,"1 2 3 4 5 S");
+        strip(g,452,14,146,"PAN",1,-1,"1 2 3 4 5");
+        strip(g,609,14,176,"MIDI CHANNEL",2,31,"1 2 3 4 5 S");
+        strip(g,796,14,176,"OUTPUT   /   DIRECT",3,32,"1 2 3 4 5 S");
+        strip(g,983,14,146,"FX MODE",4,-1,"1 2 3 4 5");
+        strip(g,1140,14,146,"FX LEVEL",5,-1,"1 2 3 4 5");
+        group(g,1297,14,74,"JACK",analogID,"Analog",true);
+        group(g,265,144,176,"PART   /   PATCH",programID,"1 2 3 4 5",true);
+        group(g,452,144,146,"MIX   OUT",systemID,"Treble Mid Bass",true);
+        group(g,609,144,176,"MASTER SWITCH",systemID+3,"Chorus Delay Reverb",true);
+    }
     void controls(Graphics& g){
+        if(page==3){if(special())keyPage(g);else partPage(g);return;}
         section(g,265,14,116,"PALETTE");
         for(int k=0;k<4;++k)slider(g,265+k*29.f,31,29,99,96+72*k+focus,String::charToString(juce_wchar('A'+k)),true);
         if(page==0){
@@ -145,11 +187,12 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
     void flash(String s){message=s;expiry=Time::getMillisecondCounter()+1900;}
     void browse(bool wave){
         PopupMenu menu;
-        const int n=wave?108:64,selected=wave?val(index(16)):val(384);
+        const bool drums=!wave && special();
+        const int n=wave?108:count(),selected=wave?val(index(16)):current();
         for(int i=0;i<n;++i){
             if(i && i%(wave?18:16)==0)menu.addColumnBreak();
-            String number=String(wave?i+1:11+i/8*10+i%8).paddedLeft('0',wave?3:2);
-            String name=wave?String(dev.e.waves.names[i]):dev.store.name(i);
+            String number=drums?noteName(36+i):String(wave?i+1:11+i/8*10+i%8).paddedLeft('0',wave?3:2);
+            String name=wave?String(dev.e.waves.names[i]):drums?dev.store.keyName(i):dev.store.name(i);
             menu.addItem(i+1,number+"   "+name,true,i==selected);
         }
         Component::SafePointer<Panel> safe(this);
@@ -167,11 +210,17 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
             });
     }
     void choose(int n){
+        if(special()){dev.store.key=(n+specialKeys)%specialKeys;bank=dev.store.key/8;message.clear();repaint();return;}
         set(384,(n+64)%64);
         message.clear();timerCallback();
         dev.updateHostDisplay(AudioProcessorListener::ChangeDetails().withProgramChanged(true));
     }
     void timerCallback()override{
+        if(displaySeen!=dev.displayed.load()){
+            displaySeen=dev.displayed.load();
+            char text[45]{};for(int i=0;i<44;++i)text[i]=dev.display[i].load();
+            flash(String(text).trim());
+        }
         if(slotSeen!=val(384) || editSeen!=val(34)){
             if(slotSeen!=val(384))bank=val(384)/8;
             slotSeen=val(384);editSeen=val(34);
@@ -181,35 +230,52 @@ class Panel final:public AudioProcessorEditor,private Timer,public FileDragAndDr
         repaint(0,0,getWidth(),int(getHeight()*.655));
     }
     void set(int id,int n){
-        if(auto* p=dev.par[id]){
-            p->beginChangeGesture();p->setValueNotifyingHost(p->normed(n));p->endChangeGesture();
-            flash(label(id)+"   "+shown(id));
-        }
+        dev.gesture(id,true);dev.write(id,n);dev.gesture(id,false);
+        flash(label(dev.target(id))+"   "+shown(id));
     }
     void openFile(File f){
         MemoryBlock b;
         if(f.getSize()>2097152 || !f.loadFileAsData(b)){flash("File error");return;}
-        auto copy=dev.store.snapshot();
-        if(!importDT1((const Byte*)b.getData(),b.getSize(),copy,val(384))){flash("Invalid JD-800 DT1");return;}
-        dev.undoSlot=-1;dev.store.load(copy);dev.updateHostDisplay();flash("DT1 loaded");
+        if(f.hasFileExtension("mid;midi")){
+            MemoryInputStream in(b,false);MidiFile midi;MemoryBlock found;
+            if(!midi.readFrom(in)){flash("Invalid MIDI file");return;}
+            for(int t=0;t<midi.getNumTracks();++t)for(auto* event:*midi.getTrack(t))
+                if(event->message.isSysEx())found.append(event->message.getRawData(),size_t(event->message.getRawDataSize()));
+            b=found;
+        }
+        auto copy=dev.store.memory();
+        const int what=importMemory((const Byte*)b.getData(),b.getSize(),copy,val(384));
+        if(!what){flash("Invalid JD-800 DT1");return;}
+        dev.undoSlot=dev.undoKey=-1;dev.store.load(copy,what);dev.updateHostDisplay();
+        StringArray parts;
+        if(what&loadedPatches)parts.add("patches");if(what&loadedSetup)parts.add("special setup");
+        if(what&loadedSystem)parts.add("system");if(what&loadedParts)parts.add("parts");
+        flash("Loaded "+parts.joinIntoString(", "));
     }
     void file(int action){
-        chooser=std::make_unique<FileChooser>(action==0?"Open patch or bank":"Save SysEx",File(),"*.syx");
+        chooser=std::make_unique<FileChooser>(action==0?"Open patch, bank or backup":"Save SysEx",File(),action==0?"*.syx;*.mid;*.midi":"*.syx");
         Component::SafePointer<Panel> safe(this);
         chooser->launchAsync(action==0?FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles:
             FileBrowserComponent::saveMode|FileBrowserComponent::warnAboutOverwriting,[safe,action](const FileChooser& c){
                 File f=c.getResult();if(!safe || f==File())return;
                 if(!action)safe->openFile(f);
                 else {
-                    auto v=exportDT1(safe->dev.store.snapshot(),action==1?safe->val(384):-1);
+                    std::vector<Byte> v;
+                    if(action==3)v=exportMemory(safe->dev.store.memory());
+                    else if(action==1 && safe->special()){const auto m=safe->dev.store.memory();appendDT1(v,specialTemp,m.special.data(),specialBytes);}
+                    else v=exportDT1(safe->dev.store.snapshot(),action==1?safe->val(384):-1);
                     safe->flash(f.withFileExtension("syx").replaceWithData(v.data(),v.size())?"Saved":"Write failed");
                 }
             });
     }
     void end(){
-        for(auto i:drag)dev.par[i]->endChangeGesture();drag.clear();
+        for(auto i:drag)dev.gesture(i,false);drag.clear();
     }
 public:
+    // For the control test: the active areas as last drawn, on the 1400 by 594 drawing.
+    struct Area {Rect box;int id,arg;};
+    std::vector<Area> areas()const{std::vector<Area> a;for(auto& z:zones)a.push_back({z.box,z.id,z.arg});return a;}
+    String status()const{return message;}
     explicit Panel(Instrument& p):AudioProcessorEditor(&p),dev(p),keyboard(p.keys){
         keyboard.setAvailableRange(36,96);keyboard.setScrollButtonsVisible(false);
         keyboard.setColour(MidiKeyboardComponent::whiteNoteColourId,Colour(0xfff1eee5));
@@ -248,7 +314,7 @@ public:
         }
         controls(g);
         section(g,25,22,209,"CONTROL");
-        for(int i=0;i<3;++i)button(g,{25+71.f*i,47,66,27},StringArray{"TONE","PATCH","EFFECTS"}[i],-1,i,page==i);
+        for(int i=0;i<4;++i)button(g,{25+53.f*i,47,50,27},StringArray{"TONE","PATCH","EFFECT",special()?"KEY":"PART"}[i],-1,i,page==i);
         for(int i=0;i<2;++i){
             section(g,25,87+i*78.f,209,i?"ACTIVE   /   EDIT":"LAYER   /   PLAY");
             for(int k=0;k<4;++k){
@@ -264,24 +330,29 @@ public:
         txt(g,{22,340,199,18},"PROGRAMMABLE   SYNTHESIZER",11.7f,silver,true);
         button(g,{265,291,66,32},"INIT",-4);
         button(g,{338,291,39,32},"<",-5,-1);button(g,{384,291,39,32},">",-5,1);
-        button(g,{265,332,66,26},"UNDO",-12,0,dev.undoSlot==val(384));
+        button(g,{265,332,66,26},"UNDO",-12,0,dev.canUndo());
         button(g,{338,332,85,26},"FACTORY",-13);
         box(g,{441,293,406,65},Colour(0xff888080),4);
         box(g,{441,290,406,66},Colour(0xff100e0e),4);
         box(g,{445,294,398,58},Colour(0xff211f21),3);
         box(g,{454,303,64,41},Colour(0xff130e0f),2);
-        int slot=val(384);
-        txt(g,{454,303,64,41},String(11+10*(slot/8)+slot%8),29,red,true);
+        const int slot=current();
+        txt(g,{454,303,64,41},special()?noteName(36+slot):String(11+10*(slot/8)+slot%8),29,red,true);
+        const bool multi=val(modeID)!=0;const int part=val(partID);
+        button(g,{852,293,38,23},"MULTI",-15,0,multi);
+        button(g,{852,321,18,23},"<",-16,-1);button(g,{872,321,18,23},">",-16,1);
+        txt(g,{850,349,42,20},!multi?String("SINGLE"):part==5?String("SPECIAL"):"PART "+String(part+1),9.4f,multi?amber:silver,true);
         g.setGradientFill(ColourGradient(Colour(0xffffb752),682,321,Colour(0xffb7601c),855,342,true));g.fillRoundedRectangle(533,303,299,41,2);
         g.setColour(Colour(0x33ffa12b));g.drawRoundedRectangle(531,301,303,45,3,3);
-        String status=message.isNotEmpty()?message:dev.store.name(slot)+"   /   "+String::charToString(juce_wchar('A'+tone));
+        String status=message.isNotEmpty()?message:special()?dev.store.keyName(slot)+"   /   SPECIAL":
+            dev.store.name(slot)+"   /   "+String::charToString(juce_wchar('A'+tone));
         g.setColour(Colour(0xff301805));g.setFont(Font(FontOptions(Font::getDefaultMonospacedFontName(),15.4f,Font::bold)));
         g.drawText(dev.ready?status:String("PCM unavailable"),542,305,278,19,Justification::centredLeft);
         int selected=val(index(16));
         g.setFont(Font(FontOptions(Font::getDefaultMonospacedFontName(),12.8f,Font::plain)));
         g.drawText("INT "+String(selected+1).paddedLeft('0',3)+" "+(selected<108?String(dev.e.waves.names[selected]):"----")+"    TUNE "+String(val(385)-100),542,323,280,18,Justification::centredLeft);
         zones.push_back({{443,292,402,64},-11,0});
-        button(g,{443,359,140,21},"PRESETS   v",-11);
+        button(g,{443,359,140,21},special()?"KEYS   v":"PRESETS   v",-11);
         int wave=val(index(16));
         String waveLabel=wave<108 && !val(index(14)) && !val(index(15))?
             String(wave+1).paddedLeft('0',3)+"   "+String(dev.e.waves.names[wave]):String("Unavailable");
@@ -327,19 +398,22 @@ public:
                     if(mask){set(34,mask);tone=a;while(!(mask&(1<<tone)))tone=(tone+1)%4;}
                     break;
                 }
-                case -4:dev.initPatch();tone=0;page=0;focus=37;flash("INIT   /   A   /   Syn Saw 1");break;
-                case -5:choose(val(384)+a);break;
+                case -4:dev.initPatch();tone=0;page=0;focus=37;flash(special()?"INIT   /   "+noteName(36+current()):String("INIT   /   A   /   Syn Saw 1"));break;
+                case -5:choose(current()+a);break;
                 case -6:bank=a;break;
-                case -7:choose(bank*8+a);break;
+                case -7:if(bank*8+a<count())choose(bank*8+a);break;
                 case -8:file(a);break;
                 case -9:dev.keys.allNotesOff(1);++dev.store.resetID;break;
                 case -10:bending=true;mouseDrag(m);break;
                 case -11:browse(a!=0);break;
-                case -12:if(dev.undoSlot==val(384)){dev.undoReset();flash("Restored");}else flash("No reset to undo");break;
-                case -13:dev.restoreFactory();flash("Factory   /   "+dev.store.name(val(384)));break;
+                case -12:if(dev.canUndo()){dev.undoReset();flash("Restored");}else flash("No reset to undo");break;
+                case -13:dev.restoreFactory();flash("Factory   /   "+(special()?dev.store.keyName(current()):dev.store.name(val(384))));break;
                 case -14:editWindow();break;
+                case -15:set(modeID,!val(modeID));timerCallback();break;
+                case -16:if(!val(modeID))set(modeID,1);else set(partID,(val(partID)+6+a)%6);timerCallback();break;
                 default:{
-                    if(!dev.par[z.id])return;
+                    if(z.id<setupID && !dev.par[z.id])return;
+                    if(!dev.applies(z.id)){flash("Not used by the Special Part");break;}
                     if(z.id>=96 && z.id<384 && !a){
                         focus=(z.id-96)%72;
                         for(int k=0;k<4;++k)if((val(34)|(1<<tone))&(1<<k))drag.push_back(96+72*k+focus);
@@ -348,8 +422,8 @@ public:
                         int v=(val(z.id)+1)%(maximum(z.id)+1);for(int i:drag)set(i,v);drag.clear();break;
                     }
                     dragStart=val(z.id);fromY=m.position.y;
-                    for(int i:drag)dev.par[i]->beginChangeGesture();
-                    flash(label(z.id)+"   "+shown(z.id));break;
+                    for(int i:drag)dev.gesture(i,true);
+                    flash(label(dev.target(z.id))+"   "+shown(z.id));break;
                 }
             }
             repaint();return;
@@ -362,8 +436,8 @@ public:
             repaint();return;
         }
         for(int i:drag){
-            auto* p=dev.par[i];int v=dragStart+roundToInt((fromY-m.position.y)*std::max(.08f,p->top/105.f)*(m.mods.isShiftDown()?.15f:1.f));
-            p->setValueNotifyingHost(p->normed(v));flash(label(i)+"   "+shown(i));
+            int v=dragStart+roundToInt((fromY-m.position.y)*std::max(.08f,maximum(i)/105.f)*(m.mods.isShiftDown()?.15f:1.f));
+            dev.write(i,v);flash(label(dev.target(i))+"   "+shown(i));
         }
     }
     void mouseUp(const MouseEvent&)override{end();bending=false;dev.leverX=dev.leverY=0;repaint();}
@@ -371,7 +445,7 @@ public:
         auto pos=m.position*Point<float>(1400.f/getWidth(),594.f/getHeight());
         for(const auto& z:zones)if(z.id==-11 && z.box.contains(pos)){
             int d=wheel.deltaY>0?-1:1;
-            if(!z.arg)choose(val(384)+d);
+            if(!z.arg)choose(current()+d);
             else{
                 int v=(val(index(16))+108+d)%108;focus=16;
                 for(int k=0;k<4;++k)if((val(34)|(1<<tone))&(1<<k))set(112+72*k,v);
@@ -388,9 +462,9 @@ public:
         }
     }
     bool keyPressed(const KeyPress& k)override{
-        if(k==KeyPress::leftKey || k==KeyPress::rightKey){choose(val(384)+(k==KeyPress::rightKey?1:-1));return true;}
+        if(k==KeyPress::leftKey || k==KeyPress::rightKey){choose(current()+(k==KeyPress::rightKey?1:-1));return true;}
         return false;
     }
-    bool isInterestedInFileDrag(const StringArray& f)override{return f.size()==1 && f[0].endsWithIgnoreCase(".syx");}
+    bool isInterestedInFileDrag(const StringArray& f)override{return f.size()==1 && File(f[0]).hasFileExtension("syx;mid;midi");}
     void filesDropped(const StringArray& f,int,int)override{if(isInterestedInFileDrag(f))openFile(File(f[0]));}
 };

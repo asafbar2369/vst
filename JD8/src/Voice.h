@@ -52,7 +52,10 @@ struct Envelope {
     void release(){if(stage<4){stage=4;from=y;frac=0;}}
     float step(const Byte* e,float rate,float key,float velocity,bool pitch=false){
         if(stage==5)return y;
-        if(stage==3)return y=pitch?0:norm(e[8]);
+        if(stage==3){
+            if(!through)return y=pitch?0:norm(e[8]);
+            y=from=pitch?0:norm(e[8]);frac=0;stage=4;
+        }
         int i=stage==4?(pitch?7:9):(pitch?4:3)+2*stage;
         float dest=pitch?(stage==1?0:pitchLevel(e[i+1])):(stage==4 && i==9 && isAmp?0:norm(e[i+1]));
         static constexpr const int16_t* fe[]={curve::TVFEnvTime1,curve::TVFEnvTime2,curve::TVFEnvTime3,curve::TVFEnvTime4};
@@ -70,11 +73,12 @@ struct Envelope {
         }else y=from+(dest-from)*frac;
         return y;
     }
-    bool isAmp=false;
+    // NO SUSTAIN of a Special Setup key: T4 follows T3 without waiting for the key (manual II-19).
+    bool isAmp=false,through=false;
 };
 struct Lfo {
     // plain is the wave without the offset switch, which does not act on the TVA (manual I-25, I-74).
-    float phase=0,last=0,next=0,plain=0;
+    float phase=0,last=0,next=0,plain=0,shift=0;
     float step(const Byte* p,float sr,float age,float sinceOff,Random& rng){
         phase+=lfoHz(p[0])/sr;
         if(phase>=1){phase-=1;last=next;next=rng.next();}
@@ -92,9 +96,12 @@ struct Lfo {
           default:x=last+phase*(next-last);
         }
         const float level=f<0?1-fade:fade;
-        plain=x*level;
+        plain=x*level;shift=(1-int(p[4]))*level;
         return (x+1-int(p[4]))*level;
     }
+    // On the TVF of the JD-800 a negative depth turns the wave over but leaves the offset switch
+    // alone, unlike the JD-990 and the Roland Cloud version. Reported by JDTools (Convert800toVST).
+    float filter(float depth) const{return depth<0?-depth*(shift-plain):depth*(plain+shift);}
 };
 // The TVF of the JD-800 is a Fujitsu MB87424A (IC22). Its arithmetic follows the MB87424
 // emulation in Gearmulator, custom_chips/tvf, GPLv3: one pass per 44.1 kHz frame, every state
@@ -116,13 +123,24 @@ struct Filter {
     }
 };
 struct Channel {
-    float bend=0,mod=0,pressure=0,gain=1,expression=1,pan=.5f,tuning=0;
+    float bend=0,mod=0,pressure=0,gain=1,expression=1,tuning=0;
     bool hold=false;
     int previous=-1;
 };
+// Where a voice reads its settings: the Tone, the bender block (down, up, pressure), and more.
+struct Source {
+    const Byte* tone;
+    const Byte* bend;
+    int glideTime;
+    bool on;
+};
 struct Voice {
     const Region* wave=nullptr;
-    int ch=0,key=0,k=0;
+    // part: -1 Single mode, 0 to 4 the synth Parts, 5 the Special Part.
+    int ch=0,key=0,k=0,part=-1;
+    // Mute group fade. Its 3 ms are an estimate, there only to avoid a click.
+    float cut=1;
+    bool cutting=false,through=false;
     uint64_t id=0;
     bool down=true,back=false,wrapped=false;
     double pos=0;
@@ -130,7 +148,10 @@ struct Voice {
     Envelope pe,fe,ae;
     Filter tvf;
     Lfo lfo[2];
-    void release(){down=false;if(off>=0)return;off=0;pe.release();fe.release();ae.release();}
+    void release(){
+        down=false;if(off>=0)return;off=0;
+        if(!through){pe.release();fe.release();ae.release();}
+    }
     float sample(double step){
         auto& w=*wave;
         int size=int(w.data.size()),i=int(pos);
@@ -168,9 +189,9 @@ struct Voice {
         }else if(pos>=size){pos=w.loop+std::fmod(pos-w.loop,size-w.loop);wrapped=true;}
         return y*w.gain;
     }
-    float tick(const Patch& p,const Channel& c,float sr,Random& r){
-        const Byte* t=p.data()+96+k*72;
-        if(!(p[33]&(1<<k)) || (off<0 && !down && (!t[1] || !c.hold)))release();
+    float tick(const Source& p,const Channel& c,float sr,Random& r){
+        const Byte* t=p.tone;
+        if(!p.on || (off<0 && !down && (!t[1] || !c.hold)))release();
         float xkey=float(key-60);
         const float v=velocityCurve(vel,t[0]);
         auto sens=[&](int i){return limit(1.f-std::abs(bipolar(t[i]))*(t[i]>=50?1.f-v:v),0,1);};
@@ -182,16 +203,16 @@ struct Voice {
         age+=1/sr;if(off>=0)off+=1/sr;
         auto routed=[&](int a){return l[t[a]<50]*std::abs(bipolar(t[a]));};
         pitch+=2*(bipolar(t[23])*l[0]+bipolar(t[24])*l[1]+c.mod*routed(25)+c.pressure*routed(26));
-        if(t[21])pitch+=c.bend*(c.bend<0?p[25]:p[26]);
-        if(t[22])pitch+=c.pressure*(int(p[27])-14);
+        if(t[21])pitch+=c.bend*(c.bend<0?p.bend[0]:p.bend[1]);
+        if(t[22])pitch+=c.pressure*(int(p.bend[2])-14);
         static constexpr int tracking[]={-100,-50,-20,-10,-5,0,5,10,20,50,98,99,100,101,102,150,200};
         pitch+=xkey*(tracking[std::min(16,int(t[20]))]*.01f-1)+int(t[17])-48+(int(t[18])-50)*.01f+detune;
         pitch+=glide+c.tuning;
-        glide*=1-std::min(1.f,4/(sr*std::max(.001f,sec(p[32]))));
+        glide*=1-std::min(1.f,4/(sr*std::max(.001f,sec(float(p.glideTime)))));
         double speed=wave->hz/sr*std::exp2(limit((key-wave->root+pitch)/12.f,-12,12));
         float s=sample(speed);
         float kf=(t[39]-10)*(t[39]<=10?.1f:.05f);
-        float mod=4*bipolar(t[40])*c.pressure+4*bipolar(t[42])*l[t[41]&1];
+        float mod=4*bipolar(t[40])*c.pressure+4*lfo[t[41]&1].filter(bipolar(t[42]));
         // Manual I-55 and I-59: neither the envelope nor pressure takes the cutoff past setting 100,
         // where the filter is open. The envelope depth of 9 octaves is an estimate.
         const float swept=limit(Filter::octaves*.01f*t[37]+9*bipolar(t[43])*cutoff,0,Filter::octaves);

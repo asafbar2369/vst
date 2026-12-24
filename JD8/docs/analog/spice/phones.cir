@@ -1,0 +1,29 @@
+* JD-800 jack board, Phones L: IC3a out -> VOLUME (max) -> R27 Q1(off) R16 -> IC1a (BA15218) -> C52 R9 R10 -> JK1.
+* BA15218 modelled with the NE5532 behavioural model (BA15218 datasheet not obtained).
+.include opamp.lib
+.param RL=32
+Vin o3 0 dc 0 ac 1
+Rvol o3 0 10k
+R22 o3 s2 10k
+X2 0 s2 s2d IDEAL
+R27 o3 h1 3.3k
+R16 h1 hs 6.8k
+R15 hs ho 33k
+C7 hs ho 470p
+R17 hp 0 4.7k
+X1 hp hs ho NE5532
+C52 ho k1 10u
+R9 k1 0 100k
+R10 k1 j 100
+Rload j 0 {RL}
+.control
+set noaskquit
+ac dec 200 1 200k
+wrdata phones_ac.txt vdb(j) vp(j) vdb(ho)
+alterparam RL=600
+reset
+ac dec 200 1 200k
+wrdata phones600_ac.txt vdb(j) vp(j)
+quit
+.endc
+.end

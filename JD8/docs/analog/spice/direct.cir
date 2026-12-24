@@ -1,0 +1,31 @@
+* JD-800 jack board, Direct L path with a plug in JK4: IC6b EQ -> R66 C56 R5 C4 R6 -> JK4.
+* Same EQ values as the Mix path (R71 R72 R69 C33 R68 C34 R70 R67, p.25). LC3 shorted, FL5 omitted.
+.include opamp.lib
+.param RL=10k
+Vin b 0 dc 0 ac 1
+R73 b a 3.3k
+R72 a 0 4.7k
+R69 a m 15k
+R71 a q 10k
+C33 q m 470p
+R67 p6 0 10k
+X6 p6 m o6 NE5532
+R68 m d 39k
+C34 m d 0.1u
+R70 d o6 39k
+R66 o6 e1 680
+C56 e1 e2 10u
+R5 e2 0 100k
+C4 e2 0 1n
+R6 e2 j 1k
+Rload j 0 {RL} noisy=0
+.control
+set noaskquit
+ac dec 200 1 200k
+wrdata direct_ac.txt vdb(j) vp(j)
+noise v(j) Vin dec 50 10 100k
+setplot noise1
+wrdata direct_noise.txt onoise_spectrum
+quit
+.endc
+.end

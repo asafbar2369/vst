@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "Output.h"
+#include "JackBoard.h"
 #include <iostream>
 #include <fstream>
 #include <chrono>
@@ -214,6 +215,117 @@ int main(int argc,char** argv){
         CHECK(peak>0);
         std::cout<<"24 partials at "<<engine.rate<<" Hz, 48000 frames in "
                  <<std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count()<<" s\n";
+    }
+    // JD-800 only: a negative TVF depth turns the wave over, the offset keeps its direction.
+    {
+        Lfo l;Random n;Byte p[6]={74,0,50,0,0,1};
+        l.step(p,44100,1,-1,n);
+        CHECK(l.shift==1 && std::abs(l.filter(.5f)-.5f*(l.plain+1))<1.e-6f && std::abs(l.filter(-.5f)-.5f*(1-l.plain))<1.e-6f);
+        p[4]=2;l.step(p,44100,1,-1,n);
+        CHECK(l.shift==-1 && std::abs(l.filter(-.5f)-.5f*(-1-l.plain))<1.e-6f);
+        p[4]=1;l.step(p,44100,1,-1,n);
+        CHECK(l.shift==0 && l.filter(-.5f)==-.5f*l.plain);
+        std::cout<<"LFO offset with a negative TVF depth OK\n";
+    }
+    // The whole memory as DT1, and a Multi patch, which has no effect block.
+    {
+        Memory m;m.bank=bank;m.system={50,5,6,4,1,0,1};m.parts[0]=77;m.parts[31]=9;m.special[keyAt(3)+10]=2;
+        auto all=exportMemory(m);Memory back;
+        CHECK(importMemory(all.data(),all.size(),back,0)==15 && back.bank==m.bank && back.special==m.special && back.system==m.system && back.parts==m.parts);
+        std::vector<Byte> cut;appendDT1(cut,specialBase,m.special.data(),specialBytes-1);
+        CHECK(!importMemory(cut.data(),cut.size(),back,0));
+        std::vector<Byte> one(bank[1].begin(),bank[1].begin()+50),out;
+        one.insert(one.end(),bank[1].begin()+firstTone,bank[1].end());
+        appendDT1(out,multiBase+2*multiPatch,one.data(),multiPatch);
+        CHECK(importMemory(out.data(),out.size(),back,7)==loadedPatches);
+        CHECK(std::equal(back.bank[7].begin()+50,back.bank[7].begin()+96,bank[7].begin()+50) && std::equal(back.bank[7].begin()+96,back.bank[7].end(),bank[1].begin()+96));
+        for(int a=0;a<specialBytes;++a)CHECK(initialSpecial()[a]<=specialMaximum(a));
+        std::cout<<"Full memory DT1 OK\n";
+    }
+    // Multi mode, Special Part, solo return.
+    {
+        engine.prepare(44100);
+        auto& m=engine.multi;
+        auto parts=[&]{
+            m.parts={};
+            for(int i=0;i<5;++i){m.parts[6*i]=100;m.parts[6*i+1]=30;m.parts[6*i+2]=Byte(i);}
+            m.parts[30]=100;m.parts[31]=9;
+        };
+        auto fresh=[&]{engine.reset();m.on=true;m.current=0;m.patch.fill(initial());m.special=initialSpecial();parts();
+            engine.system={50,5,5,5,1,1,1};std::copy_n(initial().data()+77,18,engine.system.data()+7);};
+        auto count=[&](int part){int n=0;for(auto& v:engine.voices)n+=v.wave && v.part==part;return n;};
+        auto level=[&](int frames,float* direct=nullptr){
+            std::array<double,4> e{};float a,b,d[2]{};
+            for(int i=0;i<frames;++i){engine.step(a,b,direct?d:nullptr);e[0]+=a*a;e[1]+=b*b;e[2]+=d[0]*d[0];e[3]+=d[1]*d[1];}
+            return e;};
+        fresh();engine.on(2,60,1);CHECK(count(2)==1 && count(0)==0);
+        engine.on(7,60,1);CHECK(count(2)==1);
+        engine.on(localChannel,64,1);CHECK(count(0)==1);                 // the keyboard plays the current Part
+        m.current=1;engine.off(localChannel,64);                         // and lets go of what it started
+        for(auto& v:engine.voices)if(v.part==0)CHECK(!v.down);
+        fresh();m.parts[1]=0;engine.on(0,60,1);auto e=level(4000);CHECK(e[0]>0 && e[1]==0);
+        fresh();m.parts[1]=60;engine.on(0,60,1);e=level(4000);CHECK(e[1]>0 && e[0]==0);
+        fresh();m.parts[0]=0;engine.on(0,60,1);e=level(4000);CHECK(e[0]==0);
+        float plug=0;
+        fresh();m.parts[3]=1;m.parts[4]=1;m.parts[5]=100;engine.on(0,60,1);e=level(9000,&plug);CHECK(e[0]==0 && e[2]>0 && e[3]>0);
+        fresh();m.parts[3]=1;engine.on(0,60,1);e=level(4000);CHECK(e[0]>0);     // nothing plugged in
+        if(argc>1)for(int mode=1;mode<4;++mode){
+            // A send, and nothing left of it once its master switches are off.
+            auto wet=[&](bool on){
+                fresh();m.parts[4]=Byte(mode);m.parts[5]=100;engine.system[24]=80;engine.system[8]=80;engine.system[18]=80;
+                if(!on)engine.system[4]=engine.system[5]=engine.system[6]=0;
+                engine.on(0,60,1);return level(20000)[0];};
+            const double dry=wet(false),with=wet(true);
+            fresh();engine.on(0,60,1);CHECK(dry==level(20000)[0] && std::abs(with-dry)>dry*1.e-4);
+        }
+        // Special Part: one Tone for each key C2 to C7, mute groups, NO SUSTAIN.
+        fresh();engine.on(9,35,1);engine.on(9,97,1);CHECK(count(5)==0);
+        engine.on(9,40,1);CHECK(count(5)==1 && engine.voices[0].k==4);
+        fresh();for(int k:{6,8})m.special[keyAt(k)+10]=1;
+        engine.on(9,42,1);engine.on(9,44,1);engine.on(9,45,1);CHECK(count(5)==3);
+        level(int(.004*44100));CHECK(count(5)==2);
+        for(auto& v:engine.voices)if(v.wave)CHECK(v.k!=6);
+        fresh();
+        Byte* tone=m.special.data()+keyAt(4)+keyHead;
+        tone[65]=20;tone[66]=100;tone[67]=20;tone[68]=100;tone[69]=20;tone[70]=30;tone[71]=20;
+        engine.on(9,40,1);level(44100);CHECK(count(5)==1);               // SUSTAIN holds
+        fresh();tone[65]=20;tone[66]=100;tone[67]=20;tone[68]=100;tone[69]=20;tone[70]=30;m.special[keyAt(4)+11]=1;
+        engine.on(9,40,1);level(2*44100);CHECK(count(5)==0);             // NO SUSTAIN ends by itself
+        fresh();m.special[keyAt(4)+12]=0;engine.on(9,40,1);e=level(4000);CHECK(e[0]>0 && e[1]==0);
+        fresh();m.parts[2]=16;m.current=1;engine.on(0,60,1);CHECK(count(0)==0);
+        fresh();for(int i=0;i<30;++i)engine.on(i%5,40+i,1);
+        int n=0;for(auto& v:engine.voices)n+=v.wave!=nullptr;CHECK(n==24);
+        // Solo: back to the last key still held.
+        m.on=false;engine.reset();engine.patch=initial();engine.patch[28]=1;
+        engine.on(0,60,.5f);engine.on(0,64,1);engine.on(0,67,1);
+        auto sounding=[&]{int key=-1;for(auto& v:engine.voices)if(v.wave && v.down)key=v.key;return key;};
+        CHECK(sounding()==67);engine.off(0,67);CHECK(sounding()==64);
+        engine.off(0,60);CHECK(sounding()==64);engine.off(0,64);CHECK(sounding()==-1);
+        std::cout<<"Multi mode, Special Part, sends, Direct out, mute groups and solo return OK\n";
+    }
+    // MIX OUT filter: a wire at 0, five steps of 1 dB each way.
+    {
+        auto gain=[&](Byte treble,Byte mid,Byte bass,float hz){
+            FX fx;fx.prepare(44100);const Byte t[]={treble,mid,bass};double in=0,out=0;
+            for(int i=0;i<88200;++i){float l=std::sin(6.2831853f*hz*i/44100.f),r=l;const float x=l;fx.mixOut(l,r,t);
+                if(i>44100){in+=x*x;out+=l*l;}}
+            return 10*std::log10(out/in);};
+        CHECK(gain(5,5,5,1000)==0);
+        CHECK(std::abs(gain(5,5,10,30)-5)<.1 && std::abs(gain(5,10,5,1000)-5)<.1 && std::abs(gain(0,5,5,16000)+5)<.4);
+        std::cout<<"MIX OUT filter OK\n";
+    }
+    // Jack board: the filters follow the circuit, and the equations agree with the SPICE run of 0.5.9.
+    {
+        auto rel=[](JackBoard::Path p,double hz){return 20*std::log10(std::abs(JackBoard::analog(p,hz))/std::abs(JackBoard::analog(p,1000.)));};
+        CHECK(std::abs(rel(JackBoard::mixOut,20)-5.284)<.03 && std::abs(rel(JackBoard::mixOut,20000)-.665)<.03);
+        CHECK(std::abs(rel(JackBoard::directOut,20000)-3.277)<.03);
+        for(double sr:{44100.,48000.,96000.,192000.})for(auto path:{JackBoard::mixOut,JackBoard::directOut}){
+            JackBoardFilter f;f.prepare(sr,path);
+            const double one=std::abs(JackBoard::response(path,1000,JackBoardFilter::defaultWindow));
+            double worst=0;
+            for(double hz=10;hz<20000 && hz<sr*.45;hz*=1.2)worst=std::max(worst,std::abs(20*std::log10(std::abs(f.response(hz))*one/std::abs(JackBoard::response(path,hz,JackBoardFilter::defaultWindow)))));
+            std::cout<<"Jack board "<<sr<<" Hz worst error "<<worst<<" dB, latency "<<f.latency()<<"\n";CHECK(worst<.05);
+        }
     }
     std::cout<<"PASS\n";
 }

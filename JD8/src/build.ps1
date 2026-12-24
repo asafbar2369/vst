@@ -29,7 +29,7 @@ function Edit-Host([string]$file,[string]$a,[string]$b){
  if($s.Contains($a)){[IO.File]::WriteAllText($p,$s.Replace($a,$b))}
  elseif(!$s.Contains($b)){throw "Incompatible Lemus host at $file"}
 }
-Edit-Host lemus/host/LemusProcessor.h 'kSlots = 128;' 'kSlots = 384; // JD8 build'
+Edit-Host lemus/host/LemusProcessor.h 'kSlots = 128;' 'kSlots = 448; // JD8 build'
 Edit-Host lemus/host/LemusProcessor.h 'int getNumPrograms() override { return 1; }' 'int getNumPrograms() override { return m_machine ? m_machine->getNumPrograms() : 1; }'
 Edit-Host lemus/host/LemusProcessor.h 'int getCurrentProgram() override { return 0; }' 'int getCurrentProgram() override { return m_machine ? m_machine->getCurrentProgram() : 0; }'
 Edit-Host lemus/host/LemusProcessor.h 'void setCurrentProgram(int) override {}' 'void setCurrentProgram(int n) override { if(m_machine) m_machine->setCurrentProgram(n); }'
@@ -38,7 +38,7 @@ Edit-Host lemus/host/LemusProcessor.h 'void changeProgramName(int, const juce::S
 Edit-Host lemus/host/LemusProcessor.cpp 'else if (art.pack.data.isEmpty())' 'else if (info.id != "jd800" && art.pack.data.isEmpty())'
 Edit-Host lemus/CMakeLists.txt 'LEMUS_UPDATE_CHECK=1' 'LEMUS_UPDATE_CHECK=0'
 Edit-Host lemus/CMakeLists.txt 'juce::juce_recommended_lto_flags' '# no LTO in JD8 build'
-Edit-Host lemus/CMakeLists.txt 'set(LEMUS_SOURCE "https://github.com/lemus-dev/lemus")' 'set(LEMUS_SOURCE "https://github.com/asafbar2369/vst/tree/claude/blissful-franklin-z8sb4l/JD8")'
+Edit-Host lemus/CMakeLists.txt 'set(LEMUS_SOURCE "https://github.com/lemus-dev/lemus")' 'set(LEMUS_SOURCE "https://github.com/asafbar2369/vst/tree/claude/jd800-integration/JD8")'
 # JD-800 local JUCE patch. Program selector values are a list of named patches.
 $localClient='lemus/third_party/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp'
 # Without it the Steinberg validator reports "kIsProgramChange, but not a kIsList". Edit-Host throws if the line changed.
@@ -98,6 +98,8 @@ if($Rom){
  [IO.File]::WriteAllBytes("$private/bank.syx",$syx.ToArray())
  # Effect coefficients and delay addresses, IC31 0x35F24 to 0x37CB3. Private, never commit.
  [IO.File]::WriteAllBytes("$private/fx.bin",[byte[]]$program[220964..228531])
+ # Factory Special Setup and the Multi mode effects after it, IC31 0x20168 to 0x2167B. Private, never commit.
+ [IO.File]::WriteAllBytes("$private/special.bin",[byte[]]$program[131432..136827])
 }
 cmake -S lemus -B $out -G 'Visual Studio 17 2022' -A x64 "-DJUCE_DIR=$($Juce.Replace('\','/'))" "-DJ8_PRIVATE=$($private.Replace('\','/'))" -DLEMUS_MACHINES=jd800 -DLEMUS_TOOLS=OFF -DLEMUS_COPY_PLUGINS=OFF
 Confirm-Exit
@@ -106,5 +108,5 @@ cmake --build $out --config Release --target j8test
 Confirm-Exit
 if($Rom){ & "./$out/Release/j8test.exe" $private }else{ & "./$out/Release/j8test.exe" }
 Confirm-Exit
-cmake --build $out --config Release --target plugin_jd800_VST3 -- /m:1 /p:CL_MPCount=3
+cmake --build $out --config Release --target plugin_jd800_VST3 plugin_jd800_Standalone -- /m:1 /p:CL_MPCount=3
 Confirm-Exit

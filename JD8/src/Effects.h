@@ -67,6 +67,15 @@ struct Firmware {
         return ok;
     }
 };
+inline float eqWidth(int v){static constexpr float q[]={.514f,1.01f,2.01f,4.f,9.f};return q[std::clamp(v,0,4)];}
+// Patch and Special Setup equalizer: low Hz, low gain, mid Hz, Q, mid gain, high Hz, high gain.
+inline void equalizer(Band* b,const Byte* e,float sr){
+    b[0].shelf(e[0]?434.f:233.f,e[1]-15.f,sr,false);
+    b[1].peak(200*std::exp2(e[2]/3.f),eqWidth(e[3]),e[4]-15.f,sr);
+    // Firmware 1.01 stores flat coefficients for 8 kHz cuts of 1 to 9 dB.
+    const bool flat=e[5] && e[6]>=6 && e[6]<15;
+    b[2].shelf(e[5]?10541.f:4186.f,flat?0:e[6]-15.f,sr,true);
+}
 struct FX {
     float sr=44100,ph=0,chor=0;
     int refresh=0;
@@ -85,7 +94,7 @@ struct FX {
     } hall;
     bool load(const Byte* p,size_t n){hall=Setup{};return rom.load(p,n);}
     void prepare(float rate){
-        sr=rate;refresh=0;ph=chor=0;hall=Setup{};
+        sr=rate;refresh=0;ph=chor=0;hall=Setup{};tone={5,5,5};
         for(auto& s:lr)s=Lane{};
         echo.prepare(int(sr*.65f));mod.prepare(int(sr*.07f));pre.prepare(int(sr*.13f));
         gate.prepare(int(sr*.55f));
@@ -105,12 +114,12 @@ struct FX {
         echo.valid=mod.valid=pre.valid=gate.valid=0;
         for(auto& d:room)d.valid=0;
         for(auto& d:thin)d.valid=0;
+        for(auto& side:mixFilter)for(auto& f:side)f.z=f.w=0;
         refresh=0;
     }
     // Effect levels follow 2^(v/100)-1 in the firmware, not a straight line.
     static float level(int v){return std::exp2(norm(v))-1;}
     static float depth(int v){return .922f*level(v);}
-    static float quality(int v){static constexpr float q[]={.514f,1.01f,2.01f,4.f,9.f};return q[std::clamp(v,0,4)];}
     // Manual of the phaser in Hz, and the corner of its eight equal stages.
     static float manual(int v){
         v=std::clamp(v,0,99);
@@ -118,12 +127,8 @@ struct FX {
     }
     void setup(const Patch& p){
         for(auto& s:lr){
-            s.bands[0].shelf(p[35]?434.f:233.f,p[36]-15.f,sr,false);
-            s.bands[1].peak(200*std::exp2(p[37]/3.f),quality(p[38]),p[39]-15.f,sr);
-            // Firmware 1.01 stores flat coefficients for 8 kHz cuts of 1 to 9 dB.
-            const bool flat=p[40] && p[41]>=6 && p[41]<15;
-            s.bands[2].shelf(p[40]?10541.f:4186.f,flat?0:p[41]-15.f,sr,true);
-            for(int i=0;i<6;++i)s.bands[i+3].peak(250.f*(1<<i),quality(p[74]),p[68+i]-15.f,sr);
+            equalizer(s.bands,p.data()+35,sr);
+            for(int i=0;i<6;++i)s.bands[i+3].peak(250.f*(1<<i),eqWidth(p[74]),p[68+i]-15.f,sr);
             for(int i=0;i<6;++i){
                 auto& f=s.shape[i];
                 if(rom.rom.empty()){f.raw(1,0,0);continue;}
@@ -298,7 +303,38 @@ struct FX {
         }
     }
     float phaserHz=500;
-    void tick(float& left,float& right,const Patch& p){
+    void chorus(float in,const Patch& p,float& l,float& r){
+        const float lfo=triangle(chor),wait=tapTime(std::min(99,int(p[86]))),swing=.0035f*depth(p[85]);
+        const float a=mod.tap(sr*(wait+swing*(1+lfo))),b=mod.tap(sr*(wait+swing*(1-lfo)));
+        mod.push(in+limit((p[87]-49)*.02f,-.98f,.98f)*b);
+        l=level(p[88])*a;r=level(p[88])*b;
+    }
+    void delay(float in,const Patch& p,float& l,float& r){
+        const float a=echo.tap(sr*tapTime(p[77]));
+        l=a*level(p[78])+echo.tap(sr*tapTime(p[79]))*level(p[80]);
+        r=a*level(p[78])+echo.tap(sr*tapTime(p[81]))*level(p[82]);
+        echo.push(in+limit((p[83]-49)*.02f,-.98f,.98f)*a);
+    }
+    // The constant .71 on the returns of group B is an estimate from the stereo width of 64
+    // public hardware recordings.
+    static constexpr float returns=.71f;
+    // MIX OUT filter, manual III-8: bass about 400 Hz, mid about 1 kHz, treble about 4 kHz.
+    // One dB a step is an estimate, with the shelves of the patch equalizer.
+    Band mixFilter[2][3];
+    std::array<Byte,3> tone{5,5,5};
+    void mixOut(float& l,float& r,const Byte* t){
+        if(t[0]==5 && t[1]==5 && t[2]==5 && tone[0]==5 && tone[1]==5 && tone[2]==5)return;
+        if(t[0]!=tone[0] || t[1]!=tone[1] || t[2]!=tone[2]){
+            std::copy_n(t,3,tone.begin());
+            for(auto& f:mixFilter){
+                f[0].shelf(434,t[2]-5.f,sr,false);f[1].peak(1000,1.01f,t[1]-5.f,sr);f[2].shelf(4186,t[0]-5.f,sr,true);
+            }
+        }
+        for(auto& f:mixFilter[0])l=f.run(l);
+        for(auto& f:mixFilter[1])r=f.run(r);
+    }
+    // sw: the unit's master switches for chorus, delay and reverb (manual III-9).
+    void tick(float& left,float& right,const Patch& p,const Byte* sw=nullptr){
         static constexpr const char* A[]={"DPSE","DPES","DSEP","DSPE","DEPS","DESP",
             "PDSE","PDES","PSED","PSDE","PEDS","PESD","SPDE","SPED","SDEP","SDPE","SEPD","SEDP",
             "EPSD","EPDS","ESDP","ESPD","EDPS","EDSP"};
@@ -313,29 +349,31 @@ struct FX {
         }
         float chain=.5f*(left+right),wet[2]{};
         for(int i=0;i<3;++i)if(p[56+i]){
+            const char kind=B[p[51]%6][i];
+            if(sw && !sw[kind=='C'?0:kind=='D'?1:2])continue;
             float l=0,r=0;
-            switch(B[p[51]%6][i]){
-              case 'C': {
-                const float lfo=triangle(chor),wait=tapTime(std::min(99,int(p[86]))),swing=.0035f*depth(p[85]);
-                const float a=mod.tap(sr*(wait+swing*(1+lfo))),b=mod.tap(sr*(wait+swing*(1-lfo)));
-                mod.push(chain+limit((p[87]-49)*.02f,-.98f,.98f)*b);
-                l=level(p[88])*a;r=level(p[88])*b;break;
-              }
-              case 'D': {
-                const float a=echo.tap(sr*tapTime(p[77]));
-                l=a*level(p[78])+echo.tap(sr*tapTime(p[79]))*level(p[80]);
-                r=a*level(p[78])+echo.tap(sr*tapTime(p[81]))*level(p[82]);
-                echo.push(chain+limit((p[83]-49)*.02f,-.98f,.98f)*a);break;
-              }
-              default:reverb(chain,p,l,r);
-            }
+            if(kind=='C')chorus(chain,p,l,r);
+            else if(kind=='D')delay(chain,p,l,r);
+            else reverb(chain,p,l,r);
             wet[0]+=l;wet[1]+=r;chain+=.5f*(l+r);
         }
-        // Balance: both sides stay at full level in the middle. The constant .71 on the
-        // returns is an estimate from the stereo width of 64 public hardware recordings.
-        const float mix=norm(p[59]),dry=std::min(1.f,2-2*mix),fx=.71f*std::min(1.f,2*mix);
+        // Balance: both sides stay at full level in the middle.
+        const float mix=norm(p[59]),dry=std::min(1.f,2-2*mix),fx=returns*std::min(1.f,2*mix);
         left=limit(left*dry+wet[0]*fx,-1,1);
         right=limit(right*dry+wet[1]*fx,-1,1);
+    }
+    // Multi mode, manual II-31: one chorus, one delay and one reverb shared by all Parts, fed by
+    // the sends REV, CHO+REV and DLY+REV. The reverb hears a send together with its chorus or
+    // delay, in the order group B uses in Single mode.
+    void shared(const float* send,const Patch& p,const Byte* sw,float& l,float& r){
+        if(refresh++%64==0){refresh=1;prepareHall(p[89]%10,std::min(99,int(p[93])));}
+        chor+=(.1f+.1f*p[84])/sr;if(chor>=1)--chor;
+        float hall=send[0]+send[1]+send[2],a=0,b=0;
+        l=r=0;
+        if(sw[0]){chorus(send[1],p,a,b);l+=a;r+=b;hall+=.5f*(a+b);}
+        if(sw[1]){delay(send[2],p,a,b);l+=a;r+=b;hall+=.5f*(a+b);}
+        if(sw[2]){reverb(hall,p,a,b);l+=a;r+=b;}
+        l*=returns;r*=returns;
     }
 };
 }

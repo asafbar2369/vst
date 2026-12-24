@@ -37,52 +37,166 @@ inline Patch initial(){
     }
     return p;
 }
-// Only complete, checksum-correct DT1 patch records are committed.
-inline bool importDT1(const Byte* bytes,size_t size,Bank& out,int slot){
-    if(!bytes || !size || size>2097152 || unsigned(slot)>63)return false;
-    Bank tmp{}; std::array<bool,24576> seen{};
-    bool any=false;
+// Memory areas of the owner's manual, V-58 to V-64. Addresses are three 7 bit digits.
+constexpr int specialBytes=5378,systemBytes=25,partBytes=34,multiPatch=338;
+constexpr int multiBase=0x10<<7,specialTemp=1<<14,systemBase=2<<14,partBase=3<<14,specialBase=4<<14,displayBase=7<<14;
+using Special = std::array<Byte,specialBytes>;
+// Special Setup: 10 common bytes (EQ, bender, pressure), then 88 bytes for each key from C2 to C7.
+constexpr int specialKeys=61,specialHead=10,keyStride=88,keyHead=16;
+constexpr int keyAt(int key){return specialHead+keyStride*key;}
+inline int specialMaximum(int a){
+    static constexpr Byte common[]={1,30,16,4,30,1,30,48,12,26};
+    static constexpr Byte head[]={127,127,127,127,127,127,127,127,127,127,8,1,60,3,100,127};
+    static constexpr Byte tone[]={3,1,100,101,100,4,2,1,100,101,100,4,2,1,1,1,127,96,100,100,16,1,1,100,100,100,100,
+        100,100,20,100,100,100,100,100,100,2,100,100,40,100,1,100,100,100,100,20,100,100,100,100,100,100,100,100,
+        2,127,20,100,100,1,100,100,100,20,100,100,100,100,100,100,100};
+    static_assert(sizeof tone==72);
+    if(a<specialHead)return common[a];
+    a=(a-specialHead)%keyStride;
+    return a<keyHead?head[a]:tone[a-keyHead];
+}
+inline Special initialSpecial(){
+    Special s{};
+    const Patch p=initial();
+    std::copy_n(p.data()+35,7,s.data());s[7]=s[8]=2;s[9]=14;
+    for(int k=0;k<specialKeys;++k){
+        Byte* b=s.data()+keyAt(k);
+        std::memcpy(b,"INIT      ",10);b[12]=30;
+        std::copy_n(p.data()+firstTone,stride,b+keyHead);
+    }
+    return s;
+}
+// Everything the unit keeps: patches, Special Setup, system and part settings.
+struct Memory {
+    Bank bank{};
+    Special special=initialSpecial();
+    std::array<Byte,systemBytes> system{};
+    std::array<Byte,partBytes> parts{};
+};
+inline int systemMaximum(int a){
+    static constexpr Byte m[]={100,10,10,10,1,1,1,125,100,125,100,125,100,98,99,100,99,98,100,9,120,100,16,100,100};
+    static_assert(sizeof m==systemBytes);
+    return m[a];
+}
+inline int partMaximum(int a){
+    static constexpr Byte m[]={100,60,16,1,3,100};
+    return a<30?m[a%6]:a==30?100:a==31?16:a==32?1:0;
+}
+enum Loaded {loadedPatches=1,loadedSetup=2,loadedSystem=4,loadedParts=8};
+// Complete, checksum-correct DT1 records only. Nothing is committed unless the whole file is good,
+// and every patch and Special Setup in it is complete. Returns what was loaded, or 0.
+inline int importMemory(const Byte* bytes,size_t size,Memory& out,int slot){
+    if(!bytes || !size || size>2097152 || unsigned(slot)>63)return 0;
+    Memory tmp=out;
+    std::vector<Byte> bank(24576),part(multiPatch);
+    std::array<bool,24576> seen{};
+    std::array<bool,specialBytes> keys{};
+    std::array<bool,multiPatch> single{};
+    int found=0,which=-1;
     for(size_t i=0;i<size;){
         if(size-i<11 || bytes[i]!=0xf0 || bytes[i+1]!=0x41 || bytes[i+2]>127
-           || bytes[i+3]!=0x3d || bytes[i+4]!=0x12)return false;
+           || bytes[i+3]!=0x3d || bytes[i+4]!=0x12)return 0;
         size_t j=i+5;
         unsigned sum=0;
         while(j<size && bytes[j]<128)sum+=bytes[j++];
-        if(j==size || j<i+10 || bytes[j]!=0xf7 || (sum&127))return false;
-        size_t addr=(bytes[i+5]<<14)+(bytes[i+6]<<7)+bytes[i+7],count=j-i-9;
-        if(addr<384 && count<=384-addr)addr+=384*size_t(slot);
-        else if(addr>=bankBase && addr<bankBase+seen.size())addr-=bankBase;
-        else return false;
-        if(count>seen.size()-addr)return false;
-        for(size_t a=0;a<count;++a,++addr){
-            if(seen[addr])return false;
-            seen[addr]=true;tmp[addr/384][addr%384]=bytes[i+8+a];
+        if(j==size || j<i+10 || bytes[j]!=0xf7 || (sum&127))return 0;
+        const int addr=(bytes[i+5]<<14)+(bytes[i+6]<<7)+bytes[i+7],count=int(j-i)-9;
+        const Byte* data=bytes+i+8;
+        auto inside=[&](int base,int length){return addr>=base && addr+count<=base+length;};
+        auto take=[&](int at,Byte* to,bool* mark){
+            for(int a=0;a<count;++a){
+                if(mark[at+a])return false;
+                mark[at+a]=true;to[at+a]=data[a];
+            }
+            return true;
+        };
+        if(inside(0,384)){if(!take(384*slot+addr,bank.data(),seen.data()))return 0;}
+        else if(inside(bankBase,24576)){if(!take(addr-bankBase,bank.data(),seen.data()))return 0;}
+        else if(inside(multiBase,5*multiPatch)){
+            const int n=(addr-multiBase)/multiPatch,at=(addr-multiBase)%multiPatch;
+            if((which>=0 && which!=n) || at+count>multiPatch || !take(at,part.data(),single.data()))return 0;
+            which=n;
         }
+        else if(inside(specialTemp,specialBytes) || inside(specialBase,specialBytes)){
+            const int at=addr-(addr<specialBase?specialTemp:specialBase);
+            for(int a=0;a<count;++a)if(data[a]>specialMaximum(at+a))return 0;
+            if(!take(at,tmp.special.data(),keys.data()))return 0;
+            found|=loadedSetup;
+        }
+        else if(inside(systemBase,systemBytes)){
+            for(int a=0;a<count;++a)if(data[a]>systemMaximum(addr-systemBase+a))return 0;
+            std::copy_n(data,count,tmp.system.data()+addr-systemBase);found|=loadedSystem;
+        }
+        else if(inside(partBase,partBytes)){
+            for(int a=0;a<count;++a)if(data[a]>partMaximum(addr-partBase+a))return 0;
+            std::copy_n(data,count,tmp.parts.data()+addr-partBase);found|=loadedParts;
+        }
+        else return 0;
         i=j+1;
     }
-    Bank result=out;
     for(size_t i=0;i<64;++i){
         auto it=seen.begin()+384*i;
         auto n=std::count(it,it+384,true);
-        if(n==384){result[i]=tmp[i];any=true;}
-        else if(n!=0)return false;
+        if(n==384){std::copy_n(bank.data()+384*i,384,tmp.bank[i].begin());found|=loadedPatches;}
+        else if(n!=0)return 0;
     }
-    if(any)out=result;
-    return any;
+    if((found&loadedSetup) && std::count(keys.begin(),keys.end(),true)!=specialBytes)return 0;
+    if(which>=0){
+        // A Multi patch has no effect block (V-59). The slot keeps the one it has.
+        if(found&loadedPatches || std::count(single.begin(),single.end(),true)!=multiPatch)return 0;
+        std::copy_n(part.data(),50,tmp.bank[slot].begin());
+        std::copy_n(part.data()+50,288,tmp.bank[slot].begin()+firstTone);
+        found|=loadedPatches;
+    }
+    if(found)out=tmp;
+    return found;
+}
+inline bool importDT1(const Byte* bytes,size_t size,Bank& out,int slot){
+    Memory m;m.bank=out;
+    if(!(importMemory(bytes,size,m,slot)&loadedPatches))return false;
+    out=m.bank;return true;
+}
+inline void appendDT1(std::vector<Byte>& v,int address,const Byte* data,int count){
+    for(int off=0;off<count;off+=128){
+        const int a=address+off,n=std::min(128,count-off);
+        v.insert(v.end(),{0xf0,0x41,0x10,0x3d,0x12,Byte(a>>14),Byte((a>>7)&127),Byte(a&127)});
+        unsigned sum=(a>>14)+((a>>7)&127)+(a&127);
+        for(int i=0;i<n;++i){v.push_back(data[off+i]);sum+=data[off+i];}
+        v.push_back(Byte((-sum)&127));v.push_back(247);
+    }
 }
 inline std::vector<Byte> exportDT1(const Bank& bank,int only=-1){
     std::vector<Byte> v;
-    for(int p=0;p<64;++p)if(only<0 || p==only)
-        for(int off=0;off<384;off+=128){
-            int a=(only<0?bankBase+384*p:0)+off;
-            v.insert(v.end(),{0xf0,0x41,0x10,0x3d,0x12,Byte(a>>14),Byte((a>>7)&127),Byte(a&127)});
-            unsigned sum=(a>>14)+((a>>7)&127)+(a&127);
-            for(int i=0;i<128;++i){auto b=bank[p][off+i];v.push_back(b);sum+=b;}
-            v.push_back(Byte((-sum)&127));v.push_back(247);
-        }
+    for(int p=0;p<64;++p)if(only<0 || p==only)appendDT1(v,only<0?bankBase+384*p:0,bank[p].data(),384);
+    return v;
+}
+// The unit's own bulk dump of ALL blocks (V-58): system, Special Setup and patches. The part
+// settings are added so that a whole Multi setup is kept.
+inline std::vector<Byte> exportMemory(const Memory& m){
+    std::vector<Byte> v;
+    appendDT1(v,systemBase,m.system.data(),systemBytes);
+    appendDT1(v,partBase,m.parts.data(),partBytes);
+    appendDT1(v,specialBase,m.special.data(),specialBytes);
+    for(int p=0;p<64;++p)appendDT1(v,bankBase+384*p,m.bank[p].data(),384);
     return v;
 }
 
+// Where the user's own IC31 (version 1.01) keeps the factory memory. The data is read, never shipped.
+struct FactoryRom {
+    static constexpr size_t size=262144;
+    static constexpr int patches=136828,setup=0x20168,effects=0x35F24;
+    static bool bank(const Byte* rom,Bank& out){
+        Bank b{};
+        const Byte* p=rom+patches;
+        // 382 bytes for each patch: the two reserved DT1 bytes are not stored.
+        for(auto& patch:b)for(int i=0;i<384;++i){
+            if(i==49 || i==95)continue;
+            if(*p>127)return false;
+            patch[i]=*p++;
+        }
+        out=b;return true;
+    }
+};
 struct Region {
     std::vector<float> data;
     int root=0,loop=-1;

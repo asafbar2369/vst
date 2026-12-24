@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 set(J8_DIR "${CMAKE_CURRENT_LIST_DIR}")
 lemus_machine(jd800 instrument)
-lemus_plugin(jd800 NAME "ro-digital-j8" CODE J8lm VERSION 0.5.0 STAGE alpha
- DESCRIPTION "Independent JD-800 Single mode research instrument")
+lemus_plugin(jd800 NAME "ro-digital-j8" CODE J8lm VERSION 0.6.0 STAGE alpha STANDALONE MIDI_OUT
+ DESCRIPTION "Independent JD-800 research instrument")
 set(LEMUS_PLUGIN_jd800_NAME "Roland JD-800")
 if(J8_PRIVATE)
   juce_add_binary_data(j8data HEADER_NAME J8Data.h NAMESPACE JDData SOURCES
-     "${J8_PRIVATE}/a.bin" "${J8_PRIVATE}/b.bin" "${J8_PRIVATE}/c.bin" "${J8_PRIVATE}/bank.syx" "${J8_PRIVATE}/fx.bin")
+     "${J8_PRIVATE}/a.bin" "${J8_PRIVATE}/b.bin" "${J8_PRIVATE}/c.bin" "${J8_PRIVATE}/bank.syx" "${J8_PRIVATE}/fx.bin"
+     "${J8_PRIVATE}/special.bin")
 endif()
 function(lemus_add_jd800 target)
   target_sources(${target} PRIVATE "${J8_DIR}/Driver.cpp")
@@ -19,7 +20,7 @@ add_executable(j8test "${J8_DIR}/Tests.cpp")
 juce_add_console_app(j8host PRODUCT_NAME "JD8 test host")
 target_sources(j8host PRIVATE ${J8_DIR}/Host.cpp)
 target_link_libraries(j8host PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
-target_compile_definitions(j8host PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_compile_definitions(j8host PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 if(J8_PRIVATE)
   target_sources(j8host PRIVATE ${J8_DIR}/Preview.cpp)
   set_source_files_properties(${J8_DIR}/Preview.cpp PROPERTIES INCLUDE_DIRECTORIES "${LEMUS_ROOT_DIR};${CMAKE_BINARY_DIR}/generated;${CMAKE_BINARY_DIR}/juce_binarydata_j8data/JuceLibraryCode" COMPILE_DEFINITIONS "J8_BUILTIN=1")

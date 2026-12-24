@@ -1,0 +1,67 @@
+* JD-800 jack board, Mix L path: from the S/H buffer output (IC5b pin 7) to JK2.
+* Values: JD-800 Service Notes (Roland, Apr. 1991) p.25 jack board diagram.
+* LC1 (LC FILTER 4502-069, Sumida PFB-2 type, parts list p.15): internals not
+* published. Replaced here by a short (R89 straight to the LC output node).
+* FL3 (ELKTT391CA EMI filter) omitted: values not in the notes.
+* Volume slider VR1 on the bender board (10k B, parts list p.14) set to maximum.
+.include opamp.lib
+.param RL=10k
+Vin b 0 dc 0 ac 1
+* --- EQ stage IC4b (R89 R88 R85 R87 C41 R84 C42 R86 R83) ---
+R89 b a 3.3k
+R88 a 0 4.7k
+R85 a m 15k
+R87 a q 10k
+C41 q m 470p
+R83 p4 0 10k
+X4 p4 m o4 NE5532
+R84 m d 39k
+C42 m d 0.1u
+R86 d o4 39k
+* --- Direct L channel feeding R30 through the closed DIRECT OUT L jack switch ---
+* (its own EQ output IC6b is AC-grounded here: only this channel is driven)
+R66 o6 e1 680
+C56 e1 e2 10u
+R5 e2 0 100k
+C4 e2 0 1n
+R6 e2 e3 1k
+R30 e3 s 8.2k
+Vo6 o6 0 dc 0
+* --- Summing amp IC3a ---
+R31 o4 s 10k
+R29 s o3 10k
+C13 s o3 470p
+R32 p3 0 4.7k
+X3 p3 s o3 NE5532
+* --- SEND L -> VOLUME (10k B, max) -> RETURN L ---
+Rvol o3 0 10k
+* --- Phones branch on the wiper (IC1a virtual ground) ---
+R27 o3 h1 3.3k
+R16 h1 hs 6.8k
+R15 hs ho 33k
+C7 hs ho 470p
+R17 hp 0 4.7k
+X1 hp hs ho NE5532
+* --- Mix amp IC2a ---
+R22 o3 s2 10k
+R21 s2 o2 10k
+C9 s2 o2 470p
+R23 p2 0 4.7k
+X2 p2 s2 o2 NE5532
+* --- Output network to JK2 ---
+R13 o2 n1 680
+C54 n1 n2 10u
+R1 n2 0 100k
+C2 n2 0 1n
+R2 n2 j 1k
+Rload j 0 {RL} noisy=0
+.control
+set noaskquit
+ac dec 200 1 200k
+wrdata mix_ac.txt vdb(j) vp(j) vdb(o4) vdb(o3) vdb(o2) vdb(ho)
+noise v(j) Vin dec 50 10 100k
+setplot noise1
+wrdata mix_noise.txt onoise_spectrum
+quit
+.endc
+.end
