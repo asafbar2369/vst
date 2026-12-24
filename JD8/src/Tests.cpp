@@ -108,8 +108,30 @@ int main(int argc,char** argv){
     std::cout<<"Audible patches "<<sounding<<" / 64, sum of squares "<<aggregate<<", elapsed "
              <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<" s\n";
     CHECK(sounding==64);
-    // v0.4 baseline: the TVF follows the chip and opens fully at 100, so the value moved from 3537.17 on purpose.
-    if(argc>1) CHECK(std::abs(aggregate-3892.61)<3.0);
+    // v0.5 baseline: new envelope and LFO laws, so the value moved from 3892.61 on purpose.
+    if(argc>1) CHECK(std::abs(aggregate-3824.48)<3.0);
+    // Envelope and LFO rules from the owner's manual; page numbers are in Voice.h.
+    {
+        CHECK(pitchLevel(50)==0 && std::abs(pitchLevel(100)-12)<1.e-4f && std::abs(pitchLevel(0)+36)<1.e-4f);
+        for(int i=1;i<=100;++i)CHECK(pitchLevel(i)>=pitchLevel(i-1) && lfoHz(i)>=lfoHz(i-1));
+        CHECK(std::abs(unitSeconds(1021)-30)<.01f && unitSeconds(0)==0);
+        // Frames until the attack ends, for a time sensitivity, a key follow setting, a key and a velocity.
+        auto attack=[](int sense,int follow,float key,float velocity){
+            Byte p[10]={50,Byte(sense),Byte(follow),50,100,50,50,50,50,50};
+            Envelope e;int n=0;while(e.stage==0 && n<4000000){e.step(p,44100,key,velocity);++n;}return n;};
+        const int plain=attack(50,10,0,1);
+        CHECK(attack(100,10,0,0)==plain && attack(100,10,0,1)<plain && attack(0,10,0,1)>plain && attack(50,20,48,1)==plain);
+        auto lfo=[](int delay,int fade,int offset,float age,float off,int frames,bool plainOnly=false){
+            Byte p[6]={74,Byte(delay),Byte(fade+50),0,Byte(offset),1};Lfo l;Random n;float y=0;
+            for(int i=0;i<frames;++i)y=l.step(p,44100,age,off,n);return plainOnly?l.plain:y;};
+        const int quarter=int(44100/lfoHz(74)/4);
+        CHECK(std::abs(lfo(0,0,1,1,-1,1))<.01f && lfo(0,0,1,1,-1,quarter)>.99f);          // starts at the centre, rises
+        CHECK(lfo(80,30,1,0,-1,quarter)==0 && lfo(80,-30,1,0,-1,quarter)>.99f);          // during the delay
+        CHECK(lfo(80,-30,1,1000,-1,quarter)==0 && lfo(80,30,1,1000,-1,quarter)>.99f);    // after the fade
+        CHECK(lfo(101,0,1,5,-1,quarter)==0 && lfo(101,0,1,5,0,quarter)>.99f && lfo(101,-30,1,5,-1,quarter)>.99f);
+        CHECK(lfo(0,0,0,1,-1,quarter)>1.98f && lfo(0,0,0,1,-1,quarter,true)<1.001f);     // offset, but not for the TVA
+        std::cout<<"Envelope and LFO rules OK\n";
+    }
     for(auto pt:std::array<std::pair<int,float>,6>{{{0,.0001f},{49,.005f},{59,.010f},{89,.040f},{105,.2f},{125,.6f}}})
         CHECK(std::abs(FX::tapTime(pt.first)-pt.second)<1.e-6f);
     // Velocity graphs, manual I-17: rising, 1 stays 1, 127 stays 127, curve 1 closed at 64.

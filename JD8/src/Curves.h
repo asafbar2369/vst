@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2022 - 2026, Johannes Schultz. All rights reserved.
+// Tables from JDTools (https://github.com/sagamusix/JDTools), PrecomputedTablesVST.hpp, 3-clause BSD:
+// how the Roland Cloud JD-800 maps panel values to its 10-bit internal units.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+// 3. Neither the name of the copyright holder nor the
+//    names of its contributors may be used to endorse or promote products
+//    derived from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+//
+//
+// JDTools makes use of miniz, which is released under the MIT license:
+//
+// Copyright 2013-2014 RAD Game Tools and Valve Software
+// Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+//
+// All Rights Reserved.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+#pragma once
+#include <cstdint>
+namespace j8::curve {
+inline constexpr int16_t PitchEnvTime[]={
+    0,0,0,0,1,1,2,2,3,4,5,5,6,7,9,10,12,
+    13,15,17,20,22,25,29,33,38,42,48,53,59,65,70,77,83,
+    90,97,104,112,120,129,138,147,157,167,177,187,198,209,221,233,245,
+    257,269,281,294,306,319,332,346,359,374,388,402,417,432,446,461,476,
+    492,507,523,538,554,569,585,601,617,633,649,665,682,698,715,731,748,
+    765,782,798,815,832,850,867,884,901,918,935,953,970,988,1005,1023};
+inline constexpr int16_t PitchEnvLevels[]={
+    0,0,0,0,0,0,2,3,5,7,10,12,16,19,23,28,32,
+    38,43,49,56,62,70,78,86,95,105,115,126,137,149,161,173,187,
+    201,215,230,246,263,280,298,316,335,354,375,396,417,440,463,486,511};
+inline constexpr int16_t TVFEnvTime1[]={
+    0,0,1,1,2,2,3,3,4,4,5,6,8,11,14,18,23,
+    27,32,36,40,43,47,50,54,57,61,64,68,71,75,79,84,90,
+    97,105,113,122,131,140,150,159,168,177,187,197,207,217,228,238,250,
+    261,272,284,296,308,320,333,347,360,375,389,404,418,433,448,463,478,
+    494,509,525,540,555,571,586,601,617,633,649,665,682,698,715,732,749,
+    766,783,800,817,834,851,867,884,901,918,935,952,969,986,1003,1021};
+inline constexpr int16_t TVFEnvTime2[]={
+    0,0,0,1,2,3,4,5,6,7,8,9,10,11,12,14,16,
+    18,20,22,25,27,31,35,40,45,50,56,62,68,75,81,88,95,
+    102,109,117,125,133,141,150,158,167,176,186,195,205,216,227,238,250,
+    261,274,286,299,312,325,338,352,366,380,394,408,422,436,451,465,480,
+    495,509,525,540,555,570,585,601,617,632,649,665,682,698,715,732,749,
+    766,783,800,817,834,851,867,884,901,918,935,952,969,986,1003,1021};
+inline constexpr int16_t TVFEnvTime3[]={
+    0,2,5,7,9,11,12,14,16,18,20,22,24,26,28,30,32,
+    34,36,38,40,42,45,48,51,56,60,64,69,74,80,85,91,97,
+    103,110,118,125,133,141,150,158,167,176,185,195,205,216,226,238,250,
+    262,274,286,299,312,325,338,352,366,380,394,408,422,436,451,465,480,
+    495,509,525,540,555,570,585,601,617,632,649,665,682,698,715,732,749,
+    766,783,800,817,834,851,867,884,901,918,935,952,969,986,1003,1021};
+inline constexpr int16_t TVFEnvTime4[]={
+    0,1,2,3,4,6,7,9,11,13,15,16,19,21,23,26,28,
+    31,34,37,40,42,46,49,53,57,61,65,70,75,80,85,90,97,
+    103,110,117,125,133,141,150,158,167,176,185,195,205,216,226,238,250,
+    262,274,286,299,312,325,338,352,366,380,394,408,422,436,451,465,480,
+    495,509,525,540,555,570,585,601,617,632,649,665,682,698,715,732,749,
+    766,783,800,817,834,851,867,884,901,918,935,952,969,986,1003,1021};
+inline constexpr int16_t TVAEnvTime1[]={
+    0,0,0,0,1,1,2,2,3,4,5,5,6,7,9,10,12,
+    13,15,17,20,22,25,29,33,38,42,48,53,59,65,70,77,83,
+    90,97,104,112,120,129,138,147,156,166,176,187,198,209,220,232,245,
+    257,270,282,295,308,321,335,349,362,377,391,405,420,434,449,463,478,
+    493,508,524,539,554,570,585,601,616,632,648,665,682,698,715,732,749,
+    766,783,800,817,834,851,867,884,901,918,935,952,969,986,1003,1021};
+inline constexpr int16_t TVAEnvTime2[]={
+    0,1,3,5,7,9,11,13,15,17,20,22,24,26,28,30,32,
+    35,37,39,42,44,46,49,52,56,59,63,66,70,75,79,84,90,
+    96,103,111,119,127,136,145,154,163,173,183,193,204,215,226,237,250,
+    262,274,287,299,312,325,338,352,366,380,394,408,422,437,451,466,481,
+    495,510,526,541,556,571,586,602,617,633,649,665,682,698,715,732,748,
+    765,782,799,816,833,851,868,885,902,919,936,953,971,988,1005,1023};
+inline constexpr int16_t TVAEnvTime34[]={
+    0,0,0,0,1,1,2,2,3,4,5,5,6,7,9,10,12,
+    13,15,17,20,22,25,29,33,38,42,48,53,59,65,70,77,83,
+    90,97,104,112,120,129,138,147,157,167,177,187,198,209,221,233,245,
+    257,269,281,294,306,319,332,346,359,374,388,402,417,432,446,461,476,
+    492,507,523,538,554,569,585,601,617,633,649,665,682,698,715,731,748,
+    765,782,798,815,832,850,867,884,901,918,935,953,970,988,1005,1023};
+inline constexpr int16_t LFOFade[]={
+    0,11,23,35,47,59,71,83,95,107,120,132,144,157,169,182,195,
+    209,222,236,250,264,280,297,315,334,355,377,400,424,450,476,503,530,
+    557,585,612,639,666,693,720,746,772,798,824,850,876,902,928,954,980};
+inline constexpr int16_t LFODelay[]={
+    0,0,0,1,2,2,3,4,5,6,7,7,9,10,11,13,14,
+    16,17,19,21,22,25,27,30,33,36,40,43,47,51,54,58,62,
+    67,73,80,88,99,111,126,142,158,175,192,210,227,245,263,281,300,
+    318,336,355,374,393,412,430,448,466,483,499,514,529,543,557,571,584,
+    598,613,628,643,658,674,689,705,720,736,752,768,784,800,817,836,855,
+    874,893,912,930,948,965,979,991,1001,1008,1014,1018,1021,1022,1023,1023,0};
+inline constexpr int16_t LFORates[]={
+    81,95,109,124,137,150,163,174,185,194,203,210,218,225,233,240,248,
+    255,263,270,278,285,293,300,308,315,323,330,338,345,353,360,368,375,
+    383,391,399,406,414,422,430,437,445,452,460,468,475,483,490,498,506,
+    513,521,528,536,544,551,559,566,574,582,589,597,604,612,620,627,635,
+    642,650,658,665,673,680,688,695,703,710,718,725,733,740,747,754,761,
+    768,775,782,789,796,804,811,819,826,834,842,850,858,867,875,884};
+}

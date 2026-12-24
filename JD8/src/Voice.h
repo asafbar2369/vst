@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "Memory.h"
+#include "Curves.h"
 #include "pcmInterpolation.h"
 
 namespace j8 {
@@ -9,7 +10,24 @@ inline float limit(float x,float a,float b){return std::clamp(x,a,b);}
 inline float sec(float v){return .001f*std::expm1(std::min(100.f,v)*.1031f);}
 inline float norm(int v){return limit(v*.01f,0,1);}
 inline float bipolar(int v){return limit((v-50)*.02f,-1,1);}
-inline float pitchLevel(int n){float x=bipolar(n);return 24*x*x*x;}
+// Envelope, LFO delay and LFO fade times. Panel value to 10-bit unit is the Roland Cloud table.
+// Unit to seconds is an estimate: exponential, 30 s at the top (manual I-49, I-65, I-80), with
+// the steepness that best followed the decays in Roland's factory preset recordings.
+inline float unitSeconds(int unit){
+    static const auto table=[]{std::array<float,1024> t{};for(int i=0;i<1024;++i)t[i]=30*std::expm1(6.5f*i/1021)/std::expm1(6.5f);return t;}();
+    return table[std::clamp(unit,0,1023)];
+}
+// Six LFO rates measured in those recordings lie within 2% of this law over the same table.
+inline float lfoHz(int rate){
+    static const auto table=[]{std::array<float,101> t{};for(int i=0;i<101;++i)t[i]=std::exp2(curve::LFORates[i]/80.f)/83.3f;return t;}();
+    return table[std::clamp(rate,0,100)];
+}
+// Manual I-48: +50 is one octave up, -50 is three octaves down and only the last steps are steep.
+inline float pitchLevel(int n){
+    if(n<4)return -12-6.f*(4-n);
+    const int d=std::min(50,std::abs(n-50));
+    return std::copysign(12*curve::PitchEnvLevels[d]/511.f,float(n-50));
+}
 // The four VELOCITY CURVE graphs of the JD-800 owner's manual, page I-17, digitised from
 // the printed page (about 3% reading error). Input and output run from 1 to 127.
 inline float velocityCurve(float velocity,int curve){
@@ -37,7 +55,13 @@ struct Envelope {
         if(stage==3)return y=pitch?0:norm(e[8]);
         int i=stage==4?(pitch?7:9):(pitch?4:3)+2*stage;
         float dest=pitch?(stage==1?0:pitchLevel(e[i+1])):(stage==4 && i==9 && isAmp?0:norm(e[i+1]));
-        float time=sec(e[i])*std::exp2(limit((10-e[2])*key/120.f-(stage==0?2*bipolar(e[1])*(velocity-.5f):0),-6,6));
+        static constexpr const int16_t* fe[]={curve::TVFEnvTime1,curve::TVFEnvTime2,curve::TVFEnvTime3,curve::TVFEnvTime4};
+        static constexpr const int16_t* ae[]={curve::TVAEnvTime1,curve::TVAEnvTime2,curve::TVAEnvTime34,curve::TVAEnvTime34};
+        const int16_t* units=pitch?curve::PitchEnvTime:(isAmp?ae:fe)[stage==4?3:stage];
+        // Manual I-46 and I-47: velocity moves T1 only, from no change at velocity 1 to the full
+        // amount at 127, and key follow moves the later times only. The amounts are estimates.
+        const float shift=stage==0?-2*bipolar(e[1])*velocity:(10-e[2])*key/120.f;
+        float time=unitSeconds(units[std::min(100,int(e[i]))])*std::exp2(limit(shift,-6,6));
         frac+=1/std::max(1.f,time*rate);
         if(frac>=1){
             y=from=dest;frac=0;
@@ -49,23 +73,27 @@ struct Envelope {
     bool isAmp=false;
 };
 struct Lfo {
-    float phase=0,last=0,next=0;
+    // plain is the wave without the offset switch, which does not act on the TVA (manual I-25, I-74).
+    float phase=0,last=0,next=0,plain=0;
     float step(const Byte* p,float sr,float age,float sinceOff,Random& rng){
-        float hz=.045f*std::exp2(.09f*p[0]);
-        phase+=hz/sr;
+        phase+=lfoHz(p[0])/sr;
         if(phase>=1){phase-=1;last=next;next=rng.next();}
-        float t=p[1]>=101?sinceOff:age-sec(p[1]);
-        if(t<0)return 0;
-        float f=bipolar(p[2]),fade=f==0?1:limit(t/(.005f+6*f*f),0,1);
+        // Manual I-21 to I-23. Delay 101 is REL: it runs until the key is released. A positive fade
+        // is silent during the delay and then fades in, a negative one is full and then fades out.
+        const float t=p[1]>=101?sinceOff:age-unitSeconds(curve::LFODelay[p[1]]);
+        const int f=int(p[2])-50;
+        const float fade=t<0?0:f==0?1:std::min(1.f,t/(.001f+unitSeconds(curve::LFOFade[std::min(50,std::abs(f))])));
         float x=0;
         switch(p[3]){
-          case 0:x=1-4*std::abs(phase-.5f);break;
+          case 0:x=phase<.25f?4*phase:phase<.75f?2-4*phase:4*phase-4;break;
           case 1:x=2*phase-1;break;
           case 2:x=phase<.5f?1.f:-1.f;break;
           case 3:x=last;break;
           default:x=last+phase*(next-last);
         }
-        return (x+1-int(p[4]))*(f<0?1-fade:fade);
+        const float level=f<0?1-fade:fade;
+        plain=x*level;
+        return (x+1-int(p[4]))*level;
     }
 };
 // The TVF of the JD-800 is a Fujitsu MB87424A (IC22). Its arithmetic follows the MB87424
@@ -173,8 +201,10 @@ struct Voice {
         int delta=key-t[56];
         float dist=float(t[55]==0?std::max(delta,0):t[55]==1?std::max(-delta,0):std::abs(delta));
         float bias=std::exp2(limit(dist*(t[57]-10)/120.f,-8,2));
-        float am=limit(1+bipolar(t[59])*c.pressure+bipolar(t[61])*l[t[60]&1],0,2);
-        return y*amp*amp*bias*norm(t[58])*am*c.gain*c.expression;
+        // Manual I-71 and I-72: neither the bias nor pressure takes the level past 100.
+        const float level=limit(bias*norm(t[58])*std::max(0.f,1+bipolar(t[59])*c.pressure),0,1);
+        const float am=limit(1+bipolar(t[61])*lfo[t[60]&1].plain,0,2);
+        return y*amp*amp*level*am*c.gain*c.expression;
     }
 };
 }

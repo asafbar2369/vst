@@ -52,7 +52,7 @@ struct Engine {
             if(patch[30] && (!patch[31] || held) && ch.previous>=0)v.glide=float(ch.previous-key);
             for(int i=0;i<2;++i){
                 auto& l=v.lfo[i];l.last=rng.next();l.next=rng.next();
-                if(!t[7+6*i])l.phase=float(std::fmod(double(samples)*.045*std::exp2(.09*t[2+i*6])/rate,1.));
+                if(!t[7+6*i])l.phase=float(std::fmod(double(samples)*lfoHz(t[2+i*6])/rate,1.));
             }
         }
         ch.previous=key;

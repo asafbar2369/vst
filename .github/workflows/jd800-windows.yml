@@ -29,7 +29,7 @@ jobs:
           if (!(Test-Path $dll)) { throw 'VST3 missing' }
           Get-Item $dll | Select-Object Length
           Get-FileHash $dll
-          Copy-Item JD8/LICENSE, JD8/Gearmulator-LICENSE.md, JD8/README.md (Split-Path $env:BUNDLE)
+          Copy-Item JD8/LICENSE, JD8/Gearmulator-LICENSE.md, JD8/JDTools-LICENSE.md, JD8/README.md (Split-Path $env:BUNDLE)
       - uses: actions/upload-artifact@v4
         with:
           name: Roland-JD-800-ROM-free-Windows-x64
