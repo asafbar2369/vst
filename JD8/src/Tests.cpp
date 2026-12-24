@@ -110,12 +110,12 @@ int main(int argc,char** argv){
              <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<" s\n";
     CHECK(sounding==64);
     // v0.5 baseline: new envelope and LFO laws, so the value moved from 3892.61 on purpose.
-    if(argc>1) CHECK(std::abs(aggregate-3824.48)<3.0);
+    if(argc>1) CHECK(std::abs(aggregate-3596.86)<3.0);
     // Envelope and LFO rules from the owner's manual; page numbers are in Voice.h.
     {
         CHECK(pitchLevel(50)==0 && std::abs(pitchLevel(100)-12)<1.e-4f && std::abs(pitchLevel(0)+36)<1.e-4f);
         for(int i=1;i<=100;++i)CHECK(pitchLevel(i)>=pitchLevel(i-1) && lfoHz(i)>=lfoHz(i-1));
-        CHECK(std::abs(unitSeconds(1021)-30)<.01f && unitSeconds(0)==0);
+        CHECK(std::abs(unitSeconds(1021)-40.6f)<.1f && unitSeconds(0)==0);
         // Frames until the attack ends, for a time sensitivity, a key follow setting, a key and a velocity.
         auto attack=[](int sense,int follow,float key,float velocity){
             Byte p[10]={50,Byte(sense),Byte(follow),50,100,50,50,50,50,50};
@@ -135,23 +135,56 @@ int main(int argc,char** argv){
     }
     for(auto pt:std::array<std::pair<int,float>,6>{{{0,.0001f},{49,.005f},{59,.010f},{89,.040f},{105,.2f},{125,.6f}}})
         CHECK(std::abs(FX::tapTime(pt.first)-pt.second)<1.e-6f);
-    // Velocity graphs, manual I-17: rising, 1 stays 1, 127 stays 127, curve 1 closed at 64.
+    // Velocity curves: rising, 1 stays 1, 127 stays 127.
     for(int curve=0;curve<4;++curve){
         CHECK(velocityCurve(1/127.f,curve)<1.e-6f && std::abs(velocityCurve(1,curve)-1)<1.e-6f);
         for(int i=2;i<=127;++i)CHECK(velocityCurve(i/127.f,curve)>=velocityCurve((i-1)/127.f,curve));
     }
-    CHECK(velocityCurve(64/127.f,0)<.02f && velocityCurve(105/127.f,0)==1 && velocityCurve(112/127.f,1)==1);
+    CHECK(velocityCurve(40/127.f,0)<.01f && velocityCurve(112/127.f,1)==1);
+    // Level measurements of the Roland Cloud plug-in: times in ms, and 10 ms is their resolution.
+    // Release: time to 6, 20 and 40 dB below the level just before note off, from the curves averaged
+    // over 90 ms. The measured notes had decayed to envelope position 97 by then.
+    {
+        auto gain=[](const Envelope& e){return 20*std::log10(std::max(1.e-9f,table(measured::amplitude,e.y)));};
+        auto time=[&](bool release,int value,float level){
+            Byte e[]{50,50,10,Byte(release?0:value),100,0,100,0,Byte(release?97:100),Byte(value)};
+            Envelope a;a.isAmp=true;
+            if(release){for(int i=0;i<200;++i)a.step(e,1000,0,1);a.release();}
+            const float from=release?gain(a):0;
+            int ms=0;for(;ms<60000;++ms){a.step(e,1000,0,1);if(release?gain(a)<=from+level:gain(a)>=level)break;}
+            return float(ms);
+        };
+        float worst=0;
+        const auto near=[&](float ours,float ref){const float d=std::max(0.f,std::abs(ours-ref)-15)/ref;worst=std::max(worst,d);};
+        static constexpr int release[][4]={{75,398,1290,2724},{85,923,3015,6361},{90,1422,4642,9795},{95,2182,7149,15054},{98,2860,9323,19663},{100,3410,11105,23453}};
+        for(auto& r:release){near(time(true,r[0],-6),r[1]);near(time(true,r[0],-20),r[2]);near(time(true,r[0],-40),r[3]);}
+        static constexpr int attack[][3]={{75,150,540},{85,330,1220},{90,540,1900},{95,800,2950},{98,1040,3760},{100,1220,4360}};
+        for(auto& r:attack){near(time(false,r[0],-20),r[1]);near(time(false,r[0],-6),r[2]);}
+        std::cout<<"Measured TVA times, worst error "<<100*worst<<"%\n";CHECK(worst<.1f);
+        // Corner of the TVF at resonance 0 for cutoff 40, 60 and 80.
+        static constexpr float corner[][2]={{40,144},{60,648},{80,2867}};
+        for(auto& c:corner)CHECK(std::abs(Filter::cutoff(Filter::octaves*.01f*c[0])*44100/(2*pi)/c[1]-1)<.05f);
+    }
     // TVF: open and undamped it is a wire, LPF passes DC, HPF blocks it, no setting blows up.
     {
         Filter wire;float worst=0,in=0;Random noise;
         for(int i=0;i<4000;++i){const float previous=in;in=.5f*noise.next();
-            worst=std::max(worst,std::abs(wire.run(in,Filter::cutoff(100,0),Filter::damping(0),2)-(i?previous:0)));}
+            worst=std::max(worst,std::abs(wire.run(in,std::min(Filter::ceiling(1),Filter::cutoff(Filter::octaves)),Filter::damping(0),2)-(i?previous:0)));}
         std::cout<<"Open TVF error "<<worst<<"\n";CHECK(worst<1.e-5f);
+        int settled=0;
         for(int res:{0,50,100})for(int cut=0;cut<=100;cut+=10){
             Filter lp,hp;float a=0,b=0;
-            for(int i=0;i<200000;++i){a=lp.run(.2f,Filter::cutoff(cut,0),Filter::damping(res),2);b=hp.run(.2f,Filter::cutoff(cut,0),Filter::damping(res),0);}
+            const float d=Filter::damping(res),f=std::min(Filter::ceiling(d),Filter::cutoff(Filter::octaves*.01f*cut));
+            float peak=0;const int n=2000000;
+            for(int i=0;i<n;++i){a=lp.run(.2f,f,d,2);b=hp.run(.2f,f,d,0);peak=std::max({peak,std::abs(a),std::abs(b)});}
+            // A resonant step response stays below 2.5 times the step at every setting. Low cutoff at extreme resonance rings for
+            // longer than this run, so only the bound applies there.
+            CHECK(peak<.51f);
+            if(n*f*d<24)continue;
+            ++settled;
             CHECK(std::abs(a-.2f)<1.e-3f && std::abs(b)<1.e-3f);
         }
+        std::cout<<"TVF bounded at 33 settings, DC exact at "<<settled<<"\n";CHECK(settled>=26);
     }
     // Rate converter: level and pitch kept, images and aliases far down, silent wire at 44.1 kHz.
     if(argc>1)for(double host:{44100.,48000.,88200.,96000.}){

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 set(J8_DIR "${CMAKE_CURRENT_LIST_DIR}")
 lemus_machine(jd800 instrument)
-lemus_plugin(jd800 NAME "ro-digital-j8" CODE J8lm VERSION 0.6.0 STAGE alpha STANDALONE MIDI_OUT
+lemus_plugin(jd800 NAME "ro-digital-j8" CODE J8lm VERSION 0.7.0 STAGE alpha STANDALONE MIDI_OUT
  DESCRIPTION "Independent JD-800 research instrument")
 set(LEMUS_PLUGIN_jd800_NAME "Roland JD-800")
 if(J8_PRIVATE)

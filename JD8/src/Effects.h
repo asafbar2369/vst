@@ -284,8 +284,9 @@ struct FX {
         switch(effect){
           case 'D': {
             for(int i=0;i<3;++i)x=s.shape[i].run(x);
-            // The drive word spans 0.1 to 1. Input gain and clip curve are estimates.
-            x*=40*(.1f+.9f*norm(p[61]));
+            // The drive word spans 0.1 to 1. The input gain fits three distorted presets of the
+            // Roland Cloud plug-in, the clip curve is an estimate.
+            x*=250*(.1f+.9f*norm(p[61]));
             x=p[60]<3?std::tanh(x):limit(x,-1,1);
             for(int i=3;i<6;++i)x=s.shape[i].run(x);
             return x*level(p[62])*(1/9.f);
@@ -307,7 +308,8 @@ struct FX {
         const float lfo=triangle(chor),wait=tapTime(std::min(99,int(p[86]))),swing=.0035f*depth(p[85]);
         const float a=mod.tap(sr*(wait+swing*(1+lfo))),b=mod.tap(sr*(wait+swing*(1-lfo)));
         mod.push(in+limit((p[87]-49)*.02f,-.98f,.98f)*b);
-        l=level(p[88])*a;r=level(p[88])*b;
+        // .53 fits the stereo width and spectrum of the Roland Cloud presets.
+        l=.53f*level(p[88])*a;r=.53f*level(p[88])*b;
     }
     void delay(float in,const Patch& p,float& l,float& r){
         const float a=echo.tap(sr*tapTime(p[77]));

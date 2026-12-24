@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-param([string]$Rom,[string]$Juce,[switch]$ConfigureOnly)
+param([string]$Rom,[string]$Bank,[string]$Juce,[switch]$ConfigureOnly)
 $ErrorActionPreference='Stop'
+# -Bank replaces the 64 patches of the ROM in a private build with a SysEx bank dump of your own.
+if($Bank){
+ if(!$Rom){throw '-Bank needs -Rom'}
+ $Bank=(Resolve-Path $Bank).Path
+ if((Get-Item $Bank).Length -ne 25536){throw 'Expected a bank dump of 96 DT1 messages, 25536 bytes'}
+}
 $root=Split-Path $PSScriptRoot -Parent
 Set-Location $root
 function Confirm-Exit { if($LASTEXITCODE -ne 0){ throw "Build step failed $LASTEXITCODE" } }
@@ -121,5 +127,6 @@ cmake --build $out --config Release --target j8test
 Confirm-Exit
 if($Rom){ & "./$out/Release/j8test.exe" $private }else{ & "./$out/Release/j8test.exe" }
 Confirm-Exit
+if($Bank){Copy-Item -LiteralPath $Bank -Destination "$private/bank.syx"}
 cmake --build $out --config Release --target plugin_jd800_VST3 plugin_jd800_Standalone -- /m:1 /p:CL_MPCount=3
 Confirm-Exit

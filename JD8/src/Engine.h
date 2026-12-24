@@ -174,7 +174,7 @@ struct Engine {
             ch.bend=limit(ch.bend+bender,-1,1);
             ch.mod=std::max(ch.mod,wheel);
         }
-        return v.tick(source(v),ch,rate,rng)*.16f;
+        return v.tick(source(v),ch,rate,rng)*.26f;
     }
     // direct: the DIRECT OUT pair, if something is plugged into it.
     void step(float& left,float& right,float* direct=nullptr){
@@ -182,7 +182,7 @@ struct Engine {
         if(direct)direct[0]=direct[1]=0;
         if(multi.on)mix(left,right,direct);
         else{
-            for(auto& v:voices)if(v.wave)left+=voice(v)*norm(patch[16]);
+            for(auto& v:voices)if(v.wave)left+=voice(v)*square(norm(patch[16]));
             right=left;
             fx.tick(left,right,patch,system.data()+4);
         }
@@ -216,7 +216,7 @@ struct Engine {
         };
         for(int i=0;i<5;++i){
             const Byte* part=set+6*i;
-            float x=synth[i]*norm(multi.patch[i][16])*norm(part[0]);
+            float x=synth[i]*square(norm(multi.patch[i][16]))*norm(part[0]);
             for(auto& b:partBand[i])x=b.run(x);
             float l=0,r=0;balance(x,part[1],l,r);out(l,r,part[3]!=0);
             if(part[4] && !part[3])send[part[4]-1]+=x*FX::level(part[5]);

@@ -9,12 +9,56 @@ constexpr float pi=3.14159265f;
 inline float limit(float x,float a,float b){return std::clamp(x,a,b);}
 inline float sec(float v){return .001f*std::expm1(std::min(100.f,v)*.1031f);}
 inline float norm(int v){return limit(v*.01f,0,1);}
+inline float square(float x){return x*x;}
 inline float bipolar(int v){return limit((v-50)*.02f,-1,1);}
+// Three laws read from level measurements of the Roland Cloud JD-800 plug-in (software, not the
+// hardware). docs/ROLAND-CLOUD.md gives the method and the fit.
+// amplitude: gain against the TVA envelope position, 0 to 100.
+// attack: envelope position against the fourth root of the part of T1 that has passed.
+// velocity: VELOCITY CURVE 1 against velocity 1 to 127.
+namespace measured {
+inline constexpr float amplitude[]={
+    0,2.376e-06f,8.954e-06f,1.904e-05f,3.233e-05f,4.928e-05f,6.957e-05f,9.374e-05f,.000122f,
+    .000156f,.0001951f,.0002411f,.0002925f,.0003516f,.0004205f,.000495f,.000581f,.0006734f,
+    .0007775f,.0008942f,.001017f,.001153f,.001296f,.00146f,.001633f,.001814f,.002015f,.002225f,
+    .002465f,.002706f,.002964f,.003253f,.003562f,.003902f,.004238f,.004613f,.00503f,.005483f,
+    .005973f,.006454f,.007006f,.007618f,.008267f,.008958f,.009678f,.01052f,.01142f,.01233f,
+    .01331f,.01441f,.01564f,.01689f,.01825f,.01974f,.02133f,.02311f,.02487f,.02692f,.0291f,
+    .03154f,.03406f,.03669f,.03985f,.04314f,.04663f,.05053f,.05464f,.05929f,.06437f,.06961f,
+    .0756f,.08254f,.08954f,.0976f,.1064f,.1157f,.1268f,.1378f,.151f,.1646f,.1801f,.1976f,
+    .2156f,.2378f,.2594f,.2841f,.312f,.34f,.3742f,.4079f,.4467f,.4878f,.5313f,.5811f,.6287f,
+    .6814f,.7366f,.796f,.8596f,.9271f,1};
+inline constexpr float attack[]={
+    0,4.016e-06f,6.426e-05f,.0003253f,.001028f,.00251f,.005205f,.009643f,.01645f,.02635f,
+    .04016f,.0588f,.08328f,.1147f,.1564f,.1938f,.2468f,.3023f,.3588f,.4133f,.4652f,.5152f,
+    .5611f,.6042f,.6435f,.6792f,.7117f,.7407f,.767f,.791f,.812f,.8315f,.849f,.865f,.8791f,
+    .8922f,.9035f,.914f,.9232f,.9311f,.9387f,.9455f,.9512f,.9565f,.9614f,.9659f,.9697f,
+    .973f,.976f,.9789f,.9814f,.9835f,.9855f,.9872f,.9888f,.9903f,.9919f,.993f,.9941f,.9951f,
+    .9959f,.9968f,.9979f,.9989f,1};
+inline constexpr float velocity[]={
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,.0117f,.0117f,.0117f,.0117f,.032f,.032f,.032f,.032f,
+    .0515f,.0515f,.0515f,.0515f,.0699f,.0699f,.087f,.087f,.105f,.105f,.105f,.123f,.123f,
+    .138f,.138f,.138f,.155f,.168f,.168f,.168f,.182f,.198f,.198f,.212f,.212f,.226f,.226f,
+    .238f,.238f,.238f,.251f,.264f,.287f,.287f,.3f,.309f,.309f,.322f,.331f,.342f,.354f,
+    .365f,.374f,.394f,.421f,.437f,.447f,.453f,.469f,.486f,.503f,.509f,.516f,.54f,.551f,
+    .558f,.572f,.602f,.624f,.635f,.647f,.662f,.682f,.698f,.714f,.735f,.756f,.772f,.794f,
+    .811f,.838f,.897f,1};
+}
+template<int N> float table(const float(&t)[N],float x){
+    x=limit(x,0,1)*(N-1);
+    const int i=std::min(N-2,int(x));
+    return t[i]+(t[i+1]-t[i])*(x-i);
+}
+// Signed panel depth through one of the plug-in's tables, 1 at full depth.
+inline float depth(const int16_t(&t)[51],int v){
+    return std::copysign(float(t[std::min(50,std::abs(v-50))])/t[50],float(v-50));
+}
 // Envelope, LFO delay and LFO fade times. Panel value to 10-bit unit is the Roland Cloud table.
-// Unit to seconds is an estimate: exponential, 30 s at the top (manual I-49, I-65, I-80), with
-// the steepness that best followed the decays in Roland's factory preset recordings.
+// Unit to seconds is exponential with 41 s at the top. It follows the T1 and T4 times measured on
+// the Roland Cloud plug-in.
 inline float unitSeconds(int unit){
-    static const auto table=[]{std::array<float,1024> t{};for(int i=0;i<1024;++i)t[i]=30*std::expm1(6.5f*i/1021)/std::expm1(6.5f);return t;}();
+    static const auto table=[]{std::array<float,1024> t{};for(int i=0;i<1024;++i)t[i]=.2475f*std::expm1(.005f*i);return t;}();
     return table[std::clamp(unit,0,1023)];
 }
 // Six LFO rates measured in those recordings lie within 2% of this law over the same table.
@@ -29,7 +73,8 @@ inline float pitchLevel(int n){
     return std::copysign(12*curve::PitchEnvLevels[d]/511.f,float(n-50));
 }
 // The four VELOCITY CURVE graphs of the JD-800 owner's manual, page I-17, digitised from
-// the printed page (about 3% reading error). Input and output run from 1 to 127.
+// the printed page (about 3% reading error). Input and output run from 1 to 127. Curve 1 is
+// replaced by the measured one, which rises later than the printed graph.
 inline float velocityCurve(float velocity,int curve){
     static constexpr float x[]={1,16,32,48,64,72,80,88,96,100,105,112,120,127};
     static constexpr float y[4][14]={
@@ -37,8 +82,9 @@ inline float velocityCurve(float velocity,int curve){
         {1,8,15,25,40,50,62,78,97,105,115,127,127,127},
         {1,3,10,17,27,33,40,49,60,66,74,87,108,127},
         {1,1,1,2,6,9,12,17,23,28,35,53,88,127}};
-    const auto& c=y[std::clamp(curve,0,3)];
     const float v=limit(velocity*127,1,127);
+    if(curve<=0)return table(measured::velocity,(v-1)/126);
+    const auto& c=y[std::clamp(curve,0,3)];
     int i=1;while(i<13 && v>x[i])++i;
     return (c[i-1]+(c[i]-c[i-1])*(v-x[i-1])/(x[i]-x[i-1])-1)/126;
 }
@@ -70,7 +116,7 @@ struct Envelope {
             y=from=dest;frac=0;
             stage=stage==4?5:stage+1;
             if(pitch && stage==2)stage=3;
-        }else y=from+(dest-from)*frac;
+        }else y=from+(dest-from)*(!pitch && stage==0?table(measured::attack,std::sqrt(std::sqrt(frac))):frac);
         return y;
     }
     // NO SUSTAIN of a Special Setup key: T4 follows T3 without waiting for the key (manual II-19).
@@ -107,13 +153,19 @@ struct Lfo {
 // emulation in Gearmulator, custom_chips/tvf, GPLv3: one pass per 44.1 kHz frame, every state
 // saturating at 24 bits. Coefficients are linear, f is Q14 and damping Q12, and
 // f = damping = 1 passes the input through unchanged. The chip gives the structure only.
-// Estimates: how panel values map to f and damping, and 6 dB of room above a full-scale
-// sample. Manual I-54 expects distortion at extreme resonance only.
+// How panel values map to f and damping, and the ceiling of f, are fitted to the filter
+// measurements of the Roland Cloud plug-in. The 6 dB of room above a full-scale sample is an
+// estimate. Manual I-54 expects distortion at extreme resonance only.
 struct Filter {
-    static constexpr float octaves=7,full=2;
+    static constexpr float octaves=10.78f,full=2;
     float low=0,band=0;
-    static float cutoff(float value,float octave){return std::exp2(limit(octaves*(.01f*value-1)+octave,-13,0));}
-    static float damping(int resonance){return std::exp2(-4.2f*norm(resonance));}
+    // swept is in octaves above cutoff 0.
+    static float cutoff(float swept){return std::exp2(limit(swept-9.914f,-13,2));}
+    static float ceiling(float damp){return 1.5f-.5f*damp;}
+    static float damping(int resonance){
+        static constexpr float d[]={0,.6f,1.2f,1.8f,2.4f,3,3.6f,4.2f,4.8f,6,10};
+        return std::exp2(-table(d,resonance*.01f));
+    }
     float run(float x,float f,float damp,int mode){
         auto word=[](float v){return limit(v,-full,full);};
         low=word(low+f*band);
@@ -197,12 +249,13 @@ struct Voice {
         auto sens=[&](int i){return limit(1.f-std::abs(bipolar(t[i]))*(t[i]>=50?1.f-v:v),0,1);};
         float pitch=pe.step(t+27,sr,xkey,v,true)*sens(27);
         float cutoff=fe.step(t+44,sr,xkey,v)*sens(44);
-        float amp=ae.step(t+62,sr,xkey,v)*sens(62);
+        // The .91 and the exponent follow from the 18 dB range measured at VELOCITY SENS +37.
+        float amp=table(measured::amplitude,ae.step(t+62,sr,xkey,v))*std::pow(1-.91f*(1-sens(62)),1.73f);
         if(ae.stage==5){wave=nullptr;return 0;}
         float l[2]={lfo[0].step(t+2,sr,age,off,r),lfo[1].step(t+8,sr,age,off,r)};
         age+=1/sr;if(off>=0)off+=1/sr;
         auto routed=[&](int a){return l[t[a]<50]*std::abs(bipolar(t[a]));};
-        pitch+=2*(bipolar(t[23])*l[0]+bipolar(t[24])*l[1]+c.mod*routed(25)+c.pressure*routed(26));
+        pitch+=2*(depth(curve::PitchToLFOSens,t[23])*l[0]+depth(curve::PitchToLFOSens,t[24])*l[1]+c.mod*routed(25)+c.pressure*routed(26));
         if(t[21])pitch+=c.bend*(c.bend<0?p.bend[0]:p.bend[1]);
         if(t[22])pitch+=c.pressure*(int(p.bend[2])-14);
         static constexpr int tracking[]={-100,-50,-20,-10,-5,0,5,10,20,50,98,99,100,101,102,150,200};
@@ -212,20 +265,22 @@ struct Voice {
         double speed=wave->hz/sr*std::exp2(limit((key-wave->root+pitch)/12.f,-12,12));
         float s=sample(speed);
         float kf=(t[39]-10)*(t[39]<=10?.1f:.05f);
-        float mod=4*bipolar(t[40])*c.pressure+4*lfo[t[41]&1].filter(bipolar(t[42]));
+        float mod=4*bipolar(t[40])*c.pressure+7.84f*lfo[t[41]&1].filter(depth(curve::TVFToLFOSens,t[42]));
         // Manual I-55 and I-59: neither the envelope nor pressure takes the cutoff past setting 100,
-        // where the filter is open. The envelope depth of 9 octaves is an estimate.
-        const float swept=limit(Filter::octaves*.01f*t[37]+9*bipolar(t[43])*cutoff,0,Filter::octaves);
+        // where the filter is open. The 11.8 octaves of full envelope depth and the 7.84 of
+        // LFO depth fit the 64 presets of the Roland Cloud plug-in best, with the settings it shows.
+        const float swept=limit(Filter::octaves*.01f*t[37]+11.8f*bipolar(t[43])*cutoff,0,Filter::octaves);
         // Off the native rate, which only the tests use, f keeps the cutoff in Hz.
-        const float f=std::min(1.f,Filter::cutoff(0,swept+kf*xkey/12+mod)*44100/sr);
-        float y=tvf.run(s,f,Filter::damping(t[38]),t[36]);
+        const float damp=Filter::damping(t[38]);
+        const float f=std::min(Filter::ceiling(damp),Filter::cutoff(swept+kf*xkey/12+mod)*44100/sr);
+        float y=tvf.run(s,f,damp,t[36]);
         int delta=key-t[56];
         float dist=float(t[55]==0?std::max(delta,0):t[55]==1?std::max(-delta,0):std::abs(delta));
         float bias=std::exp2(limit(dist*(t[57]-10)/120.f,-8,2));
         // Manual I-71 and I-72: neither the bias nor pressure takes the level past 100.
-        const float level=limit(bias*norm(t[58])*std::max(0.f,1+bipolar(t[59])*c.pressure),0,1);
-        const float am=limit(1+bipolar(t[61])*lfo[t[60]&1].plain,0,2);
-        return y*amp*amp*level*am*c.gain*c.expression;
+        const float full=norm(t[58]),level=limit(bias*full*std::sqrt(full)*std::max(0.f,1+bipolar(t[59])*c.pressure),0,1);
+        const float am=limit(1+depth(curve::TVAToLFOSens,t[61])*lfo[t[60]&1].plain,0,2);
+        return y*amp*level*am*c.gain*c.expression;
     }
 };
 }
