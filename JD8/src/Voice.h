@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "Memory.h"
+#include "pcmInterpolation.h"
 
 namespace j8 {
 constexpr float pi=3.14159265f;
@@ -65,7 +66,7 @@ struct Filter {
     }
 };
 struct Channel {
-    float bend=0,mod=0,pressure=0,gain=1,expression=1,pan=.5f;
+    float bend=0,mod=0,pressure=0,gain=1,expression=1,pan=.5f,tuning=0;
     bool hold=false;
     int previous=-1;
 };
@@ -83,8 +84,27 @@ struct Voice {
     float sample(double step){
         auto& w=*wave;
         int size=int(w.data.size()),i=int(pos);
-        int next=i+1<size?i+1:w.loop<0?i:w.reverseLoop?std::max(0,i-1):w.loop;
-        float y=w.data[i]+float(pos-i)*(w.data[next]-w.data[i]);
+        // Apply JADE's 3 delta weights to reconstructed samples. At the
+        // loop seam, use the next region sample, never a neighbouring wave.
+        const auto& coeff=pcmInterpolation::interpolationCoefficients;
+        const int phase=std::min(127,int((pos-i)*128));
+        const int lo=w.loop<0?0:w.loop;
+        auto read=[&](int at){
+            if(at<0)return 0.f;
+            if(at<lo && wrapped && !w.reverseLoop)at=size-1;
+            if(at>=size){
+                if(w.loop<0)return w.data.back();
+                if(w.reverseLoop)at=std::max(lo,2*size-2-at);
+                else at=lo+(at-size)%(size-lo);
+            }
+            return w.data[at];
+        };
+        float y=read(i-1),lastSample=y;
+        for(int tap=0;tap<3;++tap){
+            float z=read(i+tap);
+            y=limit(y+(z-lastSample)*(coeff[tap][phase]/4096.f),-1.f,.99998474f);
+            lastSample=z;
+        }
         pos+=(back?-1:1)*step*(wrapped?w.loopTune:1);
         if(w.loop<0){if(pos>=size)wave=nullptr;}
         else if(w.reverseLoop && size-1>w.loop){
@@ -116,13 +136,13 @@ struct Voice {
         if(t[22])pitch+=c.pressure*(int(p[27])-14);
         static constexpr int tracking[]={-100,-50,-20,-10,-5,0,5,10,20,50,98,99,100,101,102,150,200};
         pitch+=xkey*(tracking[std::min(16,int(t[20]))]*.01f-1)+int(t[17])-48+(int(t[18])-50)*.01f+detune;
-        pitch+=glide;
+        pitch+=glide+c.tuning;
         glide*=1-std::min(1.f,4/(sr*std::max(.001f,sec(p[32]))));
         double speed=wave->hz/sr*std::exp2(limit((key-wave->root+pitch)/12.f,-12,12));
         float s=sample(speed);
         float kf=(t[39]-10)*(t[39]<=10?.1f:.05f);
         float mod=7*bipolar(t[43])*cutoff+4*bipolar(t[40])*c.pressure+4*bipolar(t[42])*l[t[41]&1];
-        float fc=15*std::exp2(limit(.104f*t[37]+kf*xkey/12+mod,-4,13));
+        float fc=52*std::exp2(limit(.09f*t[37]+kf*xkey/12+mod,-4,13));
         float y=tvf.run(s,fc,1.5f*std::exp2(-4.2f*norm(t[38])),sr,t[36]);
         int delta=key-t[56];
         float dist=float(t[55]==0?std::max(delta,0):t[55]==1?std::max(-delta,0):std::abs(delta));

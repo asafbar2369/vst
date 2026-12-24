@@ -30,6 +30,8 @@ static constexpr const char* toneNames[]={
 };
 static_assert(std::size(commonNames)==80 && std::size(toneNames)==72);
 static int maximum(int i){
+    if(i==385)return 200;
+    if(i==386)return 100;
     if(i==384)return 63;
     if(i>=96){
         switch((i-96)%72){
@@ -56,11 +58,15 @@ static int maximum(int i){
       case 36:case 39:case 41:return 30;
       case 37:case 92:return 16;case 38:return 4;
       case 50:return 23;case 51:return 5;case 60:return 6;case 74:return 2;
+      case 64:case 84:case 86:case 93:return 99;
+      case 83:case 87:return 98;
       case 77:case 79:case 81:return 125;case 89:return 9;case 90:return 120;
       default:return 100;
     }
 }
 static String label(int i){
+    if(i==385)return "Master tune";
+    if(i==386)return "Master volume";
     if(i==384)return "Patch slot";
     if(i<96)return commonNames[i-16];
     int a=(i-96)%72;
@@ -68,6 +74,7 @@ static String label(int i){
 }
 struct Store {
     std::atomic<int> slot{0};
+    std::atomic<int> tune{100},volume{100};
     std::atomic<Byte> cells[64][384]{};
     std::atomic<unsigned> resetID{0};
     void put(int n,const Patch& data){
@@ -78,7 +85,7 @@ struct Store {
     }
     Bank snapshot()const{Bank b{};for(int n=0;n<64;++n)get(n,b[n]);return b;}
     void load(const Bank& b){for(int n=0;n<64;++n)put(n,b[n]);++resetID;}
-    int read(int i)const{return i==384?slot.load():int(cells[slot.load()][i].load());}
+    int read(int i)const{return i==386?volume.load():i==385?tune.load():i==384?slot.load():int(cells[slot.load()][i].load());}
     String name(int n)const{
         Patch p;get(n,p);return String::fromUTF8((const char*)p.data(),16).trim();
     }
@@ -91,10 +98,16 @@ struct Param final: AudioProcessorParameterWithID {
     void setValue(float v)override{
         if(!std::isfinite(v))return;
         int x=roundToInt(jlimit(0.f,1.f,v)*top);
-        if(index==384)store.slot=x;
-        else store.cells[store.slot.load()][index]=Byte(x);
+        if(index==386)store.volume=x;
+        else if(index==385)store.tune=x;
+        else if(index==384)store.slot=x;
+        else {
+            auto& row=store.cells[store.slot.load()];
+            if(index>=96 && index<384 && (index-96)%72==16)row[index-2]=row[index-1]=0;
+            row[index]=Byte(x);
+        }
     }
-    float getDefaultValue()const override{return index==384?0:normed(initial()[index]);}
+    float getDefaultValue()const override{return index>384?normed(100):index==384?0:normed(initial()[index]);}
     int getNumSteps()const override{return top+1;}
     bool isDiscrete()const override{return true;}
     String getText(float v,int)const override{return String(roundToInt(v*top));}
@@ -121,7 +134,9 @@ public:
             updateHostDisplay(AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true));
         }
     }
-    std::array<Param*,385> par{};
+    std::array<Param*,387> par{};
+    std::atomic<float> peakL{0},peakR{0};
+    float gain=1;
     MidiKeyboardState keys;
     std::atomic<int> leverX{0},leverY{0};
     bool ready=false;
@@ -142,9 +157,9 @@ public:
         ready=e.waves.ready();
 #endif
         factory=b;store.load(b);
-        for(int i=16;i<=384;++i)if(label(i).isNotEmpty())addParameter(par[i]=new Param(store,i));
+        for(int i=16;i<=386;++i)if(label(i).isNotEmpty())addParameter(par[i]=new Param(store,i));
     }
-    const String getName()const override{return "JD-800 Research";}
+    const String getName()const override{return "Roland JD-800";}
     bool acceptsMidi()const override{return true;}
     bool producesMidi()const override{return false;}
     bool isMidiEffect()const override{return false;}
@@ -160,7 +175,7 @@ public:
         auto a=s.paddedRight(' ',16);
         for(int i=0;i<16;++i)store.cells[n][i]=Byte(jlimit(32,126,int(a[i])));
     }
-    void prepareToPlay(double sr,int)override{e.prepare(float(sr));last=-1;keys.reset();}
+    void prepareToPlay(double sr,int)override{e.prepare(float(sr));last=-1;keys.reset();gain=store.volume.load()*.01f;}
     void releaseResources()override{e.reset();}
     void sync(){
         int n=store.slot;unsigned ver=store.resetID;
@@ -174,9 +189,14 @@ public:
         sync();int j=0;
         e.bender=leverX.load()/8192.f;
         e.wheel=leverY.load()/127.f;
+        const float target=store.volume.load()*.01f;
+        e.tuning=(store.tune.load()-100)*.01f;
+        const float smoothing=1-std::exp(-1.f/(.006f*e.rate));
         auto fill=[&](int end){
             for(;j<end;++j){
                 float a,d;e.step(a,d);
+                gain+=(target-gain)*smoothing;
+                a*=gain;d*=gain;
                 if(b.getNumChannels()>1){b.setSample(0,j,a);b.setSample(1,j,d);}
                 else b.setSample(0,j,(a+d)*.5f);
             }
@@ -195,20 +215,27 @@ public:
             }
         }
         fill(b.getNumSamples());midi.clear();
+        const float decay=std::exp(-float(b.getNumSamples())/(e.rate*.22f));
+        peakL=std::max(peakL.load()*decay,b.getMagnitude(0,0,b.getNumSamples()));
+        peakR=std::max(peakR.load()*decay,b.getMagnitude(b.getNumChannels()-1,0,b.getNumSamples()));
     }
     void getStateInformation(MemoryBlock& out)override{
         auto b=store.snapshot();
-        Byte h[]={'J','D','8',1,Byte(store.slot.load())};
+        Byte h[]={'J','D','8',2,Byte(store.slot.load()),Byte(store.tune.load()),Byte(store.volume.load())};
         out.replaceAll(h,sizeof h);out.append(b.data(),sizeof b);
     }
     void setStateInformation(const void* ptr,int n)override{
         auto* p=(const Byte*)ptr;
-        if(!p || n!=5+int(sizeof(Bank)) || std::memcmp(p,"JD8\1",4) || p[4]>63)return;
-        Bank b{};std::memcpy(b.data(),p+5,sizeof b);
+        if(!p || n<5 || std::memcmp(p,"JD8",3) || (p[3]!=1 && p[3]!=2) || p[4]>63)return;
+        int size=p[3]==1?5:7;
+        if(n!=size+int(sizeof(Bank)) || (size==7 && (p[5]>200 || p[6]>100)))return;
+        Bank b{};std::memcpy(b.data(),p+size,sizeof b);
         for(auto& patch:b)for(auto v:patch)if(v>127)return;
+        store.tune=size==7?p[5]:100;store.volume=size==7?p[6]:100;
         store.slot=p[4];store.load(b);
     }
 };
+#include "Design.h"
 #include "Panel.h"
 AudioProcessorEditor* Instrument::createEditor(){return new Panel(*this);}
 }
@@ -226,4 +253,3 @@ const MachineInfo& jd800(){
     return info;
 }
 }
-

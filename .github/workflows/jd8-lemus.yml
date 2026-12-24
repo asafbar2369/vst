@@ -19,6 +19,6 @@ jobs:
       - name: Check Windows bundle
         shell: pwsh
         run: |
-          $p = 'JD8/build/plugin_jd800_artefacts/Release/VST3/ro-digital-j8.vst3/Contents/x86_64-win/ro-digital-j8.vst3'
+          $p = 'JD8/build/plugin_jd800_artefacts/Release/VST3/Roland JD-800.vst3/Contents/x86_64-win/Roland JD-800.vst3'
           if (!(Test-Path $p)) { throw "VST3 missing" }
           Get-FileHash $p

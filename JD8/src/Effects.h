@@ -42,13 +42,14 @@ struct FX {
     struct Lane {
         Band bands[9];
         float all[6]{},previous=0,low=0,damp[4]{};
-        Delay echo,mod,pre,room[4];
+        Delay echo,mod,pre,room[4],gate;
     } lr[2];
     void prepare(float rate){
         sr=rate;refresh=0;ph=chor=0;
         for(auto& s:lr){
             s=Lane{};
             s.echo.prepare(int(sr*1.2f));s.mod.prepare(int(sr*.06f));s.pre.prepare(int(sr*.15f));
+            s.gate.prepare(int(sr*.55f));
             for(auto& d:s.room)d.prepare(int(sr*.11f));
         }
     }
@@ -58,7 +59,7 @@ struct FX {
             for(float& a:s.all)a=0;
             for(float& a:s.damp)a=0;
             s.low=s.previous=0;
-            s.echo.valid=s.mod.valid=s.pre.valid=0;
+            s.echo.valid=s.mod.valid=s.pre.valid=s.gate.valid=0;
             for(auto& d:s.room)d.valid=0;
         }
         refresh=0;
@@ -72,19 +73,39 @@ struct FX {
             for(int i=0;i<6;++i)s.bands[i+3].tune(125.f*(1<<i),.6f+.5f*p[74],p[68+i]-15.f,sr);
         }
     }
+    // JD-800 owner manual I-108. Continuous numbering across step changes.
     static float tapTime(int v){
-        return .001f*(v<50?v+1.f:v<100?50+2.f*(v-50):150+20.f*(v-100));
+        v=std::clamp(v,0,125);
+        return .001f*(v<50?.1f*(v+1):v<60?5+.5f*(v-49):v<90?10.f+(v-59):
+                       v<106?40.f+10*(v-89):200.f+20*(v-105));
+    }
+    static float decay(int v,int type){
+        v=std::clamp(v,0,99);
+        if(type>5)return .005f*(1+v);
+        return v<80?.1f*(v+1):v<96?8.f+.5f*(v-79):16.f+(v-95);
     }
     float room(Lane& s,float x,const Patch& p,int side){
         s.pre.push(x);
         float early=s.pre.tap(1+sr*.001f*p[90]);
         float u[4],sum=0;
         constexpr float length[]={.0307f,.0371f,.0411f,.0473f};
-        float size=.55f+.14f*(p[89]%8),rt=.1f+8*norm(p[93])*norm(p[93]);
+        float size=.55f+.14f*(p[89]%8),rt=decay(p[93],p[89]);
+        float pole=p[92]>=16?1.f:1.f-std::exp(-2*pi*500*std::exp2(p[92]/3.f)/sr);
+        if(p[89]>=6){
+            s.gate.push(early);
+            float bloom=0;
+            for(int k=1;k<=16;++k){
+                float a=(k-.2f*side)/16.f;
+                float shape=p[89]==6?1.f-.45f*a:p[89]==7?a:((side==0)==(p[89]==8)?a:1-a);
+                bloom+=s.gate.tap(a*a*rt*sr)*shape*((k%3)==0?-.26f:.26f);
+            }
+            s.damp[0]+=pole*(bloom-s.damp[0]);
+            return x+norm(p[94])*(s.damp[0]+norm(p[91])*early*.45f);
+        }
         for(int i=0;i<4;++i){
             float time=length[i]*size+.00083f*side;
             float a=s.room[i].tap(time*sr);
-            s.damp[i]+=(.06f+.94f*std::min(1.f,p[92]/16.f))*(a-s.damp[i]);
+            s.damp[i]+=pole*(a-s.damp[i]);
             u[i]=s.damp[i]*std::exp(-6.90776f*time/rt);sum+=u[i];
         }
         for(int i=0;i<4;++i)s.room[i].push(early*.34f+u[i]-.5f*sum);
@@ -113,8 +134,9 @@ struct FX {
             "EPSD","EPDS","ESDP","ESPD","EDPS","EDSP"};
         static constexpr const char* B[]={"CDR","CRD","DCR","DRC","RCD","RDC"};
         if(refresh++%64==0){refresh=1;setup(p);}
-        ph+=(.03f+5*norm(p[64]))/sr;if(ph>=1)--ph;
-        chor+=(.08f+.08f*p[84])/sr;if(chor>=1)--chor;
+        ph+=(.1f+.1f*p[64])/sr;if(ph>=1)--ph;
+        chor+=(.1f+.1f*p[84])/sr;if(chor>=1)--chor;
+        float wet[2]{};
         for(int side=0;side<2;++side){
             auto& s=lr[side];float& y=side?right:left;
             float x=y;
@@ -125,19 +147,24 @@ struct FX {
                 switch(B[p[51]%6][i]){
                   case 'C': {
                     float lfo=std::sin(2*pi*chor+side*pi*.5f);
-                    float d=s.mod.tap(sr*(.002f+.03f*norm(p[86])+.004f*norm(p[85])*(1+lfo)));
-                    s.mod.push(x+.87f*bipolar(p[87])*d);x+=norm(p[88])*d;break;
+                    float d=s.mod.tap(sr*(tapTime(std::min(99,int(p[86])))+.0035f*norm(p[85])*(1+lfo)));
+                    s.mod.push(x+limit((p[87]-49)*.02f,-.98f,.98f)*d);x+=norm(p[88])*d;break;
                   }
                   case 'D': {
                     float a=s.echo.tap(sr*tapTime(p[77])),b=s.echo.tap(sr*tapTime(p[79+side*2]));
-                    s.echo.push(x+.91f*bipolar(p[83])*a);
+                    s.echo.push(x+limit((p[83]-49)*.02f,-.98f,.98f)*a);
                     x+=a*norm(p[78])+b*norm(p[80+side*2]);break;
                   }
                   default:x=room(s,x,p,side);
                 }
             }
-            y=limit(dry+(x-dry)*norm(p[59]),-1,1);
+            float mix=norm(p[59]);
+            wet[side]=(x-dry)*mix*.72f;
+            y=dry*(1-mix);
         }
+        // Estimated stereo crossfeed on effect returns only.
+        left=limit(left+.92f*wet[0]+.08f*wet[1],-1,1);
+        right=limit(right+.92f*wet[1]+.08f*wet[0],-1,1);
     }
 };
 }

@@ -105,10 +105,17 @@ int main(int argc,char** argv){
     std::cout<<"Audible patches "<<sounding<<" / 64, sum of squares "<<aggregate<<", elapsed "
              <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<" s\n";
     CHECK(sounding==64);
-    if(argc>1) CHECK(std::abs(aggregate-40597.1)<5.0);
+    // v0.2 baseline includes the EP-style PCM kernel and calibrated TVF and FX returns.
+    if(argc>1) CHECK(std::abs(aggregate-5415.72)<3.0);
+    for(auto pt:std::array<std::pair<int,float>,6>{{{0,.0001f},{49,.005f},{59,.010f},{89,.040f},{105,.2f},{125,.6f}}})
+        CHECK(std::abs(FX::tapTime(pt.first)-pt.second)<1.e-6f);
+    engine.reset();engine.patch=initial();engine.patch[59]=100;
+    engine.on(0,60,.9f);
+    for(int i=0;i<1000;++i){engine.step(x,y);CHECK(x==0 && y==0);}
     for(int i=0;i<24;++i){
         engine.reset();engine.patch=initial();engine.patch[50]=Byte(i);engine.patch[51]=Byte(i%6);
-        std::fill_n(engine.patch.begin()+52,7,1);
+        std::fill_n(engine.patch.begin()+52,7,1);engine.patch[59]=50;
+        engine.patch[89]=Byte(i%10);
         engine.on(0,60,1);
         for(int j=0;j<10000;++j){engine.step(x,y);CHECK(std::isfinite(x+y));}
     }

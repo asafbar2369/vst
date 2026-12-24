@@ -10,7 +10,7 @@ struct Engine {
     Random rng;
     FX fx;
     float rate=44100;
-    float bender=0,wheel=0;
+    float bender=0,wheel=0,tuning=0;
     uint64_t sequence=0,samples=0;
     void prepare(float sr){
         rate=sr;fx.prepare(sr);reset();
@@ -85,6 +85,7 @@ struct Engine {
         left=right=0;
         for(auto& v:voices)if(v.wave){
             auto ch=channel[v.ch];
+            ch.tuning=tuning;
             ch.bend=limit(ch.bend+bender,-1,1);
             ch.mod=std::max(ch.mod,wheel);
             float a=v.tick(patch,ch,rate,rng)*.16f*norm(patch[16]);

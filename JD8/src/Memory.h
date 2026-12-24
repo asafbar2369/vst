@@ -8,6 +8,7 @@
 #include <vector>
 #include <string>
 #include <memory>
+#include "romDescramble.h"
 
 namespace j8 {
 using Byte = uint8_t;
@@ -20,11 +21,11 @@ inline Patch initial(){
     std::memcpy(p.data(),"INIT            ",16);
     p[16]=80; p[25]=p[26]=2; p[27]=14; p[33]=p[34]=1;
     p[36]=p[39]=p[41]=15; p[37]=7;
-    p[59]=40; p[62]=60; p[63]=40; p[64]=20; p[65]=40; p[67]=50;
+    p[59]=0; p[62]=60; p[63]=40; p[64]=20; p[65]=40; p[67]=50;
     for(int i=68;i<=73;++i)p[i]=15;
     p[75]=p[76]=40;
     p[77]=42; p[79]=37; p[81]=45; p[78]=p[80]=p[82]=55; p[83]=32;
-    p[84]=27;p[85]=40;p[86]=25;p[87]=50;p[88]=60;p[91]=32;p[92]=50;p[93]=45;p[94]=50;
+    p[84]=27;p[85]=40;p[86]=25;p[87]=50;p[88]=60;p[91]=32;p[92]=16;p[93]=45;p[94]=50;
     for(int k=0;k<4;++k){
         p[18+2*k]=127;
         Byte* t=p.data()+firstTone+stride*k;
@@ -97,16 +98,11 @@ struct Waves {
     static unsigned number(const Byte* p,int n){
         unsigned v=0; for(int i=0;i<n;++i)v=v*256+p[i];return v;
     }
-    // Logical address and data lines in physical pin order, 8-bit PCM parts.
-    template<size_t N> static unsigned perm(unsigned x,const int (&order)[N]){
-        unsigned y=0;for(size_t i=0;i<N;++i)y|=((x>>order[i])&1u)<<i;return y;
-    }
     bool add(const Byte* raw,size_t size){
         if(!raw || size!=1048576)return false;
-        constexpr int ad[]={2,0,3,4,1,9,13,10,18,17,6,15,11,16,8,5,12,7,14,19};
-        constexpr int db[]={2,0,4,5,7,6,3,1};
         std::vector<Byte> b(size);
-        for(unsigned i=0;i<size;++i)b[perm(i,ad)]=Byte(perm(raw[i],db));
+        // The same PCM8 pin mapping used by JADE's WaveRom.
+        rLib::rom::Pcm8::descramble(raw,size,b.data(),size);
         auto count=number(&b[96],2),nw=number(&b[98],2);
         size_t desc=number(&b[128],4),dir=number(&b[132],4);
         if(!count || count>1000 || !nw || nw>108 || desc+count*16>size || dir+60*nw>size)return false;
@@ -126,8 +122,10 @@ struct Waves {
                 unsigned a=start+k;
                 unsigned shift=(b[a/32]>>((a/16%2)*4))&15;
                 int delta=int(b[a])-(b[a]>=128?256:0);
-                acc+=delta*(1<<shift);
-                acc=((acc+65536)&131071)-65536;
+                // EP-style signed delta and saturating 17 bit accumulator.
+                int amount=(10-int(shift))&15;
+                int q=(delta*2048)>>amount;
+                acc=std::clamp<int64_t>(acc+(q>>1)+(q&1),-65536,65535);
                 r->data[k]=float(acc)/65536.f;
             }
             pool.push_back(r.get());storage.push_back(std::move(r));
@@ -161,4 +159,3 @@ struct Waves {
     }
 };
 }
-
