@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#pragma once
+#include "Memory.h"
+
+namespace j8 {
+constexpr float pi=3.14159265f;
+inline float limit(float x,float a,float b){return std::clamp(x,a,b);}
+inline float sec(float v){return .001f*std::expm1(std::min(100.f,v)*.1031f);}
+inline float norm(int v){return limit(v*.01f,0,1);}
+inline float bipolar(int v){return limit((v-50)*.02f,-1,1);}
+inline float pitchLevel(int n){float x=bipolar(n);return 24*x*x*x;}
+struct Random {
+    uint32_t state=51779;
+    float next(){state=1664525u*state+1013904223u;return float(state>>8)/8388608.f-1;}
+};
+struct Envelope {
+    float y=0,from=0,frac=0;
+    int stage=0;
+    void release(){if(stage<4){stage=4;from=y;frac=0;}}
+    float step(const Byte* e,float rate,float key,float velocity,bool pitch=false){
+        if(stage==5)return y;
+        if(stage==3)return y=pitch?0:norm(e[8]);
+        int i=stage==4?(pitch?7:9):(pitch?4:3)+2*stage;
+        float dest=pitch?(stage==1?0:pitchLevel(e[i+1])):(stage==4 && i==9 && isAmp?0:norm(e[i+1]));
+        float time=sec(e[i])*std::exp2(limit((10-e[2])*key/120.f-(stage==0?2*bipolar(e[1])*(velocity-.5f):0),-6,6));
+        frac+=1/std::max(1.f,time*rate);
+        if(frac>=1){
+            y=from=dest;frac=0;
+            stage=stage==4?5:stage+1;
+            if(pitch && stage==2)stage=3;
+        }else y=from+(dest-from)*frac;
+        return y;
+    }
+    bool isAmp=false;
+};
+struct Lfo {
+    float phase=0,last=0,next=0;
+    float step(const Byte* p,float sr,float age,float sinceOff,Random& rng){
+        float hz=.045f*std::exp2(.09f*p[0]);
+        phase+=hz/sr;
+        if(phase>=1){phase-=1;last=next;next=rng.next();}
+        float t=p[1]>=101?sinceOff:age-sec(p[1]);
+        if(t<0)return 0;
+        float f=bipolar(p[2]),fade=f==0?1:limit(t/(.005f+6*f*f),0,1);
+        float x=0;
+        switch(p[3]){
+          case 0:x=1-4*std::abs(phase-.5f);break;
+          case 1:x=2*phase-1;break;
+          case 2:x=phase<.5f?1.f:-1.f;break;
+          case 3:x=last;break;
+          default:x=last+phase*(next-last);
+        }
+        return (x+1-int(p[4]))*(f<0?1-fade:fade);
+    }
+};
+// Topology preserving state-variable filter. Coefficient curves are estimates.
+struct Filter {
+    float a=0,b=0;
+    float run(float x,float freq,float damp,float rate,int mode){
+        float g=std::tan(pi*limit(freq/rate,.0001f,.45f));
+        float bp=(a+g*(x-b))/(1+g*(g+damp));
+        float lp=b+g*bp;
+        a=2*bp-a;b=2*lp-b;
+        return mode==2?lp:mode==1?bp:x-lp-damp*bp;
+    }
+};
+struct Channel {
+    float bend=0,mod=0,pressure=0,gain=1,expression=1,pan=.5f;
+    bool hold=false;
+    int previous=-1;
+};
+struct Voice {
+    const Region* wave=nullptr;
+    int ch=0,key=0,k=0;
+    uint64_t id=0;
+    bool down=true,back=false,wrapped=false;
+    double pos=0;
+    float vel=0,detune=0,age=0,off=-1,glide=0;
+    Envelope pe,fe,ae;
+    Filter tvf;
+    Lfo lfo[2];
+    void release(){down=false;if(off>=0)return;off=0;pe.release();fe.release();ae.release();}
+    float sample(double step){
+        auto& w=*wave;
+        int size=int(w.data.size()),i=int(pos);
+        int next=i+1<size?i+1:w.loop<0?i:w.reverseLoop?std::max(0,i-1):w.loop;
+        float y=w.data[i]+float(pos-i)*(w.data[next]-w.data[i]);
+        pos+=(back?-1:1)*step*(wrapped?w.loopTune:1);
+        if(w.loop<0){if(pos>=size)wave=nullptr;}
+        else if(w.reverseLoop && size-1>w.loop){
+            if(pos>size-1 || (back && pos<w.loop)){
+                double span=size-1-w.loop;
+                double d=std::fmod(pos-w.loop,2*span);
+                if(d<0)d+=2*span;
+                if(d>span){d=2*span-d;back=!back;}
+                pos=w.loop+d;wrapped=true;
+            }
+        }else if(pos>=size){pos=w.loop+std::fmod(pos-w.loop,size-w.loop);wrapped=true;}
+        return y*w.gain;
+    }
+    float tick(const Patch& p,const Channel& c,float sr,Random& r){
+        const Byte* t=p.data()+96+k*72;
+        if(!(p[33]&(1<<k)) || (off<0 && !down && (!t[1] || !c.hold)))release();
+        float xkey=float(key-60);
+        float v=t[0]==0?vel:t[0]==1?vel*vel:t[0]==2?std::sqrt(vel):vel*vel*(3-2*vel);
+        auto sens=[&](int i){return limit(1.f-std::abs(bipolar(t[i]))*(t[i]>=50?1.f-v:v),0,1);};
+        float pitch=pe.step(t+27,sr,xkey,v,true)*sens(27);
+        float cutoff=fe.step(t+44,sr,xkey,v)*sens(44);
+        float amp=ae.step(t+62,sr,xkey,v)*sens(62);
+        if(ae.stage==5){wave=nullptr;return 0;}
+        float l[2]={lfo[0].step(t+2,sr,age,off,r),lfo[1].step(t+8,sr,age,off,r)};
+        age+=1/sr;if(off>=0)off+=1/sr;
+        auto routed=[&](int a){return l[t[a]<50]*std::abs(bipolar(t[a]));};
+        pitch+=2*(bipolar(t[23])*l[0]+bipolar(t[24])*l[1]+c.mod*routed(25)+c.pressure*routed(26));
+        if(t[21])pitch+=c.bend*(c.bend<0?p[25]:p[26]);
+        if(t[22])pitch+=c.pressure*(int(p[27])-14);
+        static constexpr int tracking[]={-100,-50,-20,-10,-5,0,5,10,20,50,98,99,100,101,102,150,200};
+        pitch+=xkey*(tracking[std::min(16,int(t[20]))]*.01f-1)+int(t[17])-48+(int(t[18])-50)*.01f+detune;
+        pitch+=glide;
+        glide*=1-std::min(1.f,4/(sr*std::max(.001f,sec(p[32]))));
+        double speed=wave->hz/sr*std::exp2(limit((key-wave->root+pitch)/12.f,-12,12));
+        float s=sample(speed);
+        float kf=(t[39]-10)*(t[39]<=10?.1f:.05f);
+        float mod=7*bipolar(t[43])*cutoff+4*bipolar(t[40])*c.pressure+4*bipolar(t[42])*l[t[41]&1];
+        float fc=15*std::exp2(limit(.104f*t[37]+kf*xkey/12+mod,-4,13));
+        float y=tvf.run(s,fc,1.5f*std::exp2(-4.2f*norm(t[38])),sr,t[36]);
+        int delta=key-t[56];
+        float dist=float(t[55]==0?std::max(delta,0):t[55]==1?std::max(-delta,0):std::abs(delta));
+        float bias=std::exp2(limit(dist*(t[57]-10)/120.f,-8,2));
+        float am=limit(1+bipolar(t[59])*c.pressure+bipolar(t[61])*l[t[60]&1],0,2);
+        return y*amp*amp*bias*norm(t[58])*am*c.gain*c.expression;
+    }
+};
+}

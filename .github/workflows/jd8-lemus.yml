@@ -1,0 +1,24 @@
+name: JD8 Windows x64 source checks
+on:
+  push:
+    branches: ['codex/jd800-lemus']
+    paths: ['JD8/**', '.github/workflows/jd8-lemus.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and compile the ROM-free VST3
+        shell: pwsh
+        run: ./JD8/src/build.ps1
+      - name: Check Windows bundle
+        shell: pwsh
+        run: |
+          $p = 'JD8/build/plugin_jd800_artefacts/Release/VST3/ro-digital-j8.vst3/Contents/x86_64-win/ro-digital-j8.vst3'
+          if (!(Test-Path $p)) { throw "VST3 missing" }
+          Get-FileHash $p
