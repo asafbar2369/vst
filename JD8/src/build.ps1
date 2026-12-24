@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-param([string]$Rom,[switch]$ConfigureOnly)
+param([string]$Rom,[string]$Juce,[switch]$ConfigureOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -13,10 +13,14 @@ if(!(Test-Path lemus)){
  git -C lemus checkout --detach FETCH_HEAD
  Confirm-Exit
 }
-if((git -C lemus rev-parse HEAD) -ne $rev){throw 'Use a dedicated checkout of the pinned Lemus revision'}
-git -C lemus submodule update --init --depth 1 third_party/JUCE
-Confirm-Exit
-$Juce=(Resolve-Path lemus/third_party/JUCE).Path
+# The source package carries Lemus and JUCE as plain folders, so there is nothing to fetch.
+if(Test-Path lemus/.git){
+ if((git -C lemus rev-parse HEAD) -ne $rev){throw 'Use a dedicated checkout of the pinned Lemus revision'}
+ git -C lemus submodule update --init --depth 1 third_party/JUCE
+ Confirm-Exit
+}
+if(!$Juce){$Juce='lemus/third_party/JUCE'}
+$Juce=(Resolve-Path $Juce).Path
 $dir='lemus/machines/jd800'
 New-Item -ItemType Directory -Force $dir | Out-Null
 Get-ChildItem $PSScriptRoot -File | Where-Object Extension -in '.h','.cpp','.cmake' | ForEach-Object {
@@ -29,6 +33,15 @@ function Edit-Host([string]$file,[string]$a,[string]$b){
  if($s.Contains($a)){[IO.File]::WriteAllText($p,$s.Replace($a,$b))}
  elseif(!$s.Contains($b)){throw "Incompatible Lemus host at $file"}
 }
+# A folder left by an earlier build has its older edits. Take them back first.
+$p=(Resolve-Path lemus/host/LemusProcessor.h).Path
+[IO.File]::WriteAllText($p,[IO.File]::ReadAllText($p).Replace('kSlots = 384; // JD8 build','kSlots = 128;'))
+$p=(Resolve-Path lemus/CMakeLists.txt).Path
+$s=[IO.File]::ReadAllText($p)
+foreach($branch in 'codex/jd800-lemus','claude/blissful-franklin-z8sb4l'){
+ $s=$s.Replace("https://github.com/asafbar2369/vst/tree/$branch/JD8",'https://github.com/lemus-dev/lemus')
+}
+[IO.File]::WriteAllText($p,$s)
 Edit-Host lemus/host/LemusProcessor.h 'kSlots = 128;' 'kSlots = 448; // JD8 build'
 Edit-Host lemus/host/LemusProcessor.h 'int getNumPrograms() override { return 1; }' 'int getNumPrograms() override { return m_machine ? m_machine->getNumPrograms() : 1; }'
 Edit-Host lemus/host/LemusProcessor.h 'int getCurrentProgram() override { return 0; }' 'int getCurrentProgram() override { return m_machine ? m_machine->getCurrentProgram() : 0; }'
@@ -40,7 +53,7 @@ Edit-Host lemus/CMakeLists.txt 'LEMUS_UPDATE_CHECK=1' 'LEMUS_UPDATE_CHECK=0'
 Edit-Host lemus/CMakeLists.txt 'juce::juce_recommended_lto_flags' '# no LTO in JD8 build'
 Edit-Host lemus/CMakeLists.txt 'set(LEMUS_SOURCE "https://github.com/lemus-dev/lemus")' 'set(LEMUS_SOURCE "https://github.com/asafbar2369/vst/tree/claude/jd800-integration/JD8")'
 # JD-800 local JUCE patch. Program selector values are a list of named patches.
-$localClient='lemus/third_party/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp'
+$localClient=Join-Path $Juce 'modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp'
 # Without it the Steinberg validator reports "kIsProgramChange, but not a kIsList". Edit-Host throws if the line changed.
 Edit-Host $localClient 'info.flags = Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kCanAutomate;' 'info.flags = Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kIsList | Vst::ParameterInfo::kCanAutomate;'
 $private=''
