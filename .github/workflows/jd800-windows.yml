@@ -1,0 +1,69 @@
+name: JD-800 Windows x64 (ROM-free)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/blissful-franklin-z8sb4l']
+    paths: ['JD8/**', '.github/workflows/jd800-windows.yml']
+permissions:
+  contents: read
+concurrency:
+  group: jd800-windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BUNDLE: JD8/build/plugin_jd800_artefacts/Release/VST3/Roland JD-800.vst3
+jobs:
+  plugin:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the engine and compile the VST3
+        shell: pwsh
+        run: ./JD8/src/build.ps1
+      - name: Check the bundle
+        shell: pwsh
+        run: |
+          $dll = "$env:BUNDLE/Contents/x86_64-win/Roland JD-800.vst3"
+          if (!(Test-Path $dll)) { throw 'VST3 missing' }
+          Get-Item $dll | Select-Object Length
+          Get-FileHash $dll
+          Copy-Item JD8/LICENSE, JD8/Gearmulator-LICENSE.md, JD8/README.md (Split-Path $env:BUNDLE)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Roland-JD-800-ROM-free-Windows-x64
+          path: JD8/build/plugin_jd800_artefacts/Release/VST3
+          if-no-files-found: error
+          retention-days: 14
+  validate:
+    needs: plugin
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Roland-JD-800-ROM-free-Windows-x64
+          path: plugin
+      - name: pluginval, strictness 10
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip pluginval
+          $exe = (Get-ChildItem pluginval -Filter pluginval.exe -Recurse | Select-Object -First 1).FullName
+          $p = Start-Process $exe -ArgumentList '--strictness-level 10 --timeout-ms 120000 --validate "plugin/Roland JD-800.vst3"' -NoNewWindow -Wait -PassThru -RedirectStandardOutput pluginval.log
+          Get-Content pluginval.log -Tail 40
+          if ($p.ExitCode -ne 0) { throw "pluginval failed: $($p.ExitCode)" }
+      - name: Steinberg validator
+        if: always()
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 --branch v3.8.1_build_84 https://github.com/steinbergmedia/vst3sdk.git
+          git -C vst3sdk submodule update -q --init --depth 1 base cmake pluginterfaces public.sdk
+          cmake -S vst3sdk -B v -A x64 -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=ON -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF | Select-Object -Last 3
+          cmake --build v --config Release --target validator --parallel 4 | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { throw 'validator did not build' }
+          $exe = (Get-ChildItem v -Filter validator.exe -Recurse | Select-Object -First 1).FullName
+          & $exe 'plugin/Roland JD-800.vst3' | Tee-Object validator.log | Select-Object -Last 6
+          if ($LASTEXITCODE -ne 0) { throw 'validator failed' }
+          if (Select-String validator.log -SimpleMatch 'not a kIsList') { throw 'program list flag missing' }

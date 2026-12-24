@@ -1,0 +1,12 @@
+/lemus/
+/private/
+/win64/
+/build/
+*.zip
+*.bin
+*.syx
+*.vst3
+*.ic1
+*.ic25
+*.ic26
+*.ic31
