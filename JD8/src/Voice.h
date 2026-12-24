@@ -68,15 +68,23 @@ struct Lfo {
         return (x+1-int(p[4]))*(f<0?1-fade:fade);
     }
 };
-// Topology preserving state-variable filter. Coefficient curves are estimates.
+// The TVF of the JD-800 is a Fujitsu MB87424A (IC22). Its arithmetic follows the MB87424
+// emulation in Gearmulator, custom_chips/tvf, GPLv3: one pass per 44.1 kHz frame, every state
+// saturating at 24 bits. Coefficients are linear, f is Q14 and damping Q12, and
+// f = damping = 1 passes the input through unchanged. The chip gives the structure only.
+// Estimates: how panel values map to f and damping, and 6 dB of room above a full-scale
+// sample. Manual I-54 expects distortion at extreme resonance only.
 struct Filter {
-    float a=0,b=0;
-    float run(float x,float freq,float damp,float rate,int mode){
-        float g=std::tan(pi*limit(freq/rate,.0001f,.45f));
-        float bp=(a+g*(x-b))/(1+g*(g+damp));
-        float lp=b+g*bp;
-        a=2*bp-a;b=2*lp-b;
-        return mode==2?lp:mode==1?bp:x-lp-damp*bp;
+    static constexpr float octaves=7,full=2;
+    float low=0,band=0;
+    static float cutoff(float value,float octave){return std::exp2(limit(octaves*(.01f*value-1)+octave,-13,0));}
+    static float damping(int resonance){return std::exp2(-4.2f*norm(resonance));}
+    float run(float x,float f,float damp,int mode){
+        auto word=[](float v){return limit(v,-full,full);};
+        low=word(low+f*band);
+        const float high=word(x-(low+damp*band));
+        band=word(band+f*high);
+        return mode==2?low:mode==1?band:high;
     }
 };
 struct Channel {
@@ -156,11 +164,12 @@ struct Voice {
         float s=sample(speed);
         float kf=(t[39]-10)*(t[39]<=10?.1f:.05f);
         float mod=4*bipolar(t[40])*c.pressure+4*bipolar(t[42])*l[t[41]&1];
-        // Manual I-55: the envelope cannot push the cutoff past settings 0 and 100.
-        // Full depth spanning the whole cutoff scale, 9 octaves, is an estimate.
-        const float swept=limit(.09f*t[37]+9*bipolar(t[43])*cutoff,0,9);
-        float fc=52*std::exp2(limit(swept+kf*xkey/12+mod,-4,13));
-        float y=tvf.run(s,fc,1.5f*std::exp2(-4.2f*norm(t[38])),sr,t[36]);
+        // Manual I-55 and I-59: neither the envelope nor pressure takes the cutoff past setting 100,
+        // where the filter is open. The envelope depth of 9 octaves is an estimate.
+        const float swept=limit(Filter::octaves*.01f*t[37]+9*bipolar(t[43])*cutoff,0,Filter::octaves);
+        // Off the native rate, which only the tests use, f keeps the cutoff in Hz.
+        const float f=std::min(1.f,Filter::cutoff(0,swept+kf*xkey/12+mod)*44100/sr);
+        float y=tvf.run(s,f,Filter::damping(t[38]),t[36]);
         int delta=key-t[56];
         float dist=float(t[55]==0?std::max(delta,0):t[55]==1?std::max(-delta,0):std::abs(delta));
         float bias=std::exp2(limit(dist*(t[57]-10)/120.f,-8,2));

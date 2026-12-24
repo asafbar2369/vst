@@ -4,7 +4,7 @@
 #ifdef J8_BUILTIN
 #include <J8Data.h>
 #endif
-#include "Engine.h"
+#include "Output.h"
 namespace j8 {
 using namespace juce;
 static constexpr const char* commonNames[]={
@@ -116,6 +116,8 @@ struct Param final: AudioProcessorParameterWithID {
 class Instrument final:public AudioProcessor {
 public:
     Engine e;
+    Output out;
+    double hostRate=44100;
     Store store;
     Bank factory{};
     Patch beforeReset{};
@@ -176,8 +178,8 @@ public:
         auto a=s.paddedRight(' ',16);
         for(int i=0;i<16;++i)store.cells[n][i]=Byte(jlimit(32,126,int(a[i])));
     }
-    void prepareToPlay(double sr,int)override{e.prepare(float(sr));last=-1;keys.reset();gain=store.volume.load()*.01f;}
-    void releaseResources()override{e.reset();}
+    void prepareToPlay(double sr,int)override{hostRate=sr;e.prepare(float(Output::native));out.prepare(sr);setLatencySamples(out.latency(sr));last=-1;keys.reset();gain=store.volume.load()*.01f;}
+    void releaseResources()override{e.reset();out.clear();}
     void sync(){
         int n=store.slot;unsigned ver=store.resetID;
         if(last!=n || version!=ver){e.reset();last=n;version=ver;}
@@ -192,10 +194,10 @@ public:
         e.wheel=leverY.load()/127.f;
         const float target=store.volume.load()*.01f;
         e.tuning=(store.tune.load()-100)*.01f;
-        const float smoothing=1-std::exp(-1.f/(.006f*e.rate));
+        const float smoothing=1-std::exp(-1.f/(.006f*float(hostRate)));
         auto fill=[&](int end){
             for(;j<end;++j){
-                float a,d;e.step(a,d);
+                float a,d;out.tick(e,a,d);
                 gain+=(target-gain)*smoothing;
                 a*=gain;d*=gain;
                 if(b.getNumChannels()>1){b.setSample(0,j,a);b.setSample(1,j,d);}
@@ -216,14 +218,14 @@ public:
             }
         }
         fill(b.getNumSamples());midi.clear();
-        const float decay=std::exp(-float(b.getNumSamples())/(e.rate*.22f));
+        const float decay=std::exp(-float(b.getNumSamples())/(float(hostRate)*.22f));
         peakL=std::max(peakL.load()*decay,b.getMagnitude(0,0,b.getNumSamples()));
         peakR=std::max(peakR.load()*decay,b.getMagnitude(b.getNumChannels()-1,0,b.getNumSamples()));
     }
-    void getStateInformation(MemoryBlock& out)override{
+    void getStateInformation(MemoryBlock& state)override{
         auto b=store.snapshot();
         Byte h[]={'J','D','8',2,Byte(store.slot.load()),Byte(store.tune.load()),Byte(store.volume.load())};
-        out.replaceAll(h,sizeof h);out.append(b.data(),sizeof b);
+        state.replaceAll(h,sizeof h);state.append(b.data(),sizeof b);
     }
     void setStateInformation(const void* ptr,int n)override{
         auto* p=(const Byte*)ptr;

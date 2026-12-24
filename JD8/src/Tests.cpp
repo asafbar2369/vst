@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "Engine.h"
+#include "Output.h"
 #include <iostream>
 #include <fstream>
 #include <chrono>
@@ -108,8 +108,8 @@ int main(int argc,char** argv){
     std::cout<<"Audible patches "<<sounding<<" / 64, sum of squares "<<aggregate<<", elapsed "
              <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<" s\n";
     CHECK(sounding==64);
-    // v0.3 baseline: effects follow the IC31 tables and velocity follows the manual, so the value moved from 5415.72 on purpose.
-    if(argc>1) CHECK(std::abs(aggregate-3537.17)<3.0);
+    // v0.4 baseline: the TVF follows the chip and opens fully at 100, so the value moved from 3537.17 on purpose.
+    if(argc>1) CHECK(std::abs(aggregate-3892.61)<3.0);
     for(auto pt:std::array<std::pair<int,float>,6>{{{0,.0001f},{49,.005f},{59,.010f},{89,.040f},{105,.2f},{125,.6f}}})
         CHECK(std::abs(FX::tapTime(pt.first)-pt.second)<1.e-6f);
     // Velocity graphs, manual I-17: rising, 1 stays 1, 127 stays 127, curve 1 closed at 64.
@@ -118,6 +118,34 @@ int main(int argc,char** argv){
         for(int i=2;i<=127;++i)CHECK(velocityCurve(i/127.f,curve)>=velocityCurve((i-1)/127.f,curve));
     }
     CHECK(velocityCurve(64/127.f,0)<.02f && velocityCurve(105/127.f,0)==1 && velocityCurve(112/127.f,1)==1);
+    // TVF: open and undamped it is a wire, LPF passes DC, HPF blocks it, no setting blows up.
+    {
+        Filter wire;float worst=0,in=0;Random noise;
+        for(int i=0;i<4000;++i){const float previous=in;in=.5f*noise.next();
+            worst=std::max(worst,std::abs(wire.run(in,Filter::cutoff(100,0),Filter::damping(0),2)-(i?previous:0)));}
+        std::cout<<"Open TVF error "<<worst<<"\n";CHECK(worst<1.e-5f);
+        for(int res:{0,50,100})for(int cut=0;cut<=100;cut+=10){
+            Filter lp,hp;float a=0,b=0;
+            for(int i=0;i<200000;++i){a=lp.run(.2f,Filter::cutoff(cut,0),Filter::damping(res),2);b=hp.run(.2f,Filter::cutoff(cut,0),Filter::damping(res),0);}
+            CHECK(std::abs(a-.2f)<1.e-3f && std::abs(b)<1.e-3f);
+        }
+    }
+    // Rate converter: level and pitch kept, images and aliases far down, silent wire at 44.1 kHz.
+    if(argc>1)for(double host:{44100.,48000.,88200.,96000.}){
+        Output o;o.prepare(host);engine.prepare(44100);engine.patch=initial();engine.patch[112]=11;engine.on(0,69,1);
+        CHECK((host==44100)==(o.latency(host)==0));
+        double first=0,last=0,energy=0;int crosses=0;float prev=0;
+        for(int i=0;i<int(host);++i){
+            o.tick(engine,x,y);energy+=x*x;
+            if(i>host/5 && prev<0 && x>=0){last=i-x/(x-prev);if(!crosses)first=last;++crosses;}
+            prev=x;
+        }
+        std::cout<<"Host "<<host<<" Hz: "<<(crosses-1)*host/(last-first)<<" Hz, mean square "<<energy/host<<"\n";
+        CHECK(std::abs((crosses-1)*host/(last-first)-440)<.2);
+        static double level=0;if(host==44100)level=energy/host;
+        CHECK(std::abs(energy/host/level-1)<.01);
+    }
+    engine.prepare(44100);
     // Panel scales confirmed by the firmware tables.
     CHECK(FX::manual(0)==50 && FX::manual(48)==980 && FX::manual(49)==1000 && FX::manual(99)==15000);
     CHECK(FX::level(0)==0 && FX::level(100)==1 && std::abs(FX::level(50)-.4142f)<1.e-4f);
