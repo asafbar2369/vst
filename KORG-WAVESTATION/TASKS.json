@@ -1,0 +1,185 @@
+{
+ "updated": "2026-12-31",
+ "tasks": [
+  {
+   "id": "T01",
+   "objective": "Data model of all program types",
+   "dependencies": [],
+   "acceptance_criteria": "Round trip without a changed bit",
+   "status": "VERIFIED",
+   "evidence": "ctest: fields, effects-codec, sequences",
+   "limitations": "synthetic data only"
+  },
+  {
+   "id": "T02",
+   "objective": "SysEx import, export, requests",
+   "dependencies": [
+    "T01"
+   ],
+   "acceptance_criteria": "Bad data changes nothing",
+   "status": "VERIFIED",
+   "evidence": "ctest: sysex, robustness",
+   "limitations": "no real bank tried; parameter change 41/42 not implemented"
+  },
+  {
+   "id": "T03",
+   "objective": "ROM identification and images",
+   "dependencies": [],
+   "acceptance_criteria": "Every MAME entry recognised by size, CRC-32, SHA-1",
+   "status": "VERIFIED",
+   "evidence": "ctest: roms",
+   "limitations": "no real ROM tried"
+  },
+  {
+   "id": "T04",
+   "objective": "Synthesis engine",
+   "dependencies": [
+    "T01"
+   ],
+   "acceptance_criteria": "Tests for pitch, level, envelopes, filter, vector, sequences, voices",
+   "status": "VERIFIED",
+   "evidence": "ctest: 9 groups",
+   "limitations": "verified against the documentation, not against an instrument"
+  },
+  {
+   "id": "T05",
+   "objective": "Effects 0 to 55",
+   "dependencies": [
+    "T01"
+   ],
+   "acceptance_criteria": "All programs stable, parameters act",
+   "status": "VERIFIED",
+   "evidence": "ctest: all-effects",
+   "limitations": "algorithms are approximations"
+  },
+  {
+   "id": "T06",
+   "objective": "Panel and LCD",
+   "dependencies": [
+    "T01"
+   ],
+   "acceptance_criteria": "No overlap, clipping or dead control; no ENTER needed",
+   "status": "VERIFIED",
+   "evidence": "ctest: front-panel, plugin; pictures looked at",
+   "limitations": "Linux drawing looked at; Windows only through automatic tests"
+  },
+  {
+   "id": "T07",
+   "objective": "VST3 plug-in",
+   "dependencies": [
+    "T04",
+    "T05",
+    "T06"
+   ],
+   "acceptance_criteria": "Host test passes",
+   "status": "VERIFIED",
+   "evidence": "ctest: plugin, vst3-host",
+   "limitations": ""
+  },
+  {
+   "id": "T08",
+   "objective": "Windows x64 build in CI",
+   "dependencies": [
+    "T07"
+   ],
+   "acceptance_criteria": "Build, tests, pluginval 10, Steinberg's validator",
+   "status": "VERIFIED",
+   "evidence": "BUILD_STATUS.md",
+   "limitations": ""
+  },
+  {
+   "id": "T09",
+   "objective": "Reuse of the K2000 project",
+   "dependencies": [],
+   "acceptance_criteria": "REUSE_MANIFEST.md, tests unchanged",
+   "status": "VERIFIED",
+   "evidence": "REUSE_MANIFEST.md",
+   "limitations": "unpushed parts of that session were not available"
+  },
+  {
+   "id": "T10",
+   "objective": "MAME driver and H16 code",
+   "dependencies": [
+    "T03"
+   ],
+   "acceptance_criteria": "Everything usable taken over and tested",
+   "status": "VERIFIED",
+   "evidence": "ctest: firmware-tools, roms",
+   "limitations": "MAME has no sound, no H16 execution"
+  },
+  {
+   "id": "T11",
+   "objective": "Documentation",
+   "dependencies": [],
+   "acceptance_criteria": "All requested files exist",
+   "status": "VERIFIED",
+   "evidence": "this folder",
+   "limitations": ""
+  },
+  {
+   "id": "T12",
+   "objective": "Wave ROM directory and sample coding",
+   "dependencies": [
+    "T03"
+   ],
+   "acceptance_criteria": "484 waves play from the user's ROMs",
+   "status": "BLOCKED",
+   "evidence": "BLOCKERS.md B1, B2",
+   "limitations": ""
+  },
+  {
+   "id": "T13",
+   "objective": "Factory performances",
+   "dependencies": [
+    "T02"
+   ],
+   "acceptance_criteria": "All SR banks load, all dependencies resolved",
+   "status": "BLOCKED",
+   "evidence": "BLOCKERS.md B4",
+   "limitations": ""
+  },
+  {
+   "id": "T14",
+   "objective": "Comparison with an instrument",
+   "dependencies": [
+    "T12",
+    "T13"
+   ],
+   "acceptance_criteria": "Measured differences",
+   "status": "BLOCKED",
+   "evidence": "BLOCKERS.md B5",
+   "limitations": ""
+  },
+  {
+   "id": "T15",
+   "objective": "FL Studio 25",
+   "dependencies": [
+    "T08"
+   ],
+   "acceptance_criteria": "Loads, plays, saves, renders",
+   "status": "BLOCKED",
+   "evidence": "BLOCKERS.md B6",
+   "limitations": "no access to the owner's computer"
+  },
+  {
+   "id": "T16",
+   "objective": "Firmware execution",
+   "dependencies": [
+    "T12"
+   ],
+   "acceptance_criteria": "H16 core runs the SR firmware",
+   "status": "BLOCKED",
+   "evidence": "BLOCKERS.md B3",
+   "limitations": ""
+  },
+  {
+   "id": "T17",
+   "objective": "SR rack panel, 2 x 16 display, 32 multisets",
+   "dependencies": [],
+   "acceptance_criteria": "Own view for the SR",
+   "status": "DEFERRED",
+   "evidence": "",
+   "limitations": "the supplied pictures show the keyboard"
+  }
+ ]
+}
