@@ -1,0 +1,195 @@
+// Core tests. No Korg data is involved; every signal and program comes from Fixtures.h.
+#include "Fixtures.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <new>
+using namespace ws;
+static thread_local bool watch = false; static thread_local long allocs = 0;
+static void* take(size_t n) { if (watch) ++allocs; if (void* p = std::malloc(n ? n : 1)) return p; throw std::bad_alloc(); }
+void* operator new(size_t n) { return take(n); } void* operator new[](size_t n) { return take(n); }
+void operator delete(void* p) noexcept { if (watch) ++allocs; std::free(p); } void operator delete[](void* p) noexcept { if (watch) ++allocs; std::free(p); }
+void operator delete(void* p, size_t) noexcept { if (watch) ++allocs; std::free(p); } void operator delete[](void* p, size_t) noexcept { if (watch) ++allocs; std::free(p); }
+static int fails = 0, checks = 0;
+static bool check(bool ok, const char* expr, int line, const std::string& info = "") { ++checks; if (!ok && ++fails < 60) std::printf("    FAIL line %d: %s  %s\n", line, expr, info.c_str()); return ok; }
+#define CHECK(x) check((x), #x, __LINE__)
+#define CHECKI(x, i) check((x), #x, __LINE__, (i))
+static std::string str(double v) { return std::to_string(v); }
+
+// A playable set-up: one part, one patch, one or more waves of the fixture.
+struct Rig {
+    std::unique_ptr<Library> lib = std::make_unique<Library>(); std::shared_ptr<const WaveSet> w = fixture::waves(); Synth s; uint8_t* patch; uint8_t* perf; double rate;
+    explicit Rig(double r = 48000, bool dac = false) : rate(r) {
+        patch = lib->bank[0].patch[0]; perf = lib->bank[0].perf[0]; lib->bank[0].present = true; initPatch(patch); initPerformance(perf);
+        for (int p = 0; p < 8; ++p) setPartPatch(partBlock(perf, p), 0, -1);
+        auto* b = partBlock(perf, 0); setPartPatch(b, 0, 0); part(ppf::Level, 99); part(ppf::Output, 50); part(ppf::LoKey, 0); part(ppf::HiKey, 127); part(ppf::LoVel, 0); part(ppf::HiVel, 127); setPartModes(b, 3, 0, 2);
+        FxConfig fx; fx.mix3 = fx.mix4 = 0; encodeFx(fx, perf + kFxOffset); g(pf::NumWaves, 1);
+        for (int k = 0; k < 4; ++k) { setPatchWaveNumber(patch, k, 32); for (auto f : { wf::S1PitchAmt, wf::S2PitchAmt, wf::S1FilterAmt, wf::S2FilterAmt, wf::KeyFilter, wf::PegAmt, wf::VelPegA, wf::VelAegA, wf::VelAegR, wf::KeyAegR, wf::S1AmpAmt, wf::S2AmpAmt, wf::Exciter, wf::KeyPan, wf::VelPan, wf::Coarse, wf::Fine }) v(k, f, 0); v(k, wf::Slope, 50); v(k, wf::Cutoff, 99); v(k, wf::Level, 99); v(k, wf::AegRate1, 0); v(k, wf::AegRate2, 0); v(k, wf::AegRate3, 0); v(k, wf::AegRate4, 0); for (int l = 0; l < 4; ++l) v(k, wf::AegLevel0 + l, 99); }
+        s.prepare(r, dac); s.engine.setWaves(w.get()); s.engine.setLibrary(lib.get()); go();
+    }
+    void part(int f, int x, int p = 0) { setRaw(partBlock(perf, p), kPartFields[size_t(f)], x); } void g(int f, int x) { setRaw(patch, kPatchFields[size_t(f)], x); } void v(int k, int f, int x) { setRaw(waveBlock(patch, k), kWaveFields[size_t(f)], x); }
+    void go() { refreshDerived(patch); lib->bank[0].index.rebuild(lib->bank[0].ws); s.engine.selectPerformance(0, 0); }
+    std::array<std::vector<float>, 4> run(double sec, std::vector<MidiEvent> ev = {}, int block = 128, std::function<void(int)> each = {}) {
+        const int n = int(sec * rate); std::array<std::vector<float>, 4> o; for (auto& x : o) x.resize(size_t(n)); size_t e = 0;
+        for (int i = 0; i < n; i += block) { if (each) each(i); const int k = std::min(block, n - i); std::vector<MidiEvent> now; while (e < ev.size() && ev[e].offset < i + k) { now.push_back(ev[e]); now.back().offset -= i; ++e; } float* p[4] = { &o[0][size_t(i)], &o[1][size_t(i)], &o[2][size_t(i)], &o[3][size_t(i)] }; s.process(p, nullptr, k, now.data(), int(now.size())); } return o;
+    }
+};
+static double rms(const std::vector<float>& x, size_t a, size_t b) { double s = 0; for (size_t i = a; i < b; ++i) s += double(x[i]) * x[i]; return std::sqrt(s / double(b - a)); }
+static double freq(const std::vector<float>& x, double rate, size_t a, size_t b) { double first = -1, last = 0; int n = 0; for (size_t i = a + 1; i < b; ++i) if (x[i - 1] < 0 && x[i] >= 0) { const double t = double(i) - 1 + x[i - 1] / double(x[i - 1] - x[i]); if (first < 0) first = t; else ++n; last = t; } return n ? n * rate / (last - first) : 0; }
+static double tone(const std::vector<float>& x, double rate, double f, size_t a, size_t b) { double re = 0, im = 0, ws = 0; for (size_t i = a; i < b; ++i) { const double w = 0.5 - 0.5 * std::cos(6.283185307179586 * double(i - a) / double(b - a)), p = 6.283185307179586 * f * double(i) / rate; re += w * x[i] * std::cos(p); im += w * x[i] * std::sin(p); ws += w; } return 2 * std::hypot(re, im) / ws; }
+static bool finite(const std::array<std::vector<float>, 4>& o, float lim, float* peak = nullptr) { float m = 0; for (auto& c : o) for (float x : c) { if (!std::isfinite(x)) return false; m = std::max(m, std::abs(x)); } if (peak) *peak = m; return m < lim; }
+
+static void hashes() {
+    const std::string a = "abc", q = "123456789"; auto p = [](const std::string& s) { return reinterpret_cast<const uint8_t*>(s.data()); };
+    CHECK(crc32(p(q), 9) == 0xCBF43926u); CHECK(sha1Hex(p(a), 3) == "a9993e364706816aba3e25717850c26c9cd0d89d"); CHECK(sha256Hex(p(a), 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const std::string l(1000, 'x'); CHECK(sha256Hex(p(l), 1000).size() == 64);
+}
+static void fields() {
+    std::mt19937 r(2); auto all = [&](auto& fs, int size) { for (size_t i = 0; i < fs.size(); ++i) { std::vector<uint8_t> d(size_t(size), 0); for (int t = 0; t < 20; ++t) { const int v = fs[i].lo + int(r() % unsigned(fs[i].hi - fs[i].lo + 1)); setRaw(d.data(), fs[i], v); CHECKI(getRaw(d.data(), fs[i]) == v, fs[i].id); } } };
+    all(kPatchFields, kPatchSize); all(kWaveFields, kWaveStride); all(kPartFields, kPartStride);
+    // no two fields of a block share a byte
+    auto overlap = [&](auto& fs, int size) { std::vector<int> used(size_t(size), -1); for (size_t i = 0; i < fs.size(); ++i) { const int n = fs[i].type == FT::U8 || fs[i].type == FT::S8 ? 1 : fs[i].type == FT::U32 ? 4 : 2; for (int k = 0; k < n; ++k) { CHECKI(fs[i].off + k < size && used[size_t(fs[i].off + k)] < 0, fs[i].id); used[size_t(fs[i].off + k)] = int(i); } } };
+    overlap(kWaveFields, kWaveStride); overlap(kPartFields, kPartStride); overlap(kPatchFields, kPatchSize);
+    uint8_t p[kPatchSize]; for (int n = 0; n < 518; ++n) for (int w = 0; w < 4; ++w) { initPatch(p); for (int b = 0; b < 12; ++b) { setPatchWaveNumber(p, w, n); setPatchWaveBank(p, w, b); CHECK(patchWaveNumber(p, w) == n && patchWaveBank(p, w) == b); } }
+    uint8_t q[kPerfSize]; initPerformance(q); for (int k = 0; k < 8; ++k) for (int b = 0; b < 12; ++b) for (int n = 0; n < kPatches; ++n) { setPartPatch(partBlock(q, k), b, n); CHECK(partUsed(partBlock(q, k)) && partBank(partBlock(q, k)) == b && partBlock(q, k)[1] == n); }
+    for (int a = 1; a < 4; ++a) for (int b = 0; b < 3; ++b) for (int c = 0; c < 3; ++c) { setPartModes(partBlock(q, 3), a, b, c); CHECK(partPlayMode(partBlock(q, 3)) == a && partVoiceMode(partBlock(q, 3)) == b && partKeyPriority(partBlock(q, 3)) == c); }
+}
+static void effectsCodec() {
+    std::mt19937 r(3); for (int t = 0; t < 20000; ++t) { FxConfig c, d; c.series = r() & 1; c.mix3 = int(r() % 12); c.mix4 = int(r() % 12); c.fx[0] = fixture::randomFx(r, t % 56); c.fx[1] = fixture::randomFx(r, int(r() % 56)); uint8_t b[kFxBlockSize]{}, b2[kFxBlockSize]; encodeFx(c, b); decodeFx(b, d); CHECKI(c == d, kFxTypes[size_t(t % 56)].name); std::copy_n(b, kFxBlockSize, b2); encodeFx(d, b2); CHECK(std::equal(b, b + kFxBlockSize, b2)); }
+}
+static void sequences() {
+    std::mt19937 r(4); auto b = std::make_unique<Bank>(); initWsBlock(b->ws); std::array<Sequence, kSeqs> q;
+    for (int t = 0; t < 400; ++t) { const int n = int(r() % kSeqs); int others = 0; for (int i = 0; i < kSeqs; ++i) if (i != n) others += int(q[size_t(i)].steps.size()); auto s = fixture::randomSequence(r, 1 + int(r() % 40)); const bool fits = others + int(s.steps.size()) <= 500; const bool ok = writeSequence(b->ws, n, s); CHECK(ok == fits); if (ok) q[size_t(n)] = s; }
+    b->index.rebuild(b->ws); int total = 0;
+    for (int n = 0; n < kSeqs; ++n) { const auto s = readSequence(b->ws, n); const auto& e = q[size_t(n)]; total += int(e.steps.size()); if (!CHECK(s.steps.size() == e.steps.size())) continue; CHECK(b->index.count[size_t(n)] == e.steps.size()); for (size_t i = 0; i < s.steps.size(); ++i) { const auto &x = s.steps[i], &y = e.steps[i]; CHECK(x.wave == y.wave && x.coarse == y.coarse && x.fine == y.fine && x.level == y.level && x.duration == y.duration && x.xfade == y.xfade); } if (!e.steps.empty()) CHECK(s.loopStart == e.loopStart && s.loopEnd == e.loopEnd && s.loopCount == e.loopCount && s.backForth == e.backForth); }
+    CHECK(countSteps(b->ws) == total);
+    for (int t = 0; t < 300; ++t) { for (auto& x : b->ws) x = uint8_t(r()); b->index.rebuild(b->ws); for (int n = 0; n < kSeqs; ++n) { CHECK(b->index.first[size_t(n)] + b->index.count[size_t(n)] <= kSteps); readSequence(b->ws, n); } }   // garbage must not hang or overrun
+}
+static void sysex() {
+    std::mt19937 r(5); auto a = std::make_unique<Library>(); fixture::randomBank(r, *a, 0); fixture::randomBank(r, *a, 7);
+    for (auto& x : a->multiset) x = uint8_t(r()); for (auto& x : a->mtune) x = uint8_t(r());
+    auto file = dumpBank(*a, 0); for (auto& m : { dumpBank(*a, 7), dumpMultisets(*a), dumpScales(*a) }) file.insert(file.end(), m.begin(), m.end()); file.insert(file.begin(), { 0x90, 60, 100, 0xF0, 0x41, 1, 2, 0xF7 });
+    auto b = std::make_unique<Library>(); auto rep = importSysex(*b, file); CHECK(rep.messages == 8 && rep.ignored == 1 && rep.badChecksum == 0 && rep.malformed == 0);
+    for (int k : { 0, 7 }) CHECK(!std::memcmp(a->bank[k].perf, b->bank[k].perf, sizeof a->bank[k].perf) && !std::memcmp(a->bank[k].patch, b->bank[k].patch, sizeof a->bank[k].patch) && !std::memcmp(a->bank[k].ws, b->bank[k].ws, kWsBlockSize));
+    CHECK(!std::memcmp(a->multiset, b->multiset, sizeof a->multiset) && !std::memcmp(a->mtune, b->mtune, sizeof a->mtune)); CHECK(!b->bank[1].present);
+    auto bad = dumpBank(*a, 0); bad[500] ^= 1; auto c = std::make_unique<Library>(); rep = importSysex(*c, bad); CHECK(rep.badChecksum == 1 && rep.messages == 3);
+    rep = importSysex(*c, dumpBank(*a, 7), 11); CHECK(rep.lastBank == 11 && !std::memcmp(a->bank[7].patch, c->bank[11].patch, sizeof c->bank[11].patch));
+    const uint8_t rq[8] = { 0xF0, 0x42, 0x30, 0x28, 0x10, 0, 5, 0xF7 }; CHECK(answerRequest(*a, rq) == dumpPatch(*a, 0, 5));
+    auto ok = dumpBank(*a, 0); for (int t = 0; t < 400; ++t) { auto x = ok; for (int k = 0; k < 3; ++k) x[r() % x.size()] = uint8_t(r()); x.resize(r() % x.size()); importSysex(*c, x); }   // corrupted and truncated files
+    for (int t = 0; t < 20000; ++t) { std::vector<uint8_t> x(r() % 30); for (auto& y : x) y = uint8_t(r()); SysexReport q; applySysex(*c, x, q); answerRequest(*c, x); if (x.size() > 5) { x[0] = 0xF0; x[1] = 0x42; x[2] = 0x30; x[3] = 0x28; x.back() = 0xF7; applySysex(*c, x, q); answerRequest(*c, x); } }
+}
+static void roms() {
+    RomManager m; CHECK(m.detectedModels().empty()); for (auto& s : m.status()) CHECK(s.present == 0 && !s.complete());
+    auto c = m.add("814.ic1", std::vector<uint8_t>(1 << 20, 0)); CHECK(c.status == RomStatus::WrongContents && c.message.find("checksum") != std::string::npos);
+    c = m.add("815.ic2", std::vector<uint8_t>(77, 0)); CHECK(c.status == RomStatus::WrongContents && c.message.find("expected 1048576") != std::string::npos); c = m.add("junk.bin", { 1, 2 }); CHECK(c.status == RomStatus::Unknown);
+    CHECK(m.add("m37450m4-233fp.bin", std::vector<uint8_t>(8192)).message.find("unverified") != std::string::npos); CHECK(m.report().find("no verified dump") != std::string::npos); CHECK(!m.inspectFirmware("SR").valid);
+    for (auto& s : m.status()) { const auto im = m.image(s.set); CHECK(!im.data.empty() && im.data[0] == 0xFF); }
+    std::vector<uint8_t> d; for (int i = 0; i < 256; ++i) { d.push_back(uint8_t(i)); d.push_back(uint8_t(255 - i)); } std::string e; MapEntry x; x.length = 4;
+    x.format = "s16be"; CHECK(std::abs(decodePcm(d, x, e)[1] - float(int16_t(0x01FE)) / 32768) < 1e-7f); x.format = "s16le"; CHECK(std::abs(decodePcm(d, x, e)[1] - float(int16_t(0xFE01)) / 32768) < 1e-7f); x.format = "s8"; CHECK(std::abs(decodePcm(d, x, e)[1] + 1.0f / 128) < 1e-7f); x.format = "?"; e.clear(); decodePcm(d, x, e); CHECK(!e.empty()); x.format = "s8"; x.offset = 510; x.length = 100; e.clear(); decodePcm(d, x, e); CHECK(!e.empty());
+    const auto w = parseWaveMap("# note\nwave,rom,offset,length,loopStart,loopEnd,format,root,name\n32,test.bin,0,64,0,64,s8,60,\"A, B\"\n33,test.bin,zz,1,,,,,\n"); CHECK(w.entries.size() == 1 && w.errors.size() == 1 && w.names.at(32) == "A, B");
+    std::vector<std::string> er; const auto set = buildFromMap({ identifyRom("test.bin", d) }, w.entries, er); CHECK(set->loaded == 1 && er.empty()); float g; CHECK(set->find(32, 60, g) && set->find(32, 60, g)->loop && !set->find(33, 60, g));
+    std::vector<uint8_t> wav = { 'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0x44,0xAC,0,0,0,0,0,0,2,0,16,0,'d','a','t','a',4,0,0,0,0,0x40,0,0xC0 }; auto p = parseWav(wav); CHECK(p.error.empty() && p.samples.size() == 2 && p.samples[0] == 0.5f && p.samples[1] == -0.5f && p.rate == 44100);
+    std::mt19937 r(6); for (int t = 0; t < 20000; ++t) { auto q = wav; for (int k = 0; k < 3; ++k) q[12 + r() % (q.size() - 12)] = uint8_t(r()); parseWav(q); }
+    int n, k; CHECK(parseWaveFileName("032_k72 x.wav", n, k) && n == 32 && k == 72); CHECK(!parseWaveFileName("kick.wav", n, k) && !parseWaveFileName("5.wav", n, k));
+}
+static void pitchAndGain() {
+    for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 }) for (bool dac : { false, true }) {
+        Rig x(rate, dac); auto o = x.run(1.0, { { 0, 0x90, 69, 127 } }); const auto a = size_t(rate * 0.3), b = size_t(rate * 0.95); const double f = freq(o[0], rate, a, b); CHECKI(std::abs(1200 * std::log2(f / 440)) < 0.2, str(f)); const double l = rms(o[0], a, b); CHECKI(std::abs(l - 0.3 / std::sqrt(2.0)) < 0.01, str(l)); CHECK(std::abs(rms(o[1], a, b) - l) < 1e-4);
+    }
+    for (int n = 24; n <= 108; n += 7) { Rig x; auto o = x.run(1, { { 0, 0x90, uint8_t(n), 127 } }); const double want = 440 * std::exp2((n - 69) / 12.0), f = freq(o[0], 48000, 14400, 47000); CHECKI(std::abs(1200 * std::log2(f / want)) < 1, std::to_string(n) + " " + str(f)); }
+    { Rig x; x.v(0, wf::Coarse, 12); x.v(0, wf::Fine, 50); x.go(); auto o = x.run(1, { { 0, 0x90, 57, 127 } }); CHECK(std::abs(1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 440) - 50) < 0.5); }
+    { Rig x; x.v(0, wf::PwRange, 2); x.go(); auto o = x.run(1, { { 0, 0xE0, 127, 127 }, { 0, 0x90, 67, 127 } }); CHECK(std::abs(1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 440)) < 1); }
+    { Rig x; x.v(0, wf::Slope, 0); x.go(); auto o = x.run(1, { { 0, 0x90, 90, 127 } }); CHECK(std::abs(1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 261.6256)) < 1); }
+    // images of the 31.25 kHz converter: present with the DAC model, absent without it
+    for (bool dac : { false, true }) { Rig x(96000, dac); auto o = x.run(1, { { 0, 0x90, 108, 127 } }); const double f = 440 * std::exp2(39 / 12.0), im = tone(o[0], 96000, 31250 - f, 30000, 90000) / tone(o[0], 96000, f, 30000, 90000); CHECKI(dac ? im > 0.03 : im < 1e-3, str(im)); }
+}
+static void blockIndependence() {
+    std::vector<float> ref; for (int bl : { 512, 1, 7, 16, 64, 441, 2048, 8192 }) { Rig x(44100); x.v(0, wf::AegRate1, 30); x.go(); const auto o = x.run(0.6, { { 1000, 0x90, 60, 100 }, { 15000, 0x80, 60, 0 } }, bl); if (ref.empty()) ref = o[0]; else { double d = 0; for (size_t i = 0; i < ref.size(); ++i) d = std::max(d, double(std::abs(ref[i] - o[0][i]))); CHECKI(d < 1e-4, std::to_string(bl) + ": " + str(d)); } }
+}
+static void envelopes() {
+    { Rig x; x.v(0, wf::AegLevel0, 0); x.v(0, wf::AegRate1, 50); x.go(); auto o = x.run(4, { { 0, 0x90, 69, 127 } }); const double t = kRateTab[50] * 0.01; if (t < 3) { const auto h = size_t(t * 24000); CHECKI(std::abs(rms(o[0], h - 400, h + 400) / rms(o[0], 180000, 190000) - 0.25) < 0.03, str(t)); } }
+    { Rig x; x.v(0, wf::AegRate4, 40); x.go(); auto o = x.run(3, { { 0, 0x90, 69, 127 }, { 24000, 0x80, 69, 0 } }); CHECK(rms(o[0], 20000, 24000) > 0.1); CHECKI(rms(o[0], 24000 + size_t(kRateTab[40] * 480) + 4000, 144000) < 1e-5, std::to_string(kRateTab[40])); CHECK(x.s.engine.activeVoices() == 0); }
+    { Rig x; auto o = x.run(1, { { 0, 0xB0, 64, 127 }, { 0, 0x90, 69, 127 }, { 9600, 0x80, 69, 0 }, { 24000, 0xB0, 64, 0 } }); CHECK(rms(o[0], 15000, 23000) > 0.1 && rms(o[0], 26000, 47000) < 1e-4); }
+    { Rig a, b; a.v(0, wf::VelAegA, 127); a.go(); b.v(0, wf::VelAegA, 0); b.go(); const double p = rms(a.run(0.5, { { 0, 0x90, 69, 30 } })[0], 9600, 20000), q = rms(b.run(0.5, { { 0, 0x90, 69, 30 } })[0], 9600, 20000); CHECK(p < q * 0.3); }
+}
+static void filterResponse() {
+    double last = 0; for (int c : { 10, 30, 50, 70, 90, 99 }) { Rig x; setPatchWaveNumber(x.patch, 0, 33); x.v(0, wf::Cutoff, c); x.go(); auto o = x.run(0.5, { { 0, 0x90, 48, 127 } }); const double h = tone(o[0], 48000, 130.8128 * 20, 9600, 23000); CHECKI(h >= last, str(h)); last = h; }
+    Calibration cal; const double fc = cal.cutoffLowHz * std::exp2(std::log2(cal.cutoffHighHz / cal.cutoffLowHz) * 40.0 / 99);   // four first-order sections: -12 dB at the corner
+    Rig a, b; b.v(0, wf::Cutoff, 40); b.go(); const int n = 69 + int(std::lround(12 * std::log2(fc / 440))); const std::vector<MidiEvent> e = { { 0, 0x90, uint8_t(n), 127 } }; const double f = 440 * std::exp2((n - 69) / 12.0), db = 20 * std::log10(tone(b.run(1, e)[0], 48000, f, 9600, 47000) / tone(a.run(1, e)[0], 48000, f, 9600, 47000)); CHECKI(std::abs(db + 40 * std::log10(1 + f * f / fc / fc)) < 0.3, str(db));
+}
+static void vectors() {
+    auto level = [](int waves, float jx, float jy, int mute) { Rig x; x.g(pf::NumWaves, waves); for (int i = 0; i < 5; ++i) { x.g(pf::MixX0 + i, 127); x.g(pf::MixY0 + i, 127); } x.go(); x.s.engine.setJoystick(jx, jy); x.s.engine.setMuteMask(mute); return rms(x.run(0.4, { { 0, 0x90, 69, 127 } })[0], 9600, 19000); };
+    const double all = level(4, 0, 0, 0); for (int w = 0; w < 4; ++w) CHECKI(std::abs(level(4, 0, 0, 15 & ~(1 << w)) / all - 0.25) < 0.01, std::to_string(w));
+    CHECK(std::abs(level(4, -1, 0, ~1) / all - 1) < 0.01); CHECK(std::abs(level(4, 0, 1, ~2) / all - 1) < 0.01); CHECK(std::abs(level(4, 1, 0, ~4) / all - 1) < 0.01); CHECK(std::abs(level(4, 0, -1, ~8) / all - 1) < 0.01);   // A left, B up, C right, D down
+    CHECK(level(4, -1, 0, 1) < 1e-6); const double two = level(2, 0, 0, 0); CHECK(std::abs(level(2, -1, 0, ~1) / two - 1) < 0.01 && std::abs(level(2, 1, 0, ~4) / two - 1) < 0.01);
+    { Rig x; x.g(pf::NumWaves, 4); for (int i = 0; i < 5; ++i) { x.g(pf::MixX0 + i, i & 1 ? 254 : 0); x.g(pf::MixY0 + i, 127); } for (int i = 0; i < 4; ++i) x.g(pf::MixRate1 + i, 30); x.g(pf::MixLoop, 1); x.g(pf::MixRepeats, 127); x.go(); float lo = 1, hi = -1; x.run(5, { { 0, 0x90, 60, 100 } }, 128, [&](int i) { if (i > 144000) { const auto d = x.s.engine.display(); lo = std::min(lo, d.x); hi = std::max(hi, d.x); } }); CHECKI(lo < -0.9f && hi > 0.9f, str(lo) + " " + str(hi)); }
+}
+static std::vector<int> stepsOver(Rig& x, double sec, std::vector<MidiEvent> ev, std::vector<double>* times = nullptr) { std::vector<int> v; x.run(sec, ev, 48, [&](int i) { const int s = x.s.engine.display().step; if (s >= 0 && (v.empty() || v.back() != s)) { v.push_back(s); if (times) times->push_back(i / 48000.0); } }); return v; }
+static void waveSequencing() {
+    auto rig = [](int n, int ls, int le, int count, bool bf, int dur) { auto x = std::make_unique<Rig>(); Sequence s; s.name = "T"; for (int i = 0; i < n; ++i) s.steps.push_back({ 32, 0, 0, 99, dur, 0 }); s.loopStart = ls; s.loopEnd = le; s.loopCount = count; s.backForth = bf; writeSequence(x->lib->bank[0].ws, 0, s); setPatchWaveBank(x->patch, 0, 0); setPatchWaveNumber(x->patch, 0, 0); x->go(); return x; };
+    const std::vector<MidiEvent> on = { { 0, 0x90, 60, 100 } }; using V = std::vector<int>; const double u = Calibration{}.seqTickMs * 0.001;
+    { auto x = rig(4, 0, 3, 127, false, 4); std::vector<double> t; const auto v = stepsOver(*x, 1.2, on, &t); CHECK(v.size() > 8 && V(v.begin(), v.begin() + 9) == (V{ 0, 1, 2, 3, 0, 1, 2, 3, 0 })); for (size_t i = 2; i < t.size(); ++i) CHECKI(std::abs(t[i] - t[i - 1] - 4 * u) < 0.0035, str(t[i] - t[i - 1])); }
+    { auto x = rig(4, 0, 3, 127, true, 4); const auto v = stepsOver(*x, 1.2, on); CHECK(v.size() > 8 && V(v.begin(), v.begin() + 9) == (V{ 0, 1, 2, 3, 2, 1, 0, 1, 2 })); }
+    { auto x = rig(5, 1, 2, 2, false, 3); const auto v = stepsOver(*x, 2, on); CHECKI(v == (V{ 0, 1, 2, 1, 2, 1, 2, 3, 4 }), std::to_string(v.size())); CHECK(x->s.engine.activeVoices() == 0); }   // loop count = repeats after the first pass
+    { auto x = rig(3, 0, 0, 0, false, 4); auto s = readSequence(x->lib->bank[0].ws, 0); s.steps[0].duration = kGate; writeSequence(x->lib->bank[0].ws, 0, s); x->go(); CHECK(stepsOver(*x, 1, on) == V{ 0 }); x->s.engine.allNotesOff(true); x->run(0.05); x->v(0, wf::AegRate4, 60); x->go(); const auto w = stepsOver(*x, 1, { { 0, 0x90, 60, 100 }, { 24000, 0x80, 60, 0 } }); CHECK(w == (V{ 0, 1, 2 })); }
+    { auto x = rig(4, 0, 3, 127, false, 24); Globals g; g.seqMidiSync = true; x->s.engine.setGlobals(g); x->s.engine.setTempo(240); std::vector<double> t; stepsOver(*x, 1.6, on, &t); CHECKI(t.size() > 4 && std::abs(t[3] - t[2] - 0.25) < 0.003, t.size() > 3 ? str(t[3] - t[2]) : ""); }
+    { auto x = rig(8, 0, 7, 127, false, 4); auto s = readSequence(x->lib->bank[0].ws, 0); s.modSrc = 9; s.modAmt = 127; writeSequence(x->lib->bank[0].ws, 0, s); x->go(); auto v = stepsOver(*x, 1, { { 0, 0x90, 60, 100 }, { 12000, 0xB0, 1, 64 }, { 30000, 0xB0, 1, 127 } }); CHECK(v == (V{ 0, 4, 7 })); }   // a dynamic source takes the step position over
+    { auto x = rig(2, 0, 1, 127, false, 10); auto s = readSequence(x->lib->bank[0].ws, 0); for (auto& q : s.steps) q.xfade = 10; writeSequence(x->lib->bank[0].ws, 0, s); x->go(); auto o = x->run(2, { { 0, 0x90, 69, 127 } }); double lo = 9, hi = 0; for (size_t i = 24000; i < 90000; i += 480) { const double l = rms(o[0], i, i + 960); lo = std::min(lo, l); hi = std::max(hi, l); } CHECK(hi < 0.23 && lo > 0); }
+}
+static void voices() {
+    { Rig x; x.g(pf::NumWaves, 4); x.go(); std::vector<MidiEvent> e; for (int i = 0; i < 20; ++i) e.push_back({ i * 200, 0x90, uint8_t(40 + i), 100 }); int hi = 0; x.run(0.5, e, 64, [&](int) { hi = std::max(hi, x.s.engine.activeVoices()); }); CHECKI(hi == 32, std::to_string(hi)); x.s.engine.allNotesOff(true); x.run(0.1); CHECK(x.s.engine.activeVoices() == 0); }
+    { Rig x; setPartModes(partBlock(x.perf, 0), 3, 1, 2); x.go(); auto o = x.run(1.5, { { 0, 0x90, 69, 100 }, { 24000, 0x90, 81, 100 }, { 48000, 0x80, 81, 0 } }); CHECK(x.s.engine.activeVoices() == 1); CHECK(std::abs(freq(o[0], 48000, 30000, 47000) / 880 - 1) < 0.001); CHECK(std::abs(freq(o[0], 48000, 52000, 71000) / 440 - 1) < 0.001); }   // unison falls back to the held key
+    { Rig x; x.part(ppf::LoKey, 60); x.part(ppf::HiVel, 100); x.go(); CHECK(rms(x.run(0.2, { { 0, 0x90, 59, 90 } })[0], 0, 9600) == 0); CHECK(rms(x.run(0.2, { { 0, 0x90, 60, 101 } })[0], 0, 9600) == 0); CHECK(rms(x.run(0.2, { { 0, 0x90, 60, 100 } })[0], 4800, 9600) > 0.01); }
+    { Rig x; x.part(ppf::Delay, 200); x.go(); auto o = x.run(0.5, { { 0, 0x90, 60, 100 } }); CHECK(rms(o[0], 0, 9000) < 1e-6 && rms(o[0], 12000, 24000) > 0.05); }
+    { Rig x; x.part(ppf::Output, 0); x.go(); auto o = x.run(0.3, { { 0, 0x90, 60, 100 } }); CHECK(rms(o[0], 7000, 14000) > 0.05 && rms(o[1], 7000, 14000) < 1e-6); }
+    { Rig x; Globals g; g.midiMode = MidiMode::Poly; g.basicChannel = 2; x.s.engine.setGlobals(g); x.s.engine.midi(0x90, 60, 100); CHECK(x.s.engine.activeVoices() == 0); x.s.engine.midi(0x92, 60, 100); CHECK(x.s.engine.activeVoices() == 1); }
+    { Rig x; auto* m = x.lib->multiset + 22; for (int c = 0; c < 16; ++c) { m[4 * c] = c < 2; m[4 * c + 1] = 0; m[4 * c + 2] = 0; m[4 * c + 3] = 99; } Globals g; g.midiMode = MidiMode::Multi; x.s.engine.setGlobals(g); for (int c = 0; c < 4; ++c) x.s.engine.midi(uint8_t(0x90 | c), 60, 100); CHECK(x.s.engine.activeVoices() == 2); }
+    { Rig x; Globals g; for (auto [md, w, want] : { std::tuple(Model::WAVESTATION, 396, 1), { Model::WAVESTATION, 397, 0 }, { Model::EX, 397, 1 }, { Model::EX, 516, 0 }, { Model::AD, 516, 1 }, { Model::SR, 516, 0 } }) { g.model = md; x.s.engine.setGlobals(g); setPatchWaveNumber(x.patch, 0, w); x.go(); x.run(0.05); x.s.engine.allNotesOff(true); x.run(0.05); x.run(0.1, { { 0, 0x90, 60, 100 } }); CHECKI((x.s.engine.activeVoices() > 0) == (want == 1), std::to_string(w)); } }   // model limits
+}
+static void analogInputs() {
+    for (Model md : { Model::AD, Model::SR }) { Rig x; Globals g; g.model = md; g.analog[0] = { 1, 0 }; g.analog[1] = { 1, 100 }; x.s.engine.setGlobals(g); std::vector<float> l(24000), r(24000), o[4]; for (size_t i = 0; i < l.size(); ++i) { l[i] = 0.5f * float(std::sin(6.283185307 * 1000 * double(i) / 48000)); r[i] = 0.25f * float(std::sin(6.283185307 * 3000 * double(i) / 48000)); } for (auto& q : o) q.resize(l.size()); for (int i = 0; i < 24000; i += 480) { float* p[4] = { &o[0][size_t(i)], &o[1][size_t(i)], &o[2][size_t(i)], &o[3][size_t(i)] }; const float* in[2] = { &l[size_t(i)], &r[size_t(i)] }; x.s.process(p, in, 480, nullptr, 0); }
+        if (md == Model::AD) { CHECKI(std::abs(tone(o[0], 48000, 1000, 4800, 23000) - 0.5) < 0.01, str(tone(o[0], 48000, 1000, 4800, 23000))); CHECK(std::abs(tone(o[1], 48000, 3000, 4800, 23000) - 0.25) < 0.01); CHECK(tone(o[0], 48000, 3000, 4800, 23000) < 1e-3); } else CHECK(rms(o[0], 0, 24000) == 0); }
+}
+static void allEffects() {
+    std::mt19937 r(8); std::vector<float> in(size_t(kFs * 1.5f)); for (size_t i = 0; i < in.size(); ++i) in[i] = i < 20000 ? 0.4f * float(std::sin(0.0884 * double(i))) + 0.2f * float(int(r() % 2001) - 1000) / 1000 : 0;
+    for (int t = 0; t < 56; ++t) {
+        for (int trial = 0; trial < 12; ++trial) { EffectsUnit u; FxConfig c; if (trial == 0) setFxType(c.fx[0], t); else c.fx[trial & 1] = fixture::randomFx(r, t); c.series = trial & 2; if (t >= 1 && trial == 0) c.mix3 = 11; u.set(c); FxMods m{}; for (auto& x : m) x = float(r() % 100) / 99; m[0] = 0; float pk = 0; bool ok = true; double diff = 0; float o[4][kBlock]; float* op[4] = { o[0], o[1], o[2], o[3] };
+            for (size_t i = 0; i + kBlock <= in.size(); i += kBlock) { const float* b[4] = { &in[i], &in[i], &in[i], &in[i] }; if (i == 9600 && trial > 3) { c.fx[trial & 1] = fixture::randomFx(r, t); u.set(c); } u.process(b, m, op, kBlock, false); for (auto& q : o) for (int k = 0; k < kBlock; ++k) { ok &= std::isfinite(q[k]); pk = std::max(pk, std::abs(q[k])); diff += std::abs(q[k] - in[i + size_t(k)]); } }
+            CHECKI(ok && pk < 30, std::string(kFxTypes[size_t(t)].name) + " peak " + str(pk)); if (t && trial == 0) CHECKI(diff > 1, kFxTypes[size_t(t)].name); }
+    }
+}
+static void robustness() {
+    std::mt19937 r(9); auto w = fixture::waves(); auto lib = std::make_unique<Library>(); for (int b = 0; b < 11; ++b) fixture::randomBank(r, *lib, b); Synth s; s.prepare(44100, true); s.engine.setWaves(w.get()); s.engine.setLibrary(lib.get()); std::vector<float> o[4]; for (auto& x : o) x.resize(1024); float* p[4] = { o[0].data(), o[1].data(), o[2].data(), o[3].data() }; float pk = 0; bool ok = true; long al = 0;
+    for (int i = 0; i < 6000; ++i) { MidiEvent e[12]; const int n = int(r() % 1024) + 1; int ne = int(r() % 12); for (int k = 0; k < ne; ++k) { const int t = int(r() % 10); e[k] = { int(r() % unsigned(n)), uint8_t(t < 5 ? 0x90 : t < 7 ? 0x80 : t == 7 ? 0xB0 : t == 8 ? 0xE0 : r() % 20 == 0 ? 0xC0 : 0xD0), uint8_t(r() % 128), uint8_t(r() % 128) }; } std::sort(e, e + ne, [](auto& a, auto& b) { return a.offset < b.offset; }); if (i % 60 == 0) { Globals g; g.model = Model(r() % 4); g.midiMode = MidiMode(r() % 4); g.fxBypass = r() % 5 == 0; s.engine.setGlobals(g); s.engine.selectPerformance(int(r() % 11), int(r() % 50)); }
+        allocs = 0; watch = true; s.process(p, nullptr, n, e, ne); watch = false; al += allocs; for (auto& q : o) for (int k = 0; k < n; ++k) { ok &= std::isfinite(q[size_t(k)]); pk = std::max(pk, std::abs(q[size_t(k)])); } CHECK(s.engine.activeVoices() >= 0 && s.engine.activeVoices() <= 32); }
+    CHECK(ok); CHECKI(pk < 100, str(pk)); CHECKI(al == 0, std::to_string(al) + " allocations in process()"); s.engine.allNotesOff(true); s.process(p, nullptr, 1024, nullptr, 0); s.process(p, nullptr, 1024, nullptr, 0); CHECKI(s.engine.activeVoices() == 0, std::to_string(s.engine.activeVoices()));
+}
+static void silentWithoutPcm() {
+    Control c; Synth s; s.prepare(48000, true); std::mt19937 r(10); auto l = std::make_unique<Library>(); fixture::randomBank(r, *l, 0); c.importSysex(dumpBank(*l, 0)); c.selectPerformance(0, 3); std::vector<float> o[4]; for (auto& x : o) x.resize(4800); float* p[4] = { o[0].data(), o[1].data(), o[2].data(), o[3].data() }; const MidiEvent e{ 0, 0x90, 60, 100 }; c.link.apply(s); s.engine.setGlobals(c.link.globals()); s.process(p, nullptr, 4800, &e, 1); CHECK(rms(o[0], 0, 4800) == 0 && rms(o[2], 0, 4800) == 0); CHECK(c.waveSet()->loaded == 0);
+}
+static void controlLayer() {
+    std::mt19937 r(11); auto src = std::make_unique<Library>(); fixture::randomBank(r, *src, 0); fixture::randomBank(r, *src, 4); for (int n = 0; n < kSeqs; ++n) writeSequence(src->bank[0].ws, n, Sequence{}); Sequence q; q.name = "S"; q.steps = { { 40 }, { 41 } }; writeSequence(src->bank[0].ws, 2, q);
+    std::copy_n(src->bank[0].patch[1], kPatchSize, src->bank[0].patch[9]); setName(src->bank[0].patch[9], "COPY"); auto* pt = src->bank[0].patch[5]; setRaw(pt, kPatchFields[pf::NumWaves], 1); setPatchWaveBank(pt, 0, 0); setPatchWaveNumber(pt, 0, 2); auto* pf0 = src->bank[0].perf[0]; for (int p = 0; p < 8; ++p) setPartPatch(partBlock(pf0, p), 0, -1); setPartPatch(partBlock(pf0, 0), 0, 5); setName(pf0, "Alpha \"One\"");
+    Control c; Synth s; s.prepare(48000, false); auto pump = [&] { c.link.apply(s); s.engine.setGlobals(c.link.globals()); c.link.publish(s); c.poll(); }; pump(); CHECK(c.list(ItemKind::Performance).empty()); auto rep = c.importSysex(dumpBank(*src, 0)); CHECK(rep.changed()); c.importSysex(dumpBank(*src, 4)); pump(); CHECK(c.list(ItemKind::Performance).size() == 100 && c.list(ItemKind::Patch, 4).size() == 35 && c.list(ItemKind::WaveSequence, 0).size() == 1);
+    CHECK(s.engine.library() != &c.library() && !std::memcmp(s.engine.library()->bank[4].patch, c.library().bank[4].patch, sizeof src->bank[4].patch)); CHECK(c.search("alpha").size() == 1);
+    auto d = c.dependencies({ ItemKind::Performance, 0, 0 }); CHECKI(d.size() == 4, std::to_string(d.size())); int miss = 0; for (auto& x : d) miss += !x.available; CHECK(miss == 2); c.setWaveSet(fixture::waves()); pump(); d = c.dependencies({ ItemKind::Performance, 0, 0 }); for (auto& x : d) CHECK(x.available);
+    bool found = false; for (auto& g : c.duplicates(ItemKind::Patch)) found |= std::count(g.begin(), g.end(), ItemId{ ItemKind::Patch, 0, 9 }) > 0; CHECK(found); c.setFavourite({ ItemKind::Patch, 0, 5 }, true); c.setCategory({ ItemKind::Patch, 0, 5 }, "Pads"); CHECK(c.search("", {}, true).size() == 1 && c.search("", ItemKind::Patch, false, "Pads").size() == 1);
+    CHECK(c.manifestJson().find("Alpha \\\"One\\\"") != std::string::npos);
+    c.selectPerformance(0, 0); pump(); CHECK(s.engine.currentNumber() == 0 && !c.performanceEdited()); c.setPartField(0, ppf::Level, 12); pump(); CHECK(c.performanceEdited() && partBlock(s.engine.performanceBuffer(), 0)[2] == 12); c.compare(true); pump(); CHECK(partBlock(s.engine.performanceBuffer(), 0)[2] == partBlock(pf0, 0)[2]); c.compare(false);
+    CHECK(!c.writePerformance(4, 1)); CHECK(c.writePerformance(1, 7)); pump(); CHECK(partBlock(s.engine.library()->bank[1].perf[7], 0)[2] == 12 && s.engine.currentBank() == 1); c.protectInternal = true; CHECK(!c.writePerformance(1, 8)); c.protectInternal = false;
+    c.openPatch(0, 5); c.setWaveField(0, wf::Cutoff, 33); CHECK(c.patchEdited()); CHECK(c.writePatch(0, 6)); auto seq = c.sequence(0, 2); seq.steps.push_back({ 50 }); CHECK(c.setSequence(0, 2, seq)); pump(); CHECK(s.engine.library()->bank[0].index.count[2] == 3); CHECK(!c.setSequence(4, 2, seq));
+    s.engine.midi(0xC0, 57, 0); c.link.publish(s); c.poll(); CHECK(c.bank() == 1 && c.number() == 7);
+    c.setPatchField(pf::HardSync, 1); c.globals.model = Model::EX; c.globals.transpose = -3; c.globalsChanged(); const auto st = c.save(); Control e; CHECK(e.load(st)); CHECK(e.save() == st); CHECK(e.globals == c.globals && e.patchEdited() && e.bank() == 1 && e.search("", {}, true).size() == 1);
+    for (int t = 0; t < 300; ++t) { auto x = st; for (int k = 0; k < 4; ++k) x[r() % 200] = uint8_t(r()); if (t & 1) x.resize(r() % x.size()); Control z; z.load(x); z.manifestJson(); }
+    for (int i = 0; i < 5000; ++i) { c.setPartField(0, ppf::Level, i % 100); if (i % 700 == 0) pump(); } for (int i = 0; i < 9; ++i) pump(); CHECK(partBlock(s.engine.performanceBuffer(), 0)[2] == 4999 % 100);   // far more edits than the queue holds
+    allocs = 0; c.selectPerformance(0, 0); c.setWaveSet(fixture::waves()); allocs = 0; watch = true; c.link.apply(s); watch = false; CHECKI(allocs == 0, std::to_string(allocs));
+}
+static void speed() {
+    Rig x(48000, true); x.g(pf::NumWaves, 4); FxConfig c; setFxType(c.fx[0], 1); setFxType(c.fx[1], 1); encodeFx(c, x.perf + kFxOffset); for (int k = 0; k < 4; ++k) x.v(k, wf::Exciter, 50); x.go(); std::vector<MidiEvent> e; for (int i = 0; i < 8; ++i) e.push_back({ 0, 0x90, uint8_t(48 + i * 5), 100 }); const auto t = std::chrono::steady_clock::now(); x.run(10, e, 256); const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); std::printf("    32 voices + 2 reverbs: %.1f %% of one core at 48 kHz\n", sec * 10); CHECK(x.s.engine.activeVoices() == 32);
+}
+int main(int argc, char** argv) {
+    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "voices", voices }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "speed", speed } };
+    bool ran = false; for (auto& [n, f] : t) if (argc < 2 || std::string(argv[1]) == n) { const int before = fails; std::printf("%s\n", n); std::fflush(stdout); f(); if (fails != before) std::printf("  -> %d failed\n", fails - before); ran = true; }
+    std::printf("%d checks, %d failed\n", checks, fails); return fails || !ran;
+}
