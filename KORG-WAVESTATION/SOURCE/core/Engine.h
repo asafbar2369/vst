@@ -3,6 +3,7 @@
 #include "Calibration.h"
 #include "Laws.h"
 #include "Effects.h"
+#include "ChipEffects.h"
 #include "Waves.h"
 namespace ws {
 constexpr int kMaxVoices = 32;
@@ -21,10 +22,11 @@ public:
     Engine();
     void reset();
     void setLibrary(Library* l);                      // not owned; the caller keeps it alive until it is replaced
+    void setChipEffects(ChipEffects* e) { chipFx = e; loadFx(); } const ChipEffects* chipEffects() const { return chipFx; }   // likewise; null: the behavioural effects
     void setWaves(const WaveSet* w);                  // likewise; sounding voices stop
     Library* library() const { return lib; }
     void setGlobals(const Globals&); const Globals& globals() const { return g; }
-    void setTempo(float t) { bpm = std::clamp(t, 10.0f, 999.0f); } void setVolume(float v) { volume = std::clamp(v, 0.0f, 1.0f); }
+    void setTempo(float t) { bpm = std::clamp(t, 10.0f, 999.0f); }
     void setCalibration(const Calibration& c) { cal = c; }
     // Programs
     void selectPerformance(int bank, int num, int channel = 0);
@@ -94,9 +96,9 @@ private:
     float velocity(int v) const;
 
     Library* lib = nullptr; const WaveSet* waves = nullptr; Globals g; Calibration cal; std::array<Channel, 16> channel; std::array<Slot, 16> slot; std::array<Group, 64> group; std::array<Chip, kMaxVoices> chip;
-    uint8_t editPatch[kPatchSize]{}; int editBank = -1, editNum = -1; EffectsUnit fx; int fxChannel = 0;
-    uint32_t clock = 0; uint16_t rng = 0x5555; int muteMask = 0, soloPart = -1, soloStep = -1; float lastVel = 0, lastKey = 0; int pcCount = 0; float bpm = 120, volume = 1; bool fxSwitch = false, fxToggle = false; float fastAt = 0, seqAt = 0; int fastCount = 0; bool busy = false; Display disp;
-    float smoothVol = 1; std::array<float, 4097> poleTab; std::vector<float> interp;
+    uint8_t editPatch[kPatchSize]{}; int editBank = -1, editNum = -1; EffectsUnit fx; ChipEffects* chipFx = nullptr; int fxChannel = 0;
+    uint32_t clock = 0; uint16_t rng = 0x5555; int muteMask = 0, soloPart = -1, soloStep = -1; float lastVel = 0, lastKey = 0; int pcCount = 0; float bpm = 120; bool fxSwitch = true, fxToggle = true; float fastAt = 0, seqAt = 0; int fastCount = 0; bool busy = false; Display disp;
+    std::array<float, 4097> poleTab; std::vector<float> interp;
 };
 
 struct MidiEvent { int offset; uint8_t s, d1, d2; };
@@ -120,14 +122,14 @@ private:
 class Synth {
 public:
     Engine engine;
-    void prepare(double hostRate, bool vintageDac); void reset();
+    void prepare(double hostRate, bool vintageDac); void reset(); void setVolume(float v) { volume = std::clamp(v, 0.0f, 1.0f); }
     int latencySamples() const { return latency; }
     static float dacWord(float);                                // full scale 1
     // out: 4 channels, in: 2 channels or null. Never allocates. Events sorted by offset.
     // The engine always advances in ticks of 16 samples (0.5 ms), so the result does not depend on the host's block size.
     void process(float* const* out4, const float* const* in2, int n, const MidiEvent* ev, int numEv);
 private:
-    double rate = 44100, step = 31250.0 / 44100, pos = 0, inPos = 0; int latency = 0; bool dac = true; Resampler up, down;
+    float volume = 1, gain = 1, glide = 1; double rate = 44100, step = 31250.0 / 44100, pos = 0, inPos = 0; int latency = 0; bool dac = true; Resampler up, down;
     void deliver(double time);
     static constexpr int kSlice = 256, kTick = 16, kQueue = 2048; struct Pending { double t; uint8_t s, d1, d2; }; std::array<Pending, size_t(kQueue)> queue; int queued = 0;
     std::array<std::array<float, size_t(kTick)>, 4> block{}; std::array<std::array<float, size_t(kTick)>, 2> inBlock{}; int blockPos = kTick;

@@ -26,9 +26,9 @@ LibraryCheck checkLibrary(Control& c, std::vector<NamedData> files, std::shared_
         for (size_t i = 0; i + 6 < d.size();) { size_t e = i; while (e < d.size() && d[e] != 0xF7) ++e; if (e == d.size()) break; const int t = d[i + 4], s = wireBankToSlot(d[i + 5]); std::vector<uint8_t> x; if (s >= 0 && seen.insert(t << 8 | s).second) x = t == 0x4C ? dumpAllPatches(lib, s) : t == 0x4D ? dumpAllPerformances(lib, s) : t == 0x54 ? dumpWaveSequences(lib, s) : x; if (!x.empty() && x.size() == e - i + 1) for (size_t k = 5; k < x.size(); ++k) r.exportChanged += x[k] != d[i + k]; i = e + 1; }
     }
     if (waves) {
-        Synth y; y.prepare(48000, true); y.engine.setLibrary(&lib); y.engine.setWaves(waves.get()); y.engine.setGlobals(c.globals); std::vector<float> o[4]; for (auto& v : o) v.resize(480); float* p[4] = { o[0].data(), o[1].data(), o[2].data(), o[3].data() };
+        Synth y; y.prepare(48000, true); y.engine.setLibrary(&lib); y.engine.setWaves(waves.get()); y.engine.setGlobals(c.globals); std::string why; const auto fx = ChipEffects::create(c.roms, why); y.engine.setChipEffects(fx.get()); std::vector<float> o[4]; for (auto& v : o) v.resize(480); float* p[4] = { o[0].data(), o[1].data(), o[2].data(), o[3].data() };
         for (int b = 0; b < kNumBanks; ++b) if (lib.bank[b].present) for (int n = 0; n < kPerfs; ++n) {
-            y.reset(); y.engine.selectPerformance(b, n); double e = 0; bool bad = false; const MidiEvent on[3] = { { 0, 0x90, 48, 100 }, { 0, 0x90, 60, 100 }, { 0, 0x90, 67, 100 } };
+            y.engine.selectPerformance(b, n); y.reset(); double e = 0; bool bad = false; const MidiEvent on[3] = { { 0, 0x90, 48, 100 }, { 0, 0x90, 60, 100 }, { 0, 0x90, 67, 100 } };
             for (int i = 0; i < 30; ++i) { y.process(p, nullptr, 480, on, i == 0 ? 3 : 0); for (auto& v : o) for (float s : v) { e += double(s) * s; bad |= !std::isfinite(s) || std::abs(s) > 8; } } ++r.rendered; r.broken += bad; r.silent += e < 1e-9;
         }
     }

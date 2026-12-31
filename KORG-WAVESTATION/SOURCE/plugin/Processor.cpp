@@ -37,7 +37,7 @@ ws::Globals WsProcessor::merged(ws::Globals g) const {
 }
 void WsProcessor::processBlock(AudioBuffer<float>& buf, MidiBuffer& midi) {
     ScopedNoDenormals nd; const int total = buf.getNumSamples(), cap = int(work[0].size());
-    control.link.apply(synth); auto& e = synth.engine; e.setGlobals(merged(control.link.globals())); e.setVolume(raw(Volume) * raw(Volume));
+    control.link.apply(synth); auto& e = synth.engine; e.setGlobals(merged(control.link.globals())); synth.setVolume(raw(Volume) * raw(Volume));
     if (const float x = raw(JoyX), y = raw(JoyY); x != lastX || y != lastY) { lastX = x; lastY = y; e.setJoystick(x, y); }
     if (const int p = int(raw(Performance)); seenPerformance.exchange(p) != p) e.selectFromHost(p / ws::kPerfs, p % ws::kPerfs);
     if (auto* ph = getPlayHead()) if (const auto pos = ph->getPosition()) if (const auto bpm = pos->getBpm()) e.setTempo(float(*bpm));
@@ -107,6 +107,7 @@ String WsProcessor::exportSysexBank(const File& f, int b) { const auto d = contr
 String WsProcessor::loadRomFolder(const File& f) {
     std::lock_guard g(scanLock); stopScan(); scanNote.clear(); scanKey.clear(); String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
     if (const int n = control.importRomBanks(false)) r << n << " factory banks (ROM4-ROM11) read from the SR firmware\n";
+    if (const auto why = control.startChipEffects(); why.empty()) r << "Effects: the original programs, run by your SR firmware on a model of the effects chip\n"; else r << "Effects: approximations (" << why << ")\n";
     romPath = f.getFullPathName(); if (r.isEmpty()) r = "No ROM files found\n"; const auto map = (f.isDirectory() ? f : f.getParentDirectory()).getChildFile("wavemap.csv"); if (map.existsAsFile()) r << loadWaveMapFile(map); else if (const auto key = String(ws::scanKey(control.roms)); key.isNotEmpty()) {
         scanFolder = map.getParentDirectory(); scanKey = key; const auto old = scanFolder.getChildFile("wavemap-report.txt").loadFileAsString();
         if (old.contains(key)) scanNote = old + "This result is from an earlier analysis of the same ROMs. Delete wavemap-report.txt to repeat it.\n";
@@ -144,7 +145,7 @@ void WsProcessor::scanAssets() {
 String WsProcessor::status() const {
     std::lock_guard g(control.lock); String s; const auto w = control.waveSet(); s << "Model: " << ws::kModelNames[int(control.globals.model)] << "\nPCM: ";
     if (!w->loaded) s << "NOT LOADED - the instrument is silent until you supply the wave ROMs (the wave map is made automatically), or a wave set\n"; else s << w->label << ", " << w->loaded << " waves\n";
-    s << "Banks with data:"; bool any = false; for (int b = 0; b < ws::kNumBanks; ++b) if (const_cast<ws::Control&>(control).library().bank[b].present) { s << " " << ws::kBankNames[b]; any = true; } if (!any) s << " none (import your .syx files)";
+    s << "Effects: " << (control.chipEffects ? "original programs from your SR firmware, on a model of the effects chip" : "approximations; the original programs need the two SR firmware ROMs") << "\nBanks with data:"; bool any = false; for (int b = 0; b < ws::kNumBanks; ++b) if (const_cast<ws::Control&>(control).library().bank[b].present) { s << " " << ws::kBankNames[b]; any = true; } if (!any) s << " none (import your .syx files)";
     if (scanNote.isNotEmpty()) s << "\n" << scanNote; s << "\nVoices: " << control.link.voices.load() << "\n\n" << control.roms.report(); return s;
 }
 

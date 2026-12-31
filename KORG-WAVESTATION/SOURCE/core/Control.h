@@ -22,7 +22,7 @@ public:
 private:
     std::array<T, size_t(N)> buf{}; std::atomic<int> wr{ 0 }, rd{ 0 };
 };
-struct Command { enum Op : uint8_t { SetLibrary, SetWaves, Perf, Patch, WsBlock, SetGlobals, Select, Mute, SoloPart, SoloStep, Calibrate, Midi, AllOff } op = AllOff; int a = 0, b = 0, c = 0; Payload* p = nullptr; };
+struct Command { enum Op : uint8_t { SetLibrary, SetWaves, SetEffects, Perf, Patch, WsBlock, SetGlobals, Select, Mute, SoloPart, SoloStep, Calibrate, Midi, AllOff } op = AllOff; int a = 0, b = 0, c = 0; Payload* p = nullptr; };
 
 class Link {
 public:
@@ -38,7 +38,7 @@ public:
 private:
     Ring<Command, 1024> in; Ring<Payload*, 2048> out; std::deque<Command> waiting;
     void retire(Payload*);
-    Globals base; int lastPc = 0; Payload* lib = nullptr; Payload* waves = nullptr;         // owned while the engine uses them
+    Globals base; int lastPc = 0; Payload* lib = nullptr; Payload* waves = nullptr; Payload* effects = nullptr;         // owned while the engine uses them
 };
 
 enum class ItemKind : uint8_t { Performance, Patch, WaveSequence, Wave };
@@ -71,7 +71,8 @@ public:
     SysexReport importSysex(std::span<const uint8_t>, int targetBank = -1); std::vector<FileReport> importLibrary(std::vector<NamedData>); int importRomBanks(bool onlyMissing); std::vector<uint8_t> exportBank(int bank) const;   // ROM banks: from the verified SR firmware
     bool parameterChange(int number, const std::string& value);   // functions 41h to 43h
     bool handleIncomingSysex(std::span<const uint8_t> msg, std::vector<uint8_t>& reply);   // live MIDI
-    RomManager roms; WaveScan loadExpansion();                                             // the expansion waves of the EX, if their four ROMs are loaded and pass every check
+    RomManager roms; std::string startChipEffects();                          // the original effects from the SR firmware, if it is loaded; empty, or why not
+    bool chipEffects = false; WaveScan loadExpansion();                                             // the expansion waves of the EX, if their four ROMs are loaded and pass every check
     void loadWaveMap(const std::string& csv, std::vector<std::string>& errors); void setWaveSet(std::shared_ptr<const WaveSet>); std::shared_ptr<const WaveSet> waveSet() const { return waves; }
     std::map<int, std::string> waveNames; std::string nameOfWave(int number) const;
     // ---- library services

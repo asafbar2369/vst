@@ -1,6 +1,6 @@
 // Loads the finished VST3 through JUCE's plug-in host, as a DAW would. The sound comes from a generated sine wave and a test bank only.
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "../SOURCE/core/SysEx.h"
+#include "../SOURCE/tools/AbRecord.h"
 #include <cstdio>
 #include <cstdlib>
 #if JUCE_WINDOWS
@@ -54,5 +54,11 @@ int main() {
     { juce::MemoryBlock s; a->getStateInformation(s); CHECK(s.getSize() > 100); c->setStateInformation(s.getData(), int(s.getSize())); play(*c, 0.1, {}, 48000, 512); wait(150); const auto t = measure(play(*c, 0.5, { { 0, on }, { 0.45, off } }, 48000, 512), 48000, 0.1, 0.4); CHECK(std::abs(t.hz / hz0 - 2) < 0.01); }
     { play(*a, 0.5, { { 0.0, juce::MidiMessage::programChange(1, 4) } }, 48000, 512); wait(150); const auto t = measure(play(*a, 0.5, { { 0, on }, { 0.45, off } }, 48000, 512), 48000, 0.1, 0.4); std::printf("MIDI program change through the VST3: %s\n", std::abs(t.hz / hz0 - 1) < 0.01 ? "works" : "NOT passed on"); CHECK(std::abs(t.hz / hz0 - 1) < 0.01); }
     { std::vector<Plugin> many; for (int i = 0; i < 8; ++i) { many.push_back(make()); CHECK(many.back() != nullptr); if (many.back()) many.back()->prepareToPlay(48000, 512); } for (auto& p : many) if (p) CHECK(peak(play(*p, 0.2, { { 0, on } }, 48000, 512)) > 1e-3f); }
+    {   // the comparison tool, end to end: our own VST3 recorded like any other plug-in, against the engine without a plug-in around it
+        const auto ab = dir.getChildFile("ab"); full.copyDirectoryTo(ab); ws::Control k; const auto suite = ws::diagnosticSuite(k.library()); const auto d = ws::dumpBank(k.library(), 0); ab.getChildFile("SYSEX/fixture.syx").replaceWithData(d.data(), d.size()); const auto mid = suite.midiFile(); const auto file = ab.getChildFile("suite.mid"); file.replaceWithData(mid.data(), mid.size());
+        juce::MemoryBlock raw; ab.getChildFile("ROMS/fixture.bin").loadFileAsData(raw); const auto* q = static_cast<const uint8_t*>(raw.getData()); k.roms.add("fixture.bin", { q, q + raw.getSize() }); std::vector<std::string> errors; juce::String map = "wave,rom,offset,length,loopStart,loopEnd,format,root\n"; for (int w = 32; w < 516; ++w) map << w << ",fixture.bin,0,4096,0,4096,s8,70.8017\n"; ab.getChildFile("ROMS/wavemap.csv").replaceWithText(map); k.loadWaveMap(map.toStdString(), errors); CHECK(errors.empty() && k.waveSet()->loaded > 0);
+        setAssets(ab.getFullPathName()); auto p = make(); juce::MidiMessageSequence seq; double length = 0; CHECK(p != nullptr && readMidi(file, seq, length) && std::abs(length - suite.length) < 0.01); wait(300); const auto r = ws::compare(suite, record(*p, seq, length, 48000), ws::renderSuite(k, suite, 48000));
+        std::printf("own VST3 against the engine: %d match, %d near, %d differ, %d not measured, offset %.2f ms\n", r.count(0), r.count(1), r.count(2), r.count(3) + r.count(4), r.offset * 1000); CHECK(r.count(0) > 100); CHECK(r.count(1) + r.count(2) + r.count(4) == 0); if (r.count(1) + r.count(2) + r.count(4)) std::printf("%s\n", r.markdown("own VST3").c_str());
+    }
     a.reset(); c.reset(); dir.deleteRecursively(); std::printf("vst3 host: %d checks, %d failed\n", checks, fails); return fails != 0;
 }

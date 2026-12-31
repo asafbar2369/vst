@@ -14,7 +14,8 @@ juce_add_plugin(KorgWavestation
     NEEDS_MIDI_OUTPUT TRUE
     IS_MIDI_EFFECT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    FORMATS VST3
+    FORMATS VST3 Standalone
+    MICROPHONE_PERMISSION_ENABLED FALSE
     VST3_CATEGORIES Instrument Synth
 )
 target_sources(KorgWavestation PRIVATE Processor.cpp Panel.cpp Gui.cpp)
@@ -35,5 +36,11 @@ target_sources(ws_host_tests PRIVATE ../../TESTS/host_tests.cpp)
 target_compile_definitions(ws_host_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1
     WS_VST3_PATH="$<GENEX_EVAL:$<TARGET_PROPERTY:KorgWavestation_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
 add_dependencies(ws_host_tests KorgWavestation_VST3)
-target_link_libraries(ws_host_tests PRIVATE wscore juce::juce_audio_processors juce::juce_recommended_config_flags)
+target_link_libraries(ws_host_tests PRIVATE wstools juce::juce_audio_processors juce::juce_recommended_config_flags)
 add_test(NAME vst3-host COMMAND ws_host_tests)
+
+# Records any WAVESTATION plug-in on the owner's computer, for ws_ab (AB_TESTING.md)
+juce_add_console_app(ws_ab_record PRODUCT_NAME "ws_ab_record")
+target_sources(ws_ab_record PRIVATE ab_record.cpp)
+target_compile_definitions(ws_ab_record PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(ws_ab_record PRIVATE wstools juce::juce_audio_processors juce::juce_recommended_config_flags)

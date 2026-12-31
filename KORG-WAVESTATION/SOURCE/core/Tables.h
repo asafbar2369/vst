@@ -35,7 +35,7 @@ extern const std::array<const char*, kNumWaveNames> kWaveNames;   // wave 32 + i
 
 constexpr int kFirstWave = 32;
 constexpr int kLastOriginalWave = 396;               // the 1990 keyboard has 32..396 (365 waves)
-constexpr int kInput1Wave = 516, kInput2Wave = 517;
+constexpr int kInput1Wave = 516, kInput2Wave = 517, kPcmWaves = kInput1Wave - kFirstWave;
 
 inline constexpr const char* kBankNames[12] = { "RAM1", "RAM2", "RAM3", "ROM4", "ROM5", "ROM6", "ROM7", "ROM8", "ROM9", "ROM10", "ROM11", "CARD" };
 inline constexpr const char* kModSrcNames[13] = { "LINEAR KBD", "CENTERED KBD", "LINEAR VEL", "EXPO VEL", "LFO1", "LFO2", "ENV1", "AFTERTOUCH", "AT+MWHEEL", "MOD WHEEL", "MIDI1", "MIDI2", "MOD PEDAL" };

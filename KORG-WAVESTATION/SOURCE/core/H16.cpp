@@ -12,10 +12,10 @@ uint32_t H16::read(uint32_t a, int s) const { uint32_t v = 0; for (int i = 0; i 
 void H16::write(uint32_t a, uint32_t v, int s) { for (int i = 0; i < s; ++i) if (const uint32_t p = (a + uint32_t(i)) & kA; p < romBase || p >= romEnd) mem[p] = uint8_t(v >> 8 * (s - 1 - i)); }
 uint32_t H16::fetch(int s) { const uint32_t v = read(pc, s); pc = (pc + uint32_t(s)) & kA; return v; }
 uint32_t H16::load(uint32_t a, int s) {
-    a &= kA; if (a >= romBase && a < romEnd) return read(a, s); if (!force.empty()) for (int i = 0; i < s; ++i) if (const auto f = force.find((a + uint32_t(i)) & kA); f != force.end()) mem[f->first] = uint8_t(f->second);
-    const uint32_t v = read(a, s); auto& x = io[a]; if (!x.reads && !x.writes) x.firstPc = instruction; ++x.reads; x.last = v; x.size = s; return v;
+    a &= kA; if (a >= romBase && a < romEnd) return read(a, s); if (!force.empty() && (trace || (a >= 0x100000 && a < 0x200000) || a >= 0xFFFF00)) for (int i = 0; i < s; ++i) if (const auto f = force.find((a + uint32_t(i)) & kA); f != force.end()) mem[f->first] = uint8_t(f->second);
+    const uint32_t v = read(a, s); if (!trace) return v; auto& x = io[a]; if (!x.reads && !x.writes) x.firstPc = instruction; ++x.reads; x.last = v; x.size = s; return v;
 }
-void H16::store(uint32_t a, uint32_t v, int s) { a &= kA; v &= mask(s); write(a, v, s); auto& x = io[a]; if (!x.reads && !x.writes) x.firstPc = instruction; ++x.writes; x.last = v; x.size = s; if (a >= logFrom && a <= logTo) log.push_back({ steps, instruction, a, v, s }); }
+void H16::store(uint32_t a, uint32_t v, int s) { a &= kA; v &= mask(s); write(a, v, s); if (trace) { auto& x = io[a]; if (!x.reads && !x.writes) x.firstPc = instruction; ++x.writes; x.last = v; x.size = s; } if (a >= logFrom && a <= logTo) log.push_back({ steps, instruction, a, v, s }); }
 
 // Global register banks lie in the internal RAM, bank 0 at the top; the bank mode sets how many bits of the bank number count.
 uint32_t H16::regAddress(int n) const { const int bits = bmr & 16 ? 3 : (bmr & 3) + 1, g = gbnr & ((1 << bits) - 1); return rbr + 4u * uint32_t(0xF0 - (g << 4) + n); }

@@ -6,9 +6,9 @@
 #include <functional>
 #include <sstream>
 namespace ws {
-using LibPayload = PayloadOf<std::unique_ptr<Library>>; using WavePayload = PayloadOf<std::shared_ptr<const WaveSet>>; using Bytes = PayloadOf<std::vector<uint8_t>>;
+using LibPayload = PayloadOf<std::unique_ptr<Library>>; using WavePayload = PayloadOf<std::shared_ptr<const WaveSet>>; using FxPayload = PayloadOf<std::unique_ptr<ChipEffects>>; using Bytes = PayloadOf<std::vector<uint8_t>>;
 
-Link::~Link() { Command c; while (in.pop(c)) delete c.p; for (auto& w : waiting) delete w.p; Payload* p; while (out.pop(p)) delete p; delete lib; delete waves; }
+Link::~Link() { Command c; while (in.pop(c)) delete c.p; for (auto& w : waiting) delete w.p; Payload* p; while (out.pop(p)) delete p; delete lib; delete waves; delete effects; }
 void Link::send(Command c) { if (c.op == Command::Midi && waiting.size() > 4096) return; waiting.push_back(c); collect(); }
 void Link::collect() { Payload* p; while (out.pop(p)) delete p; while (!waiting.empty() && in.push(waiting.front())) waiting.pop_front(); }
 void Link::retire(Payload* p) { if (p) out.push(p); }        // cannot fill: at most as many payloads are in flight as commands, and apply() checks for room
@@ -18,6 +18,7 @@ void Link::apply(Synth& s) {
         switch (c.op) {
             case Command::SetLibrary: e.setLibrary(static_cast<LibPayload*>(c.p)->v.get()); std::swap(lib, c.p); break;
             case Command::SetWaves: e.setWaves(static_cast<WavePayload*>(c.p)->v.get()); std::swap(waves, c.p); break;
+            case Command::SetEffects: e.setChipEffects(static_cast<FxPayload*>(c.p)->v.get()); std::swap(effects, c.p); break;
             case Command::Perf: e.setPerformanceBuffer(static_cast<Bytes*>(c.p)->v.data()); break;
             case Command::Patch: e.setPatchBuffer(c.a, c.b, c.p ? static_cast<Bytes*>(c.p)->v.data() : nullptr); break;
             case Command::WsBlock: if (auto* l = e.library()) { auto& b = l->bank[c.a]; std::copy_n(static_cast<Bytes*>(c.p)->v.data(), kWsBlockSize, b.ws); b.index.rebuild(b.ws); } break;
@@ -55,7 +56,11 @@ void Control::setPartField(int p, int f, int v) { std::lock_guard g(lock); setRa
 void Control::setPart(int p, int b, int n) { std::lock_guard g(lock); setPartPatch(partBlock(perf.data(), p), b, n); perfDirty = true; sendPerf(); }
 void Control::setPartModes(int p, int a, int b, int c) { std::lock_guard g(lock); ws::setPartModes(partBlock(perf.data(), p), a, b, c); perfDirty = true; sendPerf(); }
 FxConfig Control::effects() const { std::lock_guard g(lock); FxConfig c; decodeFx(perf.data() + kFxOffset, c); return c; }
-void Control::setEffects(const FxConfig& c) { std::lock_guard g(lock); encodeFx(c, perf.data() + kFxOffset); perfDirty = true; sendPerf(); }
+// A stereo vocoder takes both effect slots: the slot that was changed is copied to the other one, and leaving it in one slot turns it off in the other.
+void Control::setEffects(const FxConfig& in) {
+    std::lock_guard g(lock); FxConfig old, c = in; decodeFx(perf.data() + kFxOffset, old); const int k = in.fx[1] == old.fx[1] ? 0 : 1; auto& a = c.fx[k]; auto& b = c.fx[1 - k];
+    if (a.type >= 54) b = a; else if (b.type >= 54) b = {};
+    encodeFx(c, perf.data() + kFxOffset); perfDirty = true; sendPerf(); }
 void Control::touchPatch() { refreshDerived(patchBuf.data(), lib->bank[pBank].patch[pNum]); patchDirty = true; sendPatch(); }
 void Control::setPatchField(int f, int v) { std::lock_guard g(lock); setRaw(patchBuf.data(), kPatchFields[size_t(f)], v); touchPatch(); }
 void Control::setWaveField(int w, int f, int v) { std::lock_guard g(lock); setRaw(waveBlock(patchBuf.data(), w), kWaveFields[size_t(f)], v); touchPatch(); }
@@ -88,6 +93,11 @@ bool Control::handleIncomingSysex(std::span<const uint8_t> m, std::vector<uint8_
     if (protectInternal) return false; return importSysex(m).changed(); }
 void Control::setWaveSet(std::shared_ptr<const WaveSet> w) { std::lock_guard g(lock); waves = std::move(w); link.send({ Command::SetWaves, 0, 0, 0, new WavePayload(waves) }); }
 void Control::loadWaveMap(const std::string& csv, std::vector<std::string>& errors) { auto m = parseWaveMap(csv); errors = m.errors; auto s = buildFromMap(roms.loaded(), m.entries, errors); if (s->loaded) { std::lock_guard g(lock); waveNames = m.names; setWaveSet(s); } else errors.push_back("no wave was decoded; the current wave memory is unchanged"); }
+std::string Control::startChipEffects() {
+    std::string why; auto e = ChipEffects::create(roms, why); std::lock_guard g(lock); chipEffects = e != nullptr;
+    if (e) { uint8_t b[kFxBlockSize]; std::copy_n(perf.data() + kFxOffset, kFxBlockSize, b); FxConfig c; decodeFx(b, c); encodeFx(c, b); e->load(b); e->settle(); }
+    link.send({ Command::SetEffects, 0, 0, 0, new FxPayload(std::move(e)) }); return why;
+}
 WaveScan Control::loadExpansion() { auto o = scanExpansion(roms); if (o.verdict == WaveScan::Verdict::Verified) { std::vector<std::string> e; loadWaveMap(o.csv(), e); for (auto& t : e) o.checks.push_back({ "loading", false, t }); } return o; }
 std::string Control::nameOfWave(int n) const { const auto it = waveNames.find(n); return it != waveNames.end() ? it->second : waveName(n); }
 void Control::poll() { std::lock_guard g(lock); link.collect(); const int s = link.selects.load(); if (s != seenSelects) { seenSelects = s; const int b = link.bank.load(), n = link.number.load(); if (b != curBank || n != curNum) { curBank = b; curNum = n; std::copy_n(lib->bank[b].perf[n], kPerfSize, perf.begin()); perfDirty = cmp = false; } } }

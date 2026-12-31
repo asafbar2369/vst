@@ -48,8 +48,7 @@ for e in PCL[11]:
     if e[0] == 2 and e[1] == 0: e[2] = 5  # Enhancer hot spot is 1..20 in Korg's guide, which needs 5 bits
 for g in (19, 20):
     for e in PCL[g]:
-        if e[0] == 2 and e[1] == 2: e[4] = 8  # INFERRED: high bits, like the delay time's next to them
-for g in (21, 22): PCL[g].append([2, 2, 2, IDX[g][3], 8])   # INFERRED: 0..500 ms needs 9 bits; same place as in groups 19 and 20
+        if e[0] == 2 and e[1] == 2: e[4] = 8  # high bits, like the delay time's next to them; confirmed: the SR system v1.15 decodes them so
 RATE = arr(C, 'RATE_TAB'); WAVES = arr(A, 'WAVES')
 FACT = arr(P, 'FACTORS'); CRATE = arr(P, 'CHORUS_LFO_RATE'); SPLIT = arr(P, 'SPLIT_POINTS'); FREQ = arr(P, 'FREQUENCIES')
 assert len(FX) == len(GROUP) == len(PRE) == 56, (len(FX), len(GROUP), len(PRE))
@@ -91,6 +90,11 @@ fix(13, 0, kind='PhaseMix'); fix(10, 6, kind='PhaseMix')
 # the storage of both Dual Mono Delay mixes is 4 bits wide: the 1..11 scale applies
 fix(6, 0, lo=1, hi=11, kind='MixSmall'); fix(6, 3, lo=1, hi=11, kind='MixSmall')
 fix(27, 9, lo=0, hi=100)
+# ranges as the SR system v1.15 reads the fields (its decoded parameters compared with ours over all effects)
+for g in (1, 2): fix(g, 5, lo=1)
+for g in (12, 14): fix(g, 0, hi=10)
+for g in (21, 22): fix(g, 3, hi=255)       # one byte is read, whatever the guide's range
+fix(26, 2, lo=0)                          # unsigned, limited to 15
 
 groups = max(GROUP) + 1
 assert all((g, i) in params for g in range(1, groups) for i in range(len(IDX[g]))), 'missing param'

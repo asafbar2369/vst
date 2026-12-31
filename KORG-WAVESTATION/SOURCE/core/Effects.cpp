@@ -88,7 +88,7 @@ void EffectsUnit::process(const float* const* bus, const FxMods& m, float* const
         for (int i = 0; i < n; ++i) { u += s3; v += s4; il[i] = a[i] + bus[2][i] * u; ir[i] = b[i] + bus[3][i] * v; }
         fx[1].process({ il, ir, bus, &m }, c, d, n);
         u = w3; v = w4;
-        for (int i = 0; i < n; ++i) { u += s3; v += s4; out[0][i] = c[i]; out[1][i] = d[i]; out[2][i] = bus[2][i] * (1 - u); out[3][i] = bus[3][i] * (1 - v); }
+        for (int i = 0; i < n; ++i) { u += s3; v += s4; out[0][i] = c[i] + (on3 ? bus[2][i] * (1 - u) : 0); out[1][i] = d[i] + (on4 ? bus[3][i] * (1 - v) : 0); out[2][i] = bus[2][i]; out[3][i] = bus[3][i]; }     // dry: past effect 2 to outputs 1 and 2
     } else {
         fx[1].process({ bus[2], bus[3], bus, &m }, c, d, n);
         float u = w3, v = w4;

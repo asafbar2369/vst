@@ -68,7 +68,7 @@ void FrontPanel::build() {
     switch (pg) {
         case Page::Select: {
             const int b = c.bank(), n = c.number();
-            put(0, 0, fit(perfName.empty() ? "(no name)" : perfName, 16), false, true); put(33, 0, c.performanceEdited() || c.patchEdited() ? "EDITED" : ""); put(0, 2, "Performance"); put(26, 2, c.waveSet()->loaded ? "" : "PCM NOT LOADED");
+            put(0, 0, fit(perfName.empty() ? "(no name)" : perfName, 16), false, true); put(33, 0, c.performanceEdited() || c.patchEdited() ? "EDITED" : ""); put(0, 2, "Performance"); put(26, 2, c.waveSet()->loaded == 0 ? "PCM NOT LOADED" : c.waveSet()->loaded < kPcmWaves ? "PCM " + std::to_string(c.waveSet()->loaded) + " OF " + std::to_string(kPcmWaves) : "");
             put(0, 4, "Bank:", false, true); put(24, 4, "Prf:", false, true);
             bankField(10, 4, 5, b, [this](int x) { selectPerformance(x, c.number()); }, true); field(32, 4, 2, n, 0, kPerfs - 1, num(n), [this](int x) { selectPerformance(c.bank(), x); }, true);
             key_(0, "BANK", [this] { const uint32_t m = modelInfo(c.globals.model).bankMask; int x = c.bank(); do x = (x + 1) % kNumBanks; while (!((m >> x) & 1)); selectPerformance(x, c.number()); });

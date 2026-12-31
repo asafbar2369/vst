@@ -20,7 +20,7 @@ Engine::Engine() {
     }
     for (auto& s : slot) initPerformance(s.perf);
 }
-void Engine::reset() { for (auto& x : group) x.on = false; chip = {}; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = false; loadFx(); }
+void Engine::reset() { for (auto& x : group) x.on = false; chip = {}; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = true; loadFx(); if (chipFx) chipFx->settle(); }
 void Engine::setLibrary(Library* l) { lib = l; if (lib && g.midiMode >= MidiMode::Multi) { loadMultiset(); loadFx(); } }
 void Engine::setWaves(const WaveSet* w) { waves = w; for (auto& x : group) x.on = false; chip = {}; }
 void Engine::setGlobals(const Globals& n) {
@@ -41,6 +41,7 @@ void Engine::loadFx() {
     FxConfig c; decodeFx(g.midiMode >= MidiMode::Multi && lib ? lib->multiset + g.multiset * kMultisetSize + 1 : slot[0].perf + kFxOffset, c);
     if (!modelInfo(g.model).extendedFx) for (auto& f : c.fx) if (f.type >= 48) f = {};
     fx.set(c);
+    if (chipFx) { uint8_t b[kFxBlockSize]; std::copy_n(g.midiMode >= MidiMode::Multi && lib ? lib->multiset + g.multiset * kMultisetSize + 1 : slot[0].perf + kFxOffset, kFxBlockSize, b); encodeFx(c, b); chipFx->load(b); }
 }
 void Engine::selectPerformance(int bank, int num, int ch) {
     if (!lib) return;
@@ -398,9 +399,8 @@ void Engine::render(float* const* out, const float* const* in, int n) {
     }
     const auto& c = channel[size_t(g.midiMode >= MidiMode::Multi ? fxChannel : 0)]; int hi = -1; for (int i = 127; i >= 0; --i) if (c.held[size_t(i)]) { hi = i; break; }
     if (hi >= 0) lastKey = float(hi) / 127;
-    const FxMods m = { 0, c.wheel, c.at, lastVel, lastKey, std::min(1.0f, envSum * 0.126f), hi >= 0 ? 1.0f : 0.0f, fxSwitch ? 1.0f : 0.0f, fxToggle ? 1.0f : 0.0f, c.pedal, c.midi1, c.midi2, std::min(1.0f, c.wheel + c.at), c.jx, -c.jy };
-    fx.process(bus, m, out, n, g.fxBypass);
-    const float vs = (volume - smoothVol) / float(n); for (int i = 0; i < n; ++i) { smoothVol += vs; for (int o = 0; o < 4; ++o) out[o][i] *= smoothVol; }
+    const FxMods m = { 0, c.wheel, c.at, lastVel, lastKey, std::min(1.0f, envSum * 0.126f), hi >= 0 ? 1.0f : 0.0f, fxSwitch ? 1.0f : 0.0f, fxToggle ? 1.0f : 0.0f, c.pedal, c.midi1, c.midi2, std::min(1.0f, c.wheel + c.at), 0.5f + 0.5f * c.jx, 0.5f - 0.5f * c.jy };
+    if (chipFx && chipFx->ok()) chipFx->process(bus, m, out, n, g.fxBypass); else fx.process(bus, m, out, n, g.fxBypass);
 }
 
 // ---------------------------------------------------------------------------------------------- resampling
@@ -439,7 +439,7 @@ void Synth::prepare(double r, bool vintage) {
     const int inner = int(std::ceil(kSlice * step)) + 4; for (auto& h : hist) h.assign(size_t(up.taps() + 2 + inner), 0.0f); inTaps = down.taps();
     for (auto& h : inHist) h.assign(size_t(inTaps + 1 + kSlice), 0.0f);
     for (auto& h : inRate) h.assign(size_t(inner + 4), 0.0f);
-    pos = inPos = 0; queued = 0; blockPos = kTick;
+    pos = inPos = 0; queued = 0; blockPos = kTick; glide = float(1 - std::exp(-1 / (0.005 * r))); gain = volume;
 }
 void Synth::reset() { for (auto& h : hist) std::fill(h.begin(), h.end(), 0.0f); for (auto& h : inHist) std::fill(h.begin(), h.end(), 0.0f); for (auto& b : inBlock) b.fill(0); engine.reset(); pos = inPos = 0; queued = 0; blockPos = kTick; }
 void Synth::deliver(double t) { int k = 0; while (k < queued && queue[size_t(k)].t <= t) { const auto& e = queue[size_t(k++)]; engine.midi(e.s, e.d1, e.d2); } if (k) { std::move(queue.begin() + k, queue.begin() + queued, queue.begin()); queued -= k; } }
@@ -464,6 +464,7 @@ void Synth::process(float* const* out, const float* const* in, int total, const 
         for (int i = 0; i < n; ++i) { const double p = pos + i * step; if (!dac) { const int j = int(p); for (int c = 0; c < 4; ++c) out[c][off + i] = up.read(hist[size_t(c)].data() + keep - 1 + j, p - j); continue; }
             // the converter serves output 4 first and output 1 last, a quarter of a sample apart (measured on the M1)
             for (int c = 0; c < 4; ++c) { const double q = p - 0.25 * (3 - c); const int j = int(std::floor(q)); out[c][off + i] = up.read(hist[size_t(c)].data() + keep - 1 + j, q - j); } }
+        for (int i = 0; i < n; ++i) { gain += (volume - gain) * glide; out[0][off + i] *= gain; out[1][off + i] *= gain; }        // the Master Volume knob: after the converter, only outputs 1 and 2 (Player's Guide)
         for (auto& h : hist) std::move(h.begin() + make, h.begin() + make + keep, h.begin());
         pos = endPos - make;
     }

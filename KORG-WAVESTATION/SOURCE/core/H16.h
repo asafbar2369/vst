@@ -1,5 +1,5 @@
-// Interpreter for the Hitachi H16 (HD641016), the Wavestation's main processor. An analysis tool: it runs firmware that you supply far enough to
-// see which chip registers it writes and with what. It is not part of the plug-in and has no model of the custom chips behind those registers.
+// Interpreter for the Hitachi H16 (HD641016), the Wavestation's main processor. It runs firmware that you supply: as an analysis tool, to see which
+// chip registers it writes and with what, and in the plug-in as the controller of the effects chip (ChipEffects). It has no model of other chips.
 // Written from Hitachi's HD641016 user's manual (1989); the instruction encodings agree with MAME's disassembler. No timing: one step is one
 // instruction. Not covered: ring banks, the bit field moves and decimal arithmetic, which stop the run with a message.
 #pragma once
@@ -15,9 +15,10 @@ public:
     void reset();                                                                                // takes SSP and PC from the vectors at 0 and 4 of the ROM image
     Stop run(uint64_t steps);                                                                    // Loop: a branch to itself with interrupts off
     void interrupt(int vector, int level);                                                       // taken before the next step if the level is above the mask
-    uint32_t reg(int n) const, read(uint32_t a, int size) const; void setReg(int n, uint32_t v), write(uint32_t a, uint32_t v, int size);
+    uint32_t reg(int n) const, read(uint32_t a, int size) const; void setReg(int n, uint32_t v), write(uint32_t a, uint32_t v, int size); void patchRom(uint32_t offset, uint8_t v) { mem[(romBase + offset) & 0xFFFFFF] = v; }
     std::map<uint32_t, uint32_t> force;                                                          // byte address -> value that reads always give (status bits of missing chips)
-    std::map<uint32_t, Access> io; std::vector<Write> log; uint32_t logFrom = 1, logTo = 0;      // log: every write inside logFrom..logTo
+    std::map<uint32_t, Access> io; std::vector<Write> log; uint32_t logFrom = 1, logTo = 0; bool trace = true;  // trace: fill io, which allocates
+       // log: every write inside logFrom..logTo
     uint32_t pc = 0, lastPc = 0, cbnr = 0, ebr = 0, rbr = 0xFFF800, ibr = 0xFF0000, bsp = 0; uint16_t sr = 0x2700; uint8_t gbnr = 0, bmr = 0xA4, vbnr = 0; uint64_t steps = 0; std::string message;
 private:
     struct Ea { int kind = 0, n = 0; uint32_t a = 0; };                                          // 0 memory, 1 register, 2 immediate (value in a), 3 invalid

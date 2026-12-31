@@ -1,6 +1,7 @@
 // Core tests. No Korg data is involved; every signal and program comes from Fixtures.h.
 #include "LibraryCheck.h"
 #include "H16.h"
+#include "AbTest.h"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -14,6 +15,7 @@
 using namespace ws;
 static thread_local bool watch = false; static thread_local long allocs = 0;
 static void* take(size_t n) { if (watch) ++allocs; if (void* p = std::malloc(n ? n : 1)) return p; throw std::bad_alloc(); }
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept { if (watch) ++allocs; return std::malloc(n ? n : 1); }          // std::stable_sort
 void* operator new(size_t n) { return take(n); } void* operator new[](size_t n) { return take(n); }
 void operator delete(void* p) noexcept { if (watch) ++allocs; std::free(p); } void operator delete[](void* p) noexcept { if (watch) ++allocs; std::free(p); }
 void operator delete(void* p, size_t) noexcept { if (watch) ++allocs; std::free(p); } void operator delete[](void* p, size_t) noexcept { if (watch) ++allocs; std::free(p); }
@@ -44,7 +46,6 @@ struct Rig {
 static double rms(const std::vector<float>& x, size_t a, size_t b) { double s = 0; for (size_t i = a; i < b; ++i) s += double(x[i]) * x[i]; return std::sqrt(s / double(b - a)); }
 static double freq(const std::vector<float>& x, double rate, size_t a, size_t b) { double first = -1, last = 0; int n = 0; for (size_t i = a + 1; i < b; ++i) if (x[i - 1] < 0 && x[i] >= 0) { const double t = double(i) - 1 + x[i - 1] / double(x[i - 1] - x[i]); if (first < 0) first = t; else ++n; last = t; } return n ? n * rate / (last - first) : 0; }
 static double tone(const std::vector<float>& x, double rate, double f, size_t a, size_t b) { double re = 0, im = 0, ws = 0; for (size_t i = a; i < b; ++i) { const double w = 0.5 - 0.5 * std::cos(6.283185307179586 * double(i - a) / double(b - a)), p = 6.283185307179586 * f * double(i) / rate; re += w * x[i] * std::cos(p); im += w * x[i] * std::sin(p); ws += w; } return 2 * std::hypot(re, im) / ws; }
-static bool finite(const std::array<std::vector<float>, 4>& o, float lim, float* peak = nullptr) { float m = 0; for (auto& c : o) for (float x : c) { if (!std::isfinite(x)) return false; m = std::max(m, std::abs(x)); } if (peak) *peak = m; return m < lim; }
 
 static void hashes() {
     const std::string a = "abc", q = "123456789"; auto p = [](const std::string& s) { return reinterpret_cast<const uint8_t*>(s.data()); };
@@ -198,6 +199,7 @@ static void converter() {
     CHECK(Synth::dacWord(2) < 1 && Synth::dacWord(2) > 0.9999f && Synth::dacWord(-2) == -1);
     for (auto [at, step] : { std::pair{ 0.1, 0.25 }, { 0.3, 0.5 }, { 0.7, 1.0 } }) { std::set<float> v; for (int i = 0; i < 4096; ++i) v.insert(Synth::dacWord(float(at + i * 1e-3 / 4096))); const double q = (*v.rbegin() - *v.begin()) / double(v.size() - 1) * 32768; CHECKI(std::abs(q - step) < 0.03, str(q)); }
     CHECK(Synth::dacWord(0) == 0);
+    { Rig a(48000, true), b(48000, true); for (auto* r : { &a, &b }) { r->part(ppf::Output, 104); r->part(ppf::Level, 99); r->go(); } b.s.setVolume(0.25f); b.s.prepare(48000, true); const auto p = a.run(0.3, { { 0, 0x90, 60, 100 } }), q = b.run(0.3, { { 0, 0x90, 60, 100 } }); double e = 0, m = 0; for (size_t i = 0; i < p[0].size(); ++i) { e = std::max({ e, std::abs(double(p[0][i]) * 0.25 - q[0][i]), std::abs(double(p[2][i]) - q[2][i]) }); m = std::max(m, std::abs(double(p[2][i]))); } CHECKI(e < 1e-6 && m > 0.05, str(e) + " " + str(m)); }   // Master Volume: behind the converter, outputs 1 and 2 only
     // output 1 (left) follows output 2 (right) by a quarter of an engine sample, 8 us
     Rig x(48000, true); const auto o = x.run(1, { { 0, 0x90, 93, 100 } }); double a[2][2]{}; const double f = freq(o[0], 48000, 12000, 44000); for (size_t i = 12000; i < 44000; ++i) for (size_t c = 0; c < 2; ++c) { a[c][0] += o[c][i] * std::cos(6.283185307179586 * f * double(i) / 48000); a[c][1] += o[c][i] * std::sin(6.283185307179586 * f * double(i) / 48000); }
     const double lag = std::remainder(std::atan2(a[0][1], a[0][0]) - std::atan2(a[1][1], a[1][0]), 6.283185307179586) / 6.283185307179586 / f; CHECKI(std::abs(lag - 0.25 / 31250) < 2e-7, str(lag * 1e6));
@@ -377,8 +379,83 @@ static void ram3Files() {
     auto name = [](const Bank& b) { return std::string(reinterpret_cast<const char*>(b.perf[7]), 16); }; CHECK(name(lib->bank[0]) == name(one->bank[0])); CHECK(!lib->bank[1].present); CHECK(name(lib->bank[2]) == name(sr->bank[0])); CHECK(name(lib->bank[kCardBank]) == name(ex->bank[0])); CHECK(partBank(partBlock(lib->bank[2].perf[0], 0)) == 2 && partBank(partBlock(lib->bank[kCardBank].perf[0], 0)) == kCardBank);
     int skipped = 0; for (auto& x : rep) skipped += x.report.skipped; CHECK(skipped == 1);
 }
+// The model of the effects chip with short programs of our own.
+struct ChipProgram {
+    korgm1::Mde chip; uint8_t w[128][6]{};
+    // operation, write and latch of an instruction stand in the word after it. out: 0..3 strobes the accumulator before this word to an output
+    void word(int k, int addr, int src, int c, int op = 0, bool write = false, bool latchT = false, int h = 0, int g = 0, bool cr = false) {
+        auto& a = w[k]; auto& b = w[(k + 1) & 127]; a[0] = uint8_t(addr); a[1] = uint8_t(addr >> 8); const int v = std::abs(c) | (c < 0 ? 0x200 : 0) | (cr ? 0x400 : 0) | src << 11; a[2] = uint8_t(v); a[3] = uint8_t((a[3] & 0xC0) | v >> 8);
+        b[3] = uint8_t((b[3] & 0x3F) | op << 6); if (write) b[5] |= 0x40; if (latchT) b[4] |= 8; a[4] |= uint8_t(g << 4); a[5] |= uint8_t(h);
+    }
+    void load(int strobe) {
+        for (int k = 0; k < 128; ++k) { const int slot = ((k + 2) >> 5) & 3; w[k][4] = uint8_t((w[k][4] & 0xFC) | (k == strobe ? 3 : k > 100 && k < 104 && k - 101 != slot ? slot : slot)); for (int r = 0; r < 6; ++r) chip.portWrite(r, w[k][r]); chip.portWrite(6, uint8_t(k)); }
+    }
+    float run(float a, float b = 0) { const float in[4] = { a, b, 0, 0 }; float o[4]; chip.sample(in, o); return o[0]; }
+};
+static void effectsChip() {
+    { ChipProgram p; p.word(10, 0, 4, 256); p.word(11, 0, 1, 256, 2); p.load(12); CHECKI(std::abs(p.run(0.4f) - 0.3f) < 1e-6f, str(p.run(0.4f))); }                      // half of the bus, plus half of that
+    { ChipProgram p; p.word(10, 0x100, 4, 256); p.word(11, 0x100, 0, 0, 0, true); p.word(12, 0x100 + 25, 0, 0); p.word(13, 0, 0, 511); p.load(14); int at = -1; for (int i = 0; i < 60; ++i) if (std::abs(p.run(i == 0 ? 1.f : 0.f)) > 0.1f) { CHECK(at < 0); at = i; } CHECKI(at == 25, std::to_string(at)); }   // a delay line
+    { ChipProgram p; p.word(10, 0, 4, 256, 0, false, true); p.word(11, 0, 5, 256, 0, false, true); p.word(12, 0, 2, 511); p.load(13); CHECKI(std::abs(p.run(0.8f, 0.2f) - 0.4f * 511 / 512) < 1e-5f, str(p.run(0.8f, 0.2f))); }   // T is read one word late: A, not B
+    { ChipProgram p; p.word(10, 0, 4, 256, 0, false, false, 4); p.load(11); CHECKI(std::abs(p.run(-0.5f) - 0.25f) < 1e-6f, "magnitude"); }                                  // H 4
+    { ChipProgram p; p.word(10, 0, 4, 256, 0, false, false, 4); p.word(11, 0, 1, 256, 0, false, false, 8); p.load(12); CHECKI(std::abs(p.run(-0.5f) + 0.125f) < 1e-6f && std::abs(p.run(0.5f) - 0.125f) < 1e-6f, "sign"); }   // H 8 puts it back
+    { ChipProgram p; p.word(10, 0, 4, 511); p.word(11, 0, 1, 511, 2); p.word(12, 0, 1, 511, 2); p.word(13, 0, 1, 511, 2); p.load(14); CHECKI(p.run(1) == 4 && p.run(-1) == -4, "limit"); }
+}
+// The effects as the SR's own operating system makes them; needs the user's two system ROMs.
+struct ChipRig {
+    std::unique_ptr<ChipEffects> e; FxMods mod{}; std::string why; ChipRig() { RomManager m; firmwareFolder(m); e = ChipEffects::create(m, why); mod[7] = mod[8] = 1; mod[13] = mod[14] = 0.5f; }
+    std::array<std::vector<float>, 4> run(const FxConfig& c, int n, std::function<void(int, float*)> in) {
+        uint8_t b[kFxBlockSize]{}; encodeFx(c, b); e->load(b); e->settle(); std::array<std::vector<float>, 4> o; for (auto& x : o) x.resize(size_t(n));
+        for (int k = 0; k + 16 <= n; k += 16) { float x[4][16]{}; for (int i = 0; i < 16; ++i) { float t[4]{}; in(k + i, t); for (int q = 0; q < 4; ++q) x[q][i] = t[q]; } const float* bus[4] = { x[0], x[1], x[2], x[3] }; float* out[4] = { &o[0][size_t(k)], &o[1][size_t(k)], &o[2][size_t(k)], &o[3][size_t(k)] }; e->process(bus, mod, out, 16, false); }
+        return o;
+    }
+    static FxConfig fx(int type, std::initializer_list<std::pair<int, int>> v) { FxConfig c; c.series = true; c.mix3 = c.mix4 = 1; setFxType(c.fx[0], type); for (auto [i, x] : v) c.fx[0].p[size_t(i)] = x; if (type >= 54) c.fx[1] = c.fx[0]; return c; }
+};
+static double tone(const std::vector<float>& x, double hz, size_t from) { double a = 0, b = 0; for (size_t i = from; i < x.size(); ++i) { const double w = 6.283185307179586 * hz * double(i) / 31250; a += x[i] * std::cos(w); b += x[i] * std::sin(w); } return 2 * std::hypot(a, b) / double(x.size() - from); }
+static void originalEffects() {
+    ChipRig r; if (!r.e) { std::printf("  skipped: %s\n", r.why.c_str()); skipped = true; return; } auto impulse = [](int k, float* t) { t[0] = t[1] = k == 0; };
+    { FxConfig c; c.mix3 = c.mix4 = 0; const auto o = r.run(c, 320, [](int, float* t) { t[0] = t[1] = 0.1f; }); CHECKI(std::abs(o[0][300] - 0.1f) < 0.001f && std::abs(o[1][300] - 0.1f) < 0.001f, "parallel routing as the first program: " + str(o[0][300])); }
+    RomManager m; firmwareFolder(m); auto lib = std::make_unique<Library>(); importSrBanks(*lib, m);
+    for (int j = 0; j < 400; j += 5) { const uint8_t* b = lib->bank[3 + j / 50].perf[j % 50] + kFxOffset; FxConfig c; decodeFx(b, c); r.e->load(b); r.e->settle(); CHECKI(r.e->ok() && r.e->type(0) == c.fx[0].type && r.e->type(1) == c.fx[1].type, std::to_string(j)); }
+    auto peak = [](const std::vector<float>& x, size_t from) { size_t at = from; for (size_t i = from; i < x.size(); ++i) if (std::abs(x[i]) > std::abs(x[at])) at = i; return at; };
+    { const auto o = r.run(ChipRig::fx(15, { { 0, 100 }, { 3, 250 }, { 6, 0 }, { 7, 50 } }), 25000, impulse); const size_t a = peak(o[0], 0), b = peak(o[0], a + 100); CHECKI(std::abs(double(a) / 31.25 - 250) < 0.2 && std::abs(double(b) / 31.25 - 500) < 0.3, str(double(a) / 31.25)); CHECK(std::abs(o[0][a] - 0.98f) < 0.02f && std::abs(o[1][peak(o[1], 0)] - 0.98f) < 0.02f); }
+    { const auto o = r.run(ChipRig::fx(15, { { 0, 0 } }), 3200, impulse); CHECKI(std::abs(o[0][peak(o[0], 0)] - 0.98f) < 0.02f && std::abs(o[1][peak(o[1], 0)] - o[0][peak(o[0], 0)]) < 0.01f, "dry"); }
+    for (int mix : { 0, 1 }) { auto c = ChipRig::fx(0, {}); c.mix3 = c.mix4 = mix; const auto o = r.run(c, 3200, [](int k, float* t) { t[2] = 0.5f * (k == 0); t[3] = 0.25f * (k == 0); }); auto at = [&](size_t q) { return std::abs(o[q][peak(o[q], 0)]); };   // series: C and D always leave by outputs 3 and 4; mix 1 also sends them past effect 2 to 1 and 2
+      CHECKI(std::abs(at(2) - 0.5f) < 0.01f && std::abs(at(3) - 0.25f) < 0.01f && std::abs(at(0) - 0.5f * float(mix)) < 0.01f && std::abs(at(1) - 0.25f * float(mix)) < 0.01f, "buses C and D: " + str(at(0)) + " " + str(at(1)) + " " + str(at(2)) + " " + str(at(3))); }
+    for (int f : { 25, 75 }) { double best = 0, at = 0; for (double hz = 300; hz < 9000; hz *= 1.25) { const auto o = r.run(ChipRig::fx(36, { { 0, 20 }, { 1, 0 }, { 2, f }, { 3, 12 }, { 4, 50 }, { 7, 12 }, { 8, 0 } }), 4800, [&](int k, float* t) { t[0] = 0.1f * float(std::sin(6.283185307179586 * hz * k / 31250)); }); const double g = tone(o[0], hz, 1600) / 0.1; if (g > best) { best = g; at = hz; } } CHECKI(best > 2 && (f == 25 ? at > 900 && at < 1700 : at > 3300 && at < 5600), str(at)); }
+    { auto sine = [](float g) { return [g](int k, float* t) { t[0] = t[1] = g * float(std::sin(0.06 * k)); }; }; const auto o = r.run(ChipRig::fx(30, { { 0, 10 }, { 1, 60 }, { 2, 100 }, { 6, 20 } }), 9600, sine(0.5f)); float lo = 0, hi = 0; for (size_t i = 4800; i < 9600; ++i) { lo = std::min(lo, o[0][i]); hi = std::max(hi, o[0][i]); } CHECKI(hi > 0.1f && std::abs(hi + lo) < 0.02f * hi, str(hi) + " " + str(lo));
+      const auto q = r.run(ChipRig::fx(49, {}), 16000, sine(0.1f)), l = r.run(ChipRig::fx(49, {}), 16000, sine(1.0f)); const double a = tone(q[0], 0.06 * 31250 / 6.283185307179586, 8000), b = tone(l[0], 0.06 * 31250 / 6.283185307179586, 8000); CHECKI(a > 0.05 && b / a < 9, str(b / a)); }
+    for (int t : { 50, 54 }) for (int mode = 0; mode < 3; ++mode) { const auto o = r.run(ChipRig::fx(t, { { 4, 0 } }), 9600, [&](int k, float* x) { if (mode != 1) x[0] = 0.3f * float(std::sin(0.06 * k)); if (mode != 2) x[1] = 0.3f * float(std::fmod(k * 0.0035, 2) - 1); }); double s = 0; for (size_t i = 4800; i < 9600; ++i) s += o[0][i] * o[0][i]; s = std::sqrt(s / 4800); CHECKI(mode == 0 ? s > 0.02 : s < 1e-3, std::to_string(t) + " " + std::to_string(mode) + " " + str(s)); }
+    { r.mod[1] = 0; auto c = ChipRig::fx(15, { { 0, 0 }, { 1, 1 }, { 2, 15 }, { 3, 100 }, { 7, 0 } }); r.run(c, 16, impulse); r.mod[1] = 1; uint8_t b[kFxBlockSize]{}; encodeFx(c, b); r.e->load(b); std::vector<float> z(16), y[4]; for (auto& v : y) v.resize(16); const float* in[4] = { z.data(), z.data(), z.data(), z.data() }; float* out[4] = { y[0].data(), y[1].data(), y[2].data(), y[3].data() };
+      float echo = 0; for (int k = 0; k < 500; ++k) { z[0] = k == 300; r.e->process(in, r.mod, out, 16, false); if (k > 310) for (float v : y[0]) echo = std::max(echo, std::abs(v)); } CHECKI(echo > 0.8f, "wheel opens the mix: " + str(echo)); r.mod[1] = 0; }
+    { std::string why; const auto e = ChipEffects::create(m, why); float x[16]; std::fill(std::begin(x), std::end(x), 0.1f); float y[4][16]; const float* in[4] = { x, x, x, x }; float* out[4] = { y[0], y[1], y[2], y[3] }; long n = 0; for (int j = 0; j < 400; j += 23) { const uint8_t* b = lib->bank[3 + j / 50].perf[j % 50] + kFxOffset; allocs = 0; watch = true; e->load(b); for (int k = 0; k < 600; ++k) { r.mod[1] = float(k % 100) / 100; e->process(in, r.mod, out, 16, false); } watch = false; n += allocs; } CHECKI(n == 0, std::to_string(n)); r.mod[1] = 0; }   // on the audio thread: no memory requests
+    { std::string why; const auto e = ChipEffects::create(m, why); Rig x; x.s.engine.setChipEffects(e.get()); FxConfig c = ChipRig::fx(15, { { 0, 100 }, { 3, 200 }, { 7, 0 } }); encodeFx(c, x.perf + kFxOffset); x.go(); x.s.reset(); const auto o = x.run(0.5, { { 0, 0x90, 60, 100 } }); auto rms = [&](double a, double b) { double s = 0; for (size_t i = size_t(a * 48000); i < size_t(b * 48000); ++i) s += o[0][i] * o[0][i]; return std::sqrt(s); }; CHECKI(rms(0.02, 0.19) < 1e-3 && rms(0.25, 0.45) > 0.1, str(rms(0.02, 0.19)) + " " + str(rms(0.25, 0.45))); x.s.engine.setChipEffects(nullptr); }
+}
+// The comparison tool must find differences of known size, and only those.
+static void abTool() {
+    Control c; c.setWaveSet(fixture::waves()); auto s = diagnosticSuite(c.library()); CHECK(s.tests.size() <= size_t(kPerfs)); { SysexReport r; auto l = std::make_unique<Library>(); const auto d = dumpBank(c.library(), 0); r = importSysex(*l, d); CHECK(r.badChecksum == 0 && r.malformed == 0); for (int i = 0; i < int(s.tests.size()); ++i) CHECK(std::memcmp(l->bank[0].perf[i], c.library().bank[0].perf[i], kPerfSize) == 0); }
+    { const auto m = s.midiFile(); CHECK(m.size() > 500 && std::memcmp(m.data(), "MThd", 4) == 0 && size_t(m[18] << 24 | m[19] << 16 | m[20] << 8 | m[21]) == m.size() - 22); }
+    // our own test signals: each change must be reported with its size
+    AbSuite t; AbTest x; x.id = "tone"; x.group = "test"; x.start = 1; x.length = 4; using P = AbProbe;
+    x.probes = { { P::Level, "level", 0.6, 1.4, 0.5 }, { P::Pitch, "pitch", 0.6, 1.4, 1, { 500 } }, { P::Tones, "harmonics", 0.6, 1.4, 1, { 500, 1000, 1500 } }, { P::Rise, "rise", 0.4, 1.4, 2 }, { P::Balance, "balance", 0.6, 1.4, 0.3 }, { P::Echo, "echo", 1.95, 2.6, 1, { 100 } }, { P::EchoRatio, "echo level", 1.95, 2.6, 0.5, { 100 } }, { P::VibratoRate, "vibrato", 2.8, 3.9, 1, { 500 } }, { P::VibratoDepth, "vibrato depth", 2.8, 3.9, 2, { 500 } } };
+    for (int i = 0; i < 6; ++i) { AbTest y; y.id = "level"; y.group = "levels"; y.start = 1; y.length = 4; y.probes = { { P::Level, "level", 0.6, 1.4, 0.5 } }; t.tests.push_back(y); } t.tests.push_back(x); t.length = 6;
+    struct Shape { double gain = 1, cents = 0, second = 0.2, rise = 0.02, left = 1, echo = 0.2, echoGain = 0.5, vibrato = 5, depth = 30, late = 0; };
+    auto make = [](Shape q, double rate) { AbAudio a; a.rate = rate; double ph = 0; for (int i = 0; i < int(6.5 * rate); ++i) { const double u = i / rate - q.late - 1; double y = 0; if (u > 0.5 && u < 1.5) { const double w = 6.283185307179586 * 500 * std::exp2(q.cents / 1200) * u; y = std::min(1.0, (u - 0.5) / q.rise) * 0.3 * (std::sin(w) + q.second * std::sin(2 * w) + 0.1 * std::sin(3 * w)); } for (int k = 0; k < 2; ++k) { const double v = u - 2 - k * q.echo; if (v > 0 && v < 0.05) y += (k ? q.echoGain : 1) * 0.5 * std::exp(-v * 200) * std::sin(6000 * v); } if (u > 2.7) { ph += 6.283185307179586 * 500 * std::exp2(q.depth / 1200 * std::sin(6.283185307179586 * q.vibrato * u)) / rate; y += 0.3 * std::sin(ph); } a.l.push_back(float(y * q.gain * q.left)); a.r.push_back(float(y * q.gain)); } return a; };
+    for (double rate : { 44100.0, 48000.0, 96000.0 }) {
+        const auto ours = make({}, rate); auto run = [&](Shape q) { return compare(t, make(q, rate), ours); }; auto diff = [&](const AbReport& r, const char* n) { for (auto& y : r.results) if (y.test->id == "tone" && n == std::string(y.probe->name)) return y; return AbResult{}; };
+        { Shape q; q.late = 0.1234; q.gain = 0.5; const auto r = run(q); CHECKI(r.count(0) == int(r.results.size()), r.markdown("x")); CHECKI(std::abs(r.offset - 0.1234) < 2e-4, str(r.offset)); CHECKI(std::abs(r.gainDb + 6.02) < 0.02, str(r.gainDb)); }
+        { Shape q; q.cents = 7; const auto r = run(q); CHECKI(std::abs(diff(r, "pitch").difference + 7) < 0.05 && diff(r, "pitch").verdict == AbResult::Differs && diff(r, "harmonics").verdict == AbResult::Match, str(diff(r, "pitch").difference)); }
+        { Shape q; q.second = 0.4; CHECKI(std::abs(diff(run(q), "harmonics").difference + 5.8) < 0.5, str(diff(run(q), "harmonics").difference)); }
+        { Shape q; q.rise = 0.05; CHECKI(std::abs(diff(run(q), "rise").difference + 24) < 2, str(diff(run(q), "rise").difference)); } { Shape q; q.left = 0.8; CHECKI(std::abs(diff(run(q), "balance").difference - 1.94) < 0.02, str(diff(run(q), "balance").difference)); }
+        { Shape q; q.echo = 0.22; q.echoGain = 0.25; const auto r = run(q); CHECKI(std::abs(diff(r, "echo").difference + 20) <= 1 && std::abs(diff(r, "echo level").difference - 6) < 0.3, str(diff(r, "echo level").difference)); }
+        { Shape q; q.vibrato = 5.5; q.depth = 50; const auto r = run(q); CHECKI(std::abs(diff(r, "vibrato").difference + 9.1) < 0.6 && std::abs(diff(r, "vibrato depth").difference + 20) < 2, str(diff(r, "vibrato").difference) + " " + str(diff(r, "vibrato depth").difference)); }
+        { AbAudio none = ours; std::fill(none.l.begin(), none.l.end(), 0.f); std::fill(none.r.begin(), none.r.end(), 0.f); const auto r = compare(t, none, ours); CHECK(r.count(AbResult::NoReference) == int(r.results.size())); }
+    }
+    { const auto f = (std::filesystem::temp_directory_path() / ("ws_ab_test_" + std::to_string(std::random_device{}()) + ".wav")).string(); const auto a = make({}, 48000); AbAudio b; std::string e; CHECK(writeWav(f, a) && readWav(f, b, e) && b.rate == 48000 && b.l == a.l && b.r == a.r); std::filesystem::remove(f); CHECK(!readWav(f, b, e) && !e.empty()); }
+    { const auto a = renderSuite(c, s, 32000), b = renderSuite(c, s, 32000); CHECK(a.l == b.l && a.r == b.r); const auto r = compare(s, a, b); CHECK(r.count(1) + r.count(2) == 0);
+      double first = 0; for (auto& y : r.results) if (y.test->group == "LFO" && std::string(y.probe->name) == "Rate" && y.test->id != "TREMOLO") { if (!first) first = y.ours[0]; CHECKI(first > 3 && first < 4 && std::abs(y.ours[0] / first - 1) < 0.02, y.test->id + " " + str(y.ours[0])); } }   // wide vibrato: one rate for all four shapes          // two renderings of the suite are identical
+}
 int main(int argc, char** argv) {
-    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "parameter-changes", parameterChanges }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "processor", processor }, { "expansion-roms", expansionRoms }, { "ram3-files", ram3Files }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
+    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "ab-tool", abTool }, { "effects-chip", effectsChip }, { "original-effects", originalEffects }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "parameter-changes", parameterChanges }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "processor", processor }, { "expansion-roms", expansionRoms }, { "ram3-files", ram3Files }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
     bool ran = false; for (auto& [n, f] : t) if (argc < 2 || std::string(argv[1]) == n) { const int before = fails; std::printf("%s\n", n); std::fflush(stdout); f(); if (fails != before) std::printf("  -> %d failed\n", fails - before); ran = true; }
     std::printf("%d checks, %d failed\n", checks, fails); return fails || !ran ? 1 : skipped && argc > 1 ? 77 : 0;
 }

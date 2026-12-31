@@ -46,6 +46,13 @@ jobs:
           if ($machine -ne 0x8664) { throw "not an x64 file: $machine" }
           $out = 'dist/KORG-WAVESTATION-Windows-x64'; mkdir -Force $out | Out-Null
           Copy-Item -LiteralPath $vst3 $out -Recurse
+          $app = (Get-ChildItem "$env:RUNNER_TEMP\b" -Recurse -File -Filter 'KORG WAVESTATION.exe' | Select-Object -First 1).FullName
+          Copy-Item -LiteralPath $app $out
+          $run = Start-Process -FilePath "$out/KORG WAVESTATION.exe" -PassThru; Start-Sleep 8; if ($run.HasExited) { throw "the standalone program ended: $($run.ExitCode)" }; Stop-Process -Id $run.Id
+          mkdir -Force "$out/AB-TOOLS" | Out-Null
+          foreach ($f in 'ws_ab.exe', 'ws_ab_record.exe') { Copy-Item -LiteralPath (Get-ChildItem "$env:RUNNER_TEMP\b" -Recurse -File -Filter $f | Select-Object -First 1).FullName "$out/AB-TOOLS" }
+          & "$out/AB-TOOLS/ws_ab.exe" suite "$out/AB-TOOLS"; if ($LASTEXITCODE) { throw 'ws_ab failed' }
+          Copy-Item AB_TESTING.md "$out/AB-TOOLS"
           foreach ($f in 'README.md', 'INSTALL.md', 'KNOWN_LIMITATIONS.md', 'EMULATION_ACCURACY_MATRIX.md', 'QA_REPORT.md', 'BUILD_INSTRUCTIONS.md', 'ROM_REQUIREMENTS.md', 'ROM_MANIFEST.json', 'LICENSE', 'AGPL-3.0.txt', 'LICENSES.md', 'SOURCE/plugin/fonts/OFL.txt', 'CHANGELOG.md') { Copy-Item $f $out }
           (Get-ChildItem $out -Recurse -File | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower())  $([IO.Path]::GetRelativePath((Resolve-Path $out), $_.FullName).Replace('\','/'))" }) | Set-Content "$out/SHA256SUMS.txt"
           Compress-Archive -Path "$out/*" -DestinationPath dist/KORG-WAVESTATION-Windows-x64.zip
