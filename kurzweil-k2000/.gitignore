@@ -1,0 +1,14 @@
+build*/
+roms/
+testdata/
+*.wav
+*.nv
+*.log
+__pycache__/
+.superpowers/
+dist/
+.vs/
+.idea/
+*.user
+*.suo
+*.vst3/

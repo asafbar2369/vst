@@ -1,0 +1,38 @@
+# Builds the Windows archive, with ASIO as in the releases, and tests. Tests that need ROMs skip themselves; the ROMs are never here.
+name: Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:  # from release.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Steinberg's ASIO SDK
+        run: |
+          Invoke-WebRequest https://www.steinberg.net/asiosdk -OutFile "$env:RUNNER_TEMP\asio.zip"
+          Expand-Archive "$env:RUNNER_TEMP\asio.zip" "$env:RUNNER_TEMP\asio"
+          $header = Get-ChildItem "$env:RUNNER_TEMP\asio" -Recurse -Filter asio.h | Select-Object -First 1
+          if (-not $header) { throw 'No asio.h in the ASIO SDK' }
+          "ASIO_SDK=$($header.Directory.Parent.FullName)" >> $env:GITHUB_ENV
+      - name: Release archive
+        run: tools\dist.ps1 -AsioSdk $env:ASIO_SDK
+      - name: Tests
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --build build-dist --config Release -- '-m' '-v:m' '-nologo'
+          build-dist\Release\k2_tests.exe
+          build-dist\Release\k2_rt_tests.exe
+          build-dist\app\k2_app_tests_artefacts\Release\k2_app_tests.exe app_
+      - uses: actions/upload-artifact@v4
+        with:
+          name: K2000-Reborn-windows
+          path: dist/*.zip
+          if-no-files-found: error

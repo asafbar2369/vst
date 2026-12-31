@@ -1,0 +1,48 @@
+# Publishes a release when a version tag such as v1.3.0 is pushed: the Windows, Linux and macOS archives, with that version's part
+# of CHANGELOG.md as the text. Nothing is published unless all three build and pass their tests.
+#
+# Run by hand (Actions > Release > Run workflow) it does all but publish; the archives are at the bottom of the run's page.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag, app and changelog have the same version
+        if: github.ref_type == 'tag'
+        run: tools/release-notes.sh "${GITHUB_REF_NAME#v}"
+  windows:
+    needs: check
+    uses: ./.github/workflows/windows.yml
+  linux:
+    needs: check
+    uses: ./.github/workflows/linux.yml
+  macos:
+    needs: check
+    uses: ./.github/workflows/macos.yml
+  publish:
+    needs: [windows, linux, macos]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: archives
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          ls -l archives
+          [ "$(ls archives | wc -l)" = 3 ]
+          gh release create "$GITHUB_REF_NAME" archives/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
