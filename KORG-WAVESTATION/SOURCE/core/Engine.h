@@ -41,6 +41,8 @@ public:
     void setJoystick(float x, float y);               // -1..1, right = C, up = B
     // Audio, n <= kBlock internal samples. in may be null.
     void render(float* const* out4, const float* const* in2, int n);
+    float bend() const { return channel[size_t(uiChannel())].bend; } float wheel() const { return channel[size_t(uiChannel())].wheel; } int uiChannel() const { return g.midiMode >= MidiMode::Multi ? g.basicChannel : 0; }
+    uint32_t heldKeys(int word) const { uint32_t m = 0; for (const auto& c : channel) for (int i = 0; i < 32; ++i) if (c.held[size_t(word * 32 + i)]) m |= 1u << i; return m; }
     int activeVoices() const { return voiceCount; }
     struct Display { float x = 0, y = 0; int step = -1; };
     Display display() const { return disp; }
@@ -81,7 +83,7 @@ private:
     float keySemis(const Group&, int w) const; float ticks(int index) const { return float(kRateTab[size_t(std::clamp(index, 0, 99))]); }
     const Channel& chan(int ch) const { return channel[size_t(ch)]; }
     int route(int ch) const;
-    void loadFx();
+    void loadFx(); void loadMultiset();
     float velocity(int v) const;
 
     Library* lib = nullptr; const WaveSet* waves = nullptr; Globals g; Calibration cal; std::array<Channel, 16> channel; std::array<Slot, 16> slot; std::array<Group, 48> group;

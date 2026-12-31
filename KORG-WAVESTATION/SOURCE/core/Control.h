@@ -33,7 +33,7 @@ public:
     // The settings last sent. The caller may override some of them (host automation) before Engine::setGlobals.
     const Globals& globals() const { return base; }
     void publish(const Synth&);                              // end of block: state for displays
-    std::atomic<int> voices{ 0 }, bank{ 0 }, number{ 0 }, seqStep{ -1 }, selects{ 0 }; std::atomic<float> mixX{ 0 }, mixY{ 0 };
+    std::atomic<int> voices{ 0 }, bank{ 0 }, number{ 0 }, seqStep{ -1 }, selects{ 0 }; std::atomic<float> mixX{ 0 }, mixY{ 0 }, bend{ 0 }, wheel{ 0 }; std::array<std::atomic<uint32_t>, 4> keys{};
 private:
     Ring<Command, 1024> in; Ring<Payload*, 2048> out; std::deque<Command> waiting;
     void retire(Payload*);
@@ -59,6 +59,7 @@ public:
     FxConfig effects() const; void setEffects(const FxConfig&);
     void setPatchField(int field, int value); void setWaveField(int wave, int field, int value); void setWaveNumber(int wave, int number); void setWaveBank(int wave, int bank);
     Sequence sequence(int bank, int num) const; bool setSequence(int bank, int num, const Sequence&);   // immediate, as on the instrument
+    void setMultisetByte(int offset, uint8_t v); void setScaleByte(int offset, uint8_t v);
     bool performanceEdited() const { return perfDirty; } bool patchEdited() const { return patchDirty; }
     void compare(bool on); bool comparing() const { return cmp; }
     bool writePerformance(int bank, int num); bool writePatch(int bank, int num); void revert();

@@ -1,7 +1,7 @@
 // SYNTHETIC TEST DATA. Plain mathematical signals and generated programs for engineering checks only.
 // Nothing here is Korg data, nothing here is linked into the plug-in.
 #pragma once
-#include "../SOURCE/core/Control.h"
+#include "../SOURCE/core/FrontPanel.h"
 #include <cmath>
 #include <random>
 namespace fixture {

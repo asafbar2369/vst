@@ -23,7 +23,8 @@ public:
     juce::String loadRomFolder(const juce::File& folderOrZip);   // also applies a "wavemap.csv" found next to the ROMs
     juce::String loadWaveMapFile(const juce::File&);
     juce::String loadWaveFolder(const juce::File&);              // numbered WAV files
-    void choosePerformance(int bank, int number);
+    void choosePerformance(int bank, int number); void pushGlobals();   // panel edits -> host parameters
+    int editorWidth = 1500;
     juce::String status() const;
     static juce::File assetFolder();                             // Documents/KORG WAVESTATION, scanned at start
 
@@ -39,4 +40,3 @@ private:
     juce::String romPath, mapPath, wavePath; bool sampleRateSet = false; std::vector<uint8_t> sxOutMsg;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WsProcessor)
 };
-juce::AudioProcessorEditor* createServicePanel(WsProcessor&);

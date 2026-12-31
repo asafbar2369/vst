@@ -19,20 +19,21 @@ Engine::Engine() {
     for (auto& s : slot) initPerformance(s.perf);
 }
 void Engine::reset() { for (auto& x : group) x.on = false; voiceCount = 0; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = false; loadFx(); }
-void Engine::setLibrary(Library* l) { lib = l; for (int i = 0; i < 16; ++i) { const auto& s = slot[size_t(i)]; if (i || g.midiMode >= MidiMode::Multi) selectPerformance(s.bank, s.num, i); } }
+void Engine::setLibrary(Library* l) { lib = l; if (lib && g.midiMode >= MidiMode::Multi) { loadMultiset(); loadFx(); } }
 void Engine::setWaves(const WaveSet* w) { waves = w; for (auto& x : group) x.on = false; voiceCount = 0; }
 void Engine::setGlobals(const Globals& n) {
     if (n == g) return;
     const bool mode = n.midiMode != g.midiMode || n.multiset != g.multiset || n.model != g.model; g = n;
     if (mode) {
         allNotesOff(false);
-        if (g.midiMode >= MidiMode::Multi && lib) {
-            const uint8_t* m = lib->multiset + g.multiset * kMultisetSize; fxChannel = m[0] & 15;
-            static const int wire[4] = { 0, 1, 10, 11 };
-            for (int c = 0; c < 16; ++c) { const uint8_t* e = m + 22 + 4 * c; auto& s = slot[size_t(c)]; s.on = e[0] != 0; s.level = float(std::min<int>(e[3], 99)) / 99; s.bank = e[1] < 4 ? wire[e[1]] : std::min<int>(e[1] - 2, 9); s.num = std::min<int>(e[2], kPerfs - 1); std::copy_n(lib->bank[s.bank].perf[s.num], kPerfSize, s.perf); }
-        } else { slot[0].on = true; slot[0].level = 1; }
+        if (g.midiMode >= MidiMode::Multi && lib) loadMultiset(); else { slot[0].on = true; slot[0].level = 1; }
         loadFx();
     }
+}
+void Engine::loadMultiset() {
+    const uint8_t* m = lib->multiset + g.multiset * kMultisetSize; fxChannel = m[0] & 15;
+    static const int wire[4] = { 0, 1, 10, 11 };
+    for (int c = 0; c < 16; ++c) { const uint8_t* e = m + 22 + 4 * c; auto& s = slot[size_t(c)]; s.on = e[0] != 0; s.level = float(std::min<int>(e[3], 99)) / 99; s.bank = e[1] < 4 ? wire[e[1]] : std::min<int>(e[1] - 2, 9); s.num = std::min<int>(e[2], kPerfs - 1); std::copy_n(lib->bank[s.bank].perf[s.num], kPerfSize, s.perf); }
 }
 void Engine::loadFx() {
     FxConfig c; decodeFx(g.midiMode >= MidiMode::Multi && lib ? lib->multiset + g.multiset * kMultisetSize + 1 : slot[0].perf + kFxOffset, c);

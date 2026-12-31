@@ -8,7 +8,7 @@ namespace ws {
 using LibPayload = PayloadOf<std::unique_ptr<Library>>; using WavePayload = PayloadOf<std::shared_ptr<const WaveSet>>; using Bytes = PayloadOf<std::vector<uint8_t>>;
 
 Link::~Link() { Command c; while (in.pop(c)) delete c.p; for (auto& w : waiting) delete w.p; Payload* p; while (out.pop(p)) delete p; delete lib; delete waves; }
-void Link::send(Command c) { waiting.push_back(c); collect(); }
+void Link::send(Command c) { if (c.op == Command::Midi && waiting.size() > 4096) return; waiting.push_back(c); collect(); }
 void Link::collect() { Payload* p; while (out.pop(p)) delete p; while (!waiting.empty() && in.push(waiting.front())) waiting.pop_front(); }
 void Link::retire(Payload* p) { if (p) out.push(p); }        // cannot fill: at most as many payloads are in flight as commands, and apply() checks for room
 void Link::apply(Synth& s) {
@@ -33,7 +33,8 @@ void Link::apply(Synth& s) {
     }
 }
 void Link::publish(const Synth& s) {
-    const auto& e = s.engine; const auto d = e.display(); voices.store(e.activeVoices(), std::memory_order_relaxed); mixX.store(d.x, std::memory_order_relaxed); mixY.store(d.y, std::memory_order_relaxed); seqStep.store(d.step, std::memory_order_relaxed);
+    const auto& e = s.engine; const auto d = e.display(); voices.store(e.activeVoices(), std::memory_order_relaxed); mixX.store(d.x, std::memory_order_relaxed); mixY.store(d.y, std::memory_order_relaxed); seqStep.store(d.step, std::memory_order_relaxed); bend.store(e.bend(), std::memory_order_relaxed); wheel.store(e.wheel(), std::memory_order_relaxed);
+    for (int i = 0; i < 4; ++i) keys[size_t(i)].store(e.heldKeys(i), std::memory_order_relaxed);
     if (e.programChanges() != lastPc) { lastPc = e.programChanges(); bank.store(e.currentBank()); number.store(e.currentNumber()); selects.fetch_add(1); }
 }
 
@@ -64,6 +65,8 @@ bool Control::setSequence(int b, int n, const Sequence& s) {
     std::lock_guard g(lock); auto& k = lib->bank[b]; if (!writable(b) || !writeSequence(k.ws, n, s)) return false;
     k.present = true; k.index.rebuild(k.ws); link.send({ Command::WsBlock, b, 0, 0, new Bytes({ k.ws, k.ws + kWsBlockSize }) }); return true;
 }
+void Control::setMultisetByte(int o, uint8_t v) { std::lock_guard g(lock); if (o >= 0 && o < kMultisetBlockSize) { lib->multiset[o] = v; sendLibrary(); } }
+void Control::setScaleByte(int o, uint8_t v) { std::lock_guard g(lock); if (o >= 0 && o < kMtuneBlockSize) { lib->mtune[o] = v; sendLibrary(); } }
 void Control::compare(bool on) { std::lock_guard g(lock); cmp = on; sendPerf(); sendPatch(); }
 bool Control::writable(int b) const { return b >= 0 && b < kNumBanks && ((modelInfo(globals.model).bankMask >> b) & 1) && (b < 3 ? !protectInternal : b == kCardBank && !protectCard); }
 bool Control::writePerformance(int b, int n) { std::lock_guard g(lock); if (!writable(b) || n < 0 || n >= kPerfs) return false; std::copy(perf.begin(), perf.end(), lib->bank[b].perf[n]); lib->bank[b].present = true; sendLibrary(); curBank = b; curNum = n; perfDirty = cmp = false; link.send({ Command::Select, b, n, 0, nullptr }); return true; }

@@ -76,12 +76,16 @@ void WsProcessor::timerCallback() {
         sxPending.clear();
     }
 }
+void WsProcessor::pushGlobals() {
+    const auto g = control.globals; const std::pair<P, float> v[] = { { ModelP, float(g.model) }, { MidiModeP, float(g.midiMode) }, { Channel, float(g.basicChannel + 1) }, { Multiset, float(g.multiset) }, { Tune, g.masterTuneCents }, { Transpose, float(g.transpose) }, { Bend, float(g.bendRange) }, { SeqSync, float(g.seqMidiSync) }, { FxBypass, float(g.fxBypass) }, { In1Level, g.analog[0].level }, { In1Bus, float(g.analog[0].bus) }, { In2Level, g.analog[1].level }, { In2Bus, float(g.analog[1].bus) } };
+    for (auto& [i, x] : v) if (auto* q = params.getParameter(ids[i]); std::abs(raw(i) - x) > 1e-4f) { q->beginChangeGesture(); q->setValueNotifyingHost(q->convertTo0to1(x)); q->endChangeGesture(); }
+}
 void WsProcessor::choosePerformance(int b, int n) {
     const int v = b * ws::kPerfs + n; seenPerformance = v; control.selectPerformance(b, n); if (auto* p = params.getParameter(ids[Performance])) { p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1(float(v))); p->endChangeGesture(); }
 }
 
 // ---------------------------------------------------------------------------------------------- assets
-File WsProcessor::assetFolder() { return File::getSpecialLocation(File::userDocumentsDirectory).getChildFile("KORG WAVESTATION"); }
+File WsProcessor::assetFolder() { if (const auto e = SystemStats::getEnvironmentVariable("WAVESTATION_ASSETS", {}); File::isAbsolutePath(e)) return File(e); return File::getSpecialLocation(File::userDocumentsDirectory).getChildFile("KORG WAVESTATION"); }
 static std::vector<uint8_t> readAll(InputStream& s, int64 limit) { MemoryBlock m; s.readIntoMemoryBlock(m, ssize_t(limit)); auto* d = static_cast<const uint8_t*>(m.getData()); return { d, d + m.getSize() }; }
 // Calls fn(name, bytes) for a file, for each entry of a zip or for each file of a folder.
 template <class F> static void eachFile(const File& f, int64 limit, F&& fn) {
@@ -124,7 +128,7 @@ String WsProcessor::status() const {
 
 // ---------------------------------------------------------------------------------------------- state
 void WsProcessor::getStateInformation(MemoryBlock& out) {
-    syncGlobals(); ValueTree t("KORGWAVESTATION"); t.setProperty("version", 1, nullptr); t.appendChild(params.copyState(), nullptr); const auto d = control.save(); t.setProperty("control", MemoryBlock(d.data(), d.size()), nullptr);
+    syncGlobals(); ValueTree t("KORGWAVESTATION"); t.setProperty("version", 1, nullptr); t.setProperty("width", editorWidth, nullptr); t.appendChild(params.copyState(), nullptr); const auto d = control.save(); t.setProperty("control", MemoryBlock(d.data(), d.size()), nullptr);
     t.setProperty("roms", romPath, nullptr); t.setProperty("map", mapPath, nullptr); t.setProperty("waves", wavePath, nullptr);   // paths only: the assets themselves never go into a project file
     MemoryOutputStream o(out, false); GZIPCompressorOutputStream z(o); t.writeToStream(z);
 }
@@ -132,6 +136,7 @@ void WsProcessor::setStateInformation(const void* data, int size) {
     if (size <= 0) return;
     MemoryInputStream i(data, size_t(size), false); GZIPDecompressorInputStream z(i); const auto t = ValueTree::readFromStream(z); if (!t.hasType("KORGWAVESTATION")) return;
     if (const auto p = t.getChildWithName(params.state.getType()); p.isValid()) params.replaceState(p.createCopy());
+    editorWidth = jlimit(1200, 4000, int(t.getProperty("width", 1500)));
     seenPerformance = int(raw(Performance));                    // the restored edit buffer wins over the parameter
     const String r = t["roms"], m = t["map"], w = t["waves"];
     if (r.isNotEmpty() && r != romPath && File::isAbsolutePath(r) && File(r).exists()) loadRomFolder(File(r));
@@ -140,7 +145,6 @@ void WsProcessor::setStateInformation(const void* data, int size) {
     if (const auto* b = t["control"].getBinaryData()) control.load({ static_cast<const uint8_t*>(b->getData()), b->getSize() });
     syncGlobals();
 }
-AudioProcessorEditor* WsProcessor::createEditor() { return createServicePanel(*this); }
 #if ! WS_PLUGIN_TEST
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new WsProcessor(); }
 #endif
