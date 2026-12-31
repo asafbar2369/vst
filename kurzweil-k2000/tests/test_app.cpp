@@ -58,9 +58,10 @@ using Bytes = std::vector<uint8_t>;
 
 std::unique_ptr<Engine> started(const Bytes& ram, double rate = 48000) {
     std::string err;
-    auto e = Engine::create(loadRoms(K2_ROM_DIR), ram, {}, err);
+    if (!need(Any)) return nullptr;
+    auto e = Engine::create(socketRoms(), ram, savedSamples(), err);
+    CHECK(e != nullptr);
     if (e) e->prepare(rate);
-    else SKIP("%s", err.c_str());
     return e;
 }
 std::unique_ptr<Engine> started(double rate = 48000) { return started(savedRam(), rate); }
@@ -215,6 +216,7 @@ TEST(engine_equals_machine) {
     if (!e) return;
     auto m = firmwareMachine();
     m->setRam(savedRam());
+    m->setSamples(savedSamples());
     m->powerOn();
     while (!shows(*m, "ProgramMode")) m->run(100 * kMs);
     m->run(500 * kMs);
@@ -264,15 +266,18 @@ TEST(engine_latency) {
     auto m = running();
     if (!m) return;
     m->effects = false;
-    const auto first = [](const auto& level, int n) {
+    double threshold = 1e-5;
+    const auto first = [&](const auto& level, int n) {
         for (int i = 0; i < n; ++i)
-            if (std::abs(level(i)) > 1e-5) return i;
+            if (std::abs(level(i)) > threshold) return i;
         return -1;
     };
     const uint8_t note[] = {0x90, 60, 127};
     m->midi(note, 3);
     std::vector<Frame> dry(4800);
     m->render(raw(dry), 4800);
+    // Early enough to be the start, late enough not to be the filter's ringing before it.
+    for (const Frame& f : dry) threshold = std::max(threshold, std::abs(f[0]) * .05);
     const int plain = first([&](int i) { return dry[size_t(i)][0]; }, 4800);
     CHECK(plain > 0);
     for (double rate : {44100., 48000., 96000.}) {
@@ -307,7 +312,8 @@ TEST(engine_controls) {
     play(*e, 24000);
     listen();
     CHECK(last[100] == (5000 & 127) && last[101] == 5000 >> 7 && last[1] == 11 && last[6] == 22 && last[0] == 127);
-    CHECK(last[4] == 44 && last[64] == 127 && last[66] == 0);
+    // Which switch is the sustain pedal is a setting of the OS: test_firmware.cpp, fw_wheels_reach_midi_out.
+    CHECK(last[4] == 44 && ((last[64] == 127 && last[66] == 0) || (last[66] == 127 && last[64] == 0)));
     CHECK(shows(e->machine(), "MasterMode"));
 }
 
@@ -348,6 +354,7 @@ TEST(engine_keys_pass_automation) {  // a key is heard as soon with all controls
 }
 
 TEST(engine_picture) {
+    if (!need(Font)) return;
     auto e = started();
     if (!e) return;
     k2::app::Picture p;
@@ -381,10 +388,10 @@ TEST(engine_volume) {
     a->setVolume(.5f);
     const Audio x = play(*a, 24000, note), y = play(*b, 24000, note);
     int wrong = 0;
-    for (size_t i = 480; i < 24000; ++i) wrong += std::abs(x[0][i] - y[0][i] * .25f) > 1e-7f || x[2][i] != y[2][i];
+    for (size_t i = size_t(480 + k2::app::MixStage::look(48000)); i < 24000; ++i) wrong += std::abs(x[0][i] - y[0][i] * .25f) > 1e-7f || x[2][i] != y[2][i];
     CHECK_EQ(wrong, 0);
     a->setVolume(0);
-    CHECK(loudest(play(*a, 4800)[0], 480) == 0);
+    CHECK(loudest(play(*a, 4800)[0], size_t(480 + k2::app::MixStage::look(48000))) == 0);
 }
 
 TEST(engine_boost) {  // softer sounds come up; the peaks stay below full scale
@@ -396,7 +403,7 @@ TEST(engine_boost) {  // softer sounds come up; the peaks stay below full scale
     most->setVolume(1, 8);
     const Audio x = play(*plain, 24000, soft), y = play(*twice, 24000, soft);
     int wrong = 0;
-    for (size_t i = 480; i < 24000; ++i) wrong += std::abs(y[0][i] - x[0][i] * 2) > 1e-6f || x[2][i] != y[2][i];
+    for (size_t i = size_t(480 + k2::app::MixStage::look(48000)); i < 24000; ++i) wrong += std::abs(y[0][i] - x[0][i] * 2) > 1e-6f || x[2][i] != y[2][i];
     CHECK_EQ(wrong, 0);
     const float peak = loudest(play(*plain, 48000, loud)[0]), held = loudest(play(*most, 48000, loud)[0], 480);
     std::printf("  a loud chord: %.2f, boosted by 18 dB: %.2f\n", double(peak), double(held));
@@ -427,14 +434,40 @@ TEST(engine_restart_is_silent) {
     for (const auto& v : a) CHECK(loudest(v) < 1e-5f);
 }
 
+TEST(engine_first_start_without_setup_rom) {  // playable with nothing but the engine ROM, and no factory sound is imitated
+    if (!need(V3, "3.87C")) return;
+    std::string err;
+    k2::Roms roms = loadRoms(K2_ROM_DIR, "3.87C");
+    for (auto* v : {&roms.setupHi, &roms.setupLo, &roms.fx, &roms.font}) v->clear();
+    for (auto& v : roms.pcm) v.clear();
+    const auto empty = k2::app::emptySockets(roms);
+    CHECK(empty.setup && empty.pcm && empty.fx && empty.font);
+    const Bytes ram = Engine::factoryRam(roms, err);
+    CHECK(!ram.empty());
+    auto e = Engine::create(roms, ram, {}, err);
+    if (!e) return;
+    e->prepare(48000);
+    CHECK(shows(e->machine(), "Init Saw") && chosen(*e).find("200") != std::string::npos);
+    const uint32_t restarts = e->machine().cpu.exceptionCount(3);
+    for (uint8_t program : {0, 1, 2}) {
+        const Audio a = play(*e, 48000, {{0, {0xB0, 32, 2, 0xC0, program}}, {24000, {0x90, 60, 100}}, {40000, {0x80, 60, 0}}});
+        CHECK(loudest(a[0]) > .02f);
+        for (float v : a[0]) CHECK(std::isfinite(v));
+    }
+    play(*e, 24000, {{0, {0xB0, 32, 0, 0xC0, 1}}, {9600, {0x90, 60, 100}}});  // a program that is not there
+    CHECK_EQ(e->machine().cpu.exceptionCount(3), restarts);
+    CHECK(shows(e->machine(), "ProgramMode"));
+}
+
 TEST(engine_first_start) {
     std::string err;
-    const Bytes ram = Engine::factoryRam(loadRoms(K2_ROM_DIR), err);
-    if (ram.empty()) { SKIP("no ROMs"); return; }
-    CHECK_EQ(ram.size(), savedRam().size());
+    if (!need(Any)) return;
+    const Bytes ram = Engine::factoryRam(socketRoms(), err);
+    CHECK(!ram.empty());
+    CHECK(ram.size() == 0x42000 || ram.size() == 0x102000);
     auto e = started(ram);
-    CHECK(shows(e->machine(), "ProgramMode") && std::atoi(chosen(*e).c_str()) == 1);
-    CHECK(!Engine::create(loadRoms(K2_ROM_DIR), Bytes(100), {}, err) && err.find("100 bytes") != std::string::npos);
+    CHECK(shows(e->machine(), "ProgramMode") && std::atoi(chosen(*e).c_str()) == (noFactoryBank() ? 200 : 1));
+    CHECK(!Engine::create(socketRoms(), Bytes(100), {}, err) && err.find("100 bytes") != std::string::npos);
     CHECK(!Engine::create({}, ram, {}, err) && err.find("eng_hi.bin") != std::string::npos);
 }
 
@@ -474,7 +507,7 @@ TEST(rom_id_expansions_are_optional) {
         CHECK(identified && std::string(identified) == name);
         CHECK(!k2::app::romNeeded(name, "1.0C"));
     }
-    if (!any) SKIP("no expansion ROMs in ROM folder");
+    if (!any) BLOCKED("RM-1 or RM-2 expansion ROMs");
 }
 
 TEST(rom_dump_of_a_larger_chip) {
@@ -489,9 +522,11 @@ TEST(rom_dump_of_a_larger_chip) {
 
 TEST(rom_id_387) {
     k2::Roms roms = loadRoms(K2_ROM_DIR, "3.87C");
-    if (roms.engHi.empty()) { SKIP("no ROMs"); return; }
+    if (!need(V3, "3.87C")) return;
     for (const char* name : {"eng387_hi", "eng387_lo", "su_hi", "fx"}) {
-        const char* what = k2::app::romName(*k2::app::romSlot(roms, name, "3.87C"));
+        const auto& file = *k2::app::romSlot(roms, name, "3.87C");
+        if (file.empty()) continue;
+        const char* what = k2::app::romName(file);
         CHECK(what && std::string(what) == name);
     }
     for (const auto& [os, setup] : {std::pair<std::string, std::string>{"3.87C-1.2TS", "su"}, {"3.87C-6.0", "su6"}, {"3.87C-1.0", "su1"}, {"3.87C-VX", "suvx"}})

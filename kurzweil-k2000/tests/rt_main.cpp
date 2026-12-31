@@ -89,9 +89,11 @@ TEST(rt_counter_counts) {
 
 TEST(rt_render_does_not_allocate) {
     using k2::app::PanelEvent;
+    if (!need(Any)) return;
     std::string err;
-    auto e = k2::app::Engine::create(loadRoms(K2_ROM_DIR), savedRam(), {}, err);
-    if (!e) { SKIP("%s", err.c_str()); return; }
+    auto e = k2::app::Engine::create(socketRoms(), savedRam(), savedSamples(), err);
+    CHECK(e != nullptr);
+    if (!e) return;
     e->prepare(44100);
     std::vector<float> audio(10 * 480);
     float* out[10];
@@ -149,9 +151,11 @@ TEST(rt_own_rom_does_not_allocate) {  // notes, level, boost, converters and the
 
 TEST(rt_disks_do_not_allocate) {  // the directory of each drive, then a file from the last
     using k2::app::PanelEvent;
+    if (!need(V3, "3.87C")) return;
     std::string err;
-    auto e = k2::app::Engine::create(loadRoms(K2_ROM_DIR, "3.87C"), savedRam387(), {}, err);
-    if (!e) { SKIP("%s", err.c_str()); return; }
+    auto e = k2::app::Engine::create(socketRoms("3.87C"), savedRam387(), saved("3.87C").samples, err);
+    CHECK(e != nullptr);
+    if (!e) return;
     DiskHost disks[3];
     for (int d = 0; d < 3; ++d) {
         disks[d].insert(k2::app::dosDisk({{"NEWFILE.KRZ", sampleFile(d ? 200000 : 40000)}}, d ? 0 : 2880, err));

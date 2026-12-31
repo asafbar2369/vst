@@ -15,7 +15,7 @@ using Stereo = std::array<double, 2>;
 std::unique_ptr<k2::Fx> blank() {
     auto rom = readFile(K2_ROM_DIR "/fx.bin");
     if (rom.size() == 0x10000) return std::make_unique<k2::Fx>(std::move(rom));
-    SKIP("no effects ROM in %s", K2_ROM_DIR);
+    BLOCKED("effects ROM");
     return nullptr;
 }
 
@@ -38,8 +38,8 @@ double decibels(const std::vector<Stereo>& y, int side, size_t from, size_t coun
 // What the OS sends on the scanner's line during a hard reset, at its own times, heard by a new unit; its battery RAM afterwards.
 const std::array<uint8_t, 0x2000>* resetRam() {
     static const auto ram = []() -> std::unique_ptr<std::array<uint8_t, 0x2000>> {
-        auto m = firmwareMachine();
-        auto fx = blank();
+        auto m = firmwareMachine(testOs(), Effects);
+        auto fx = m ? blank() : nullptr;
         if (!m || !fx) return nullptr;
         std::vector<std::pair<uint64_t, uint8_t>> sent;
         m->onDevice = [&](const k2::BusEvent& e) {

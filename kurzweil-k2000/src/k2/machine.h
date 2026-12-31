@@ -65,6 +65,16 @@ public:
     // saved goes back before powerOn(). Not for the audio thread.
     std::vector<int16_t> samples() const;
     bool setSamples(const std::vector<int16_t>& samples);  // false when too long
+    // Words of sample RAM to write straight, between two calls of run() or render(); null past its end. For loading a sample whose
+    // object then goes in over MIDI: the K2000 takes sounds by SCSI, disk or MIDI only.
+    int16_t* sampleRoom(size_t at, size_t words) {
+        if (!words || at > kSampleWords || words > kSampleWords - at) return nullptr;
+        for (size_t i = at / kPieceWords; i <= (at + words - 1) / kPieceWords; ++i) used_ |= uint64_t(1) << i;
+        sampleWrites_.fetch_add(1, std::memory_order_relaxed);
+        return samples_.get() + at;
+    }
+    uint32_t midiWaiting() const { return midiIn_ - midiOut_; }  // bytes that MIDI In has not taken yet
+    uint64_t midiGap = 5120;  // clocks from one byte of MIDI In to the next: 5120 is the line's real speed, 31250 baud
     static constexpr size_t kPieces = 64, kPieceWords = kSampleWords / kPieces;
     bool samplePiece(size_t piece, int16_t* out) const;  // the same in pieces of 1 MB; false: nothing was ever in it
     void insert(Drive d, const Medium& m);  // between two calls of run() or render(); Medium{} takes the disk out

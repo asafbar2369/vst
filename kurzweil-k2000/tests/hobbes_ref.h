@@ -34,8 +34,7 @@ struct Fnv {
 
 // The ROMs for a chip test; false (and "skip") without any.
 inline bool haveRoms(k2::Roms& roms) {
-    roms = loadRoms(K2_ROM_DIR);
-    if (roms.engHi.size() == 0x80000 && roms.engLo.size() == 0x80000) return true;
-    SKIP("no engine ROM in %s", K2_ROM_DIR);
-    return false;
+    if (!need(Any)) return false;
+    roms = loadRoms(K2_ROM_DIR, testOs());
+    return true;
 }

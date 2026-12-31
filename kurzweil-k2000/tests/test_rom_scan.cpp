@@ -15,35 +15,7 @@ Bytes interleaved(const Bytes& hi, const Bytes& lo) {
     return v;
 }
 
-std::pair<Bytes, Bytes> engine(const std::string& text) {  // halves of an image that starts well and says this
-    Bytes hi(0x80000), lo(0x80000);
-    const auto put = [&](size_t i, int v) { (i & 1 ? lo : hi)[i / 2] = uint8_t(v); };
-    put(1, 0x02);             // stack $20000
-    put(6, 0x04);             // start $400
-    for (size_t i = 0; i < text.size(); ++i) put(0x5001 + i, text[i]);
-    return {hi, lo};
-}
-
 }  // namespace
-
-TEST(rom_scan_reads_the_version) {
-    const auto version = [](const std::string& text) {
-        const auto [hi, lo] = engine(text);
-        const auto info = k2::app::engineInfo(hi, lo);
-        CHECK(info.engine);
-        return info.version;
-    };
-    CHECK(version("K2000 v3.87J") == "3.87J");
-    CHECK(version("Version 3.54J (c)") == "3.54J");
-    CHECK(version("V 3.87") == "3.87");
-    CHECK(version("13.875 no version, 2.50") == "");
-    CHECK(version("x3.14A then v3.01") == "3.01");
-    const auto [hi, lo] = engine("v3.87J");
-    CHECK(k2::app::engineInfo(hi, lo).janis());
-    CHECK(!k2::app::engineInfo(lo, hi).engine);  // the halves the wrong way round
-    CHECK(!k2::app::engineInfo(Bytes(0x80000), Bytes(0x80000)).engine && !k2::app::engineInfo(Bytes(0x80000, 0xFF), Bytes(0x80000, 0xFF)).engine);
-    CHECK(!k2::app::engineInfo(hi, Bytes(5)).engine);
-}
 
 TEST(rom_scan_leaves_others_alone) {
     CHECK(k2::app::scanRom({}).empty() && k2::app::scanRom(Bytes(1000)).empty() && k2::app::scanRom(Bytes(0x80000, 0xFF)).empty());

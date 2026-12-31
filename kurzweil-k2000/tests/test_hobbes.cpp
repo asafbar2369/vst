@@ -158,6 +158,12 @@ TEST(hobbes_matches_run_voice) {
     CHECK_EQ(programs.size(), 9);
     cases.insert(cases.end(), programs.begin(), programs.end());
     for (const RefCase& k : cases) {
+        // The numbers are from the tables in v1.0C. v3.87C has the same table but for entry 30, which it wires in another way.
+        if (testOs() == "3.87C" && k.a == 30) {
+            const int now[4][2] = {{0, 0}, {0, 1}, {1, 0}, {0, 1}};
+            for (int r = 0; r < 4; ++r) CHECK(algorithms[30][size_t(r)][0] == now[r][0] && algorithms[30][size_t(r)][1] == now[r][1]);
+            continue;
+        }
         auto c = std::make_unique<Chips>(roms);
         for (int r = 0; r < 4; ++r) {
             const auto& wire = algorithms[k.a][size_t(r)];

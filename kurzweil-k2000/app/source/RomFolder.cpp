@@ -26,17 +26,8 @@ RomFolder RomFolder::scan(const juce::File& folder) {
     if (!folder.isDirectory()) return r;
     std::map<size_t, Bytes> hi, lo;  // of su, which comes in two sizes
     std::map<size_t, juce::String> hiFrom, loFrom;
-    std::vector<Bytes> engines;  // files of an engine ROM's size that are none of ours
     const auto add = [&](Bytes data, const juce::String& file) {
         auto roms = k2::app::scanRom(data);
-        if (roms.empty() && data.size() == 0x100000) {  // perhaps both halves of another engine ROM
-            Bytes even, odd;
-            for (size_t i = 0; i < data.size(); i += 2) even.push_back(data[i]), odd.push_back(data[i + 1]);
-            engines.push_back(std::move(even));
-            engines.push_back(std::move(odd));
-        } else if (roms.empty() && data.size() == 0x80000) {
-            engines.push_back(std::move(data));
-        }
         for (auto& rom : roms) {
             const juce::String n(rom.name), how = file + (rom.how.empty() ? juce::String() : " (" + juce::String(rom.how) + ")");
             if (n == "su_hi" || n == "su_lo") {
@@ -78,18 +69,5 @@ RomFolder RomFolder::scan(const juce::File& folder) {
         r.found.emplace("su_lo", std::move(lo.begin()->second));
         r.from.emplace("su_lo", loFrom.begin()->second);
     }
-    if (engines.size() <= 16)
-        for (const auto& a : engines)
-            for (const auto& b : engines)
-                if (const auto info = &a == &b ? k2::app::EngineInfo{} : k2::app::engineInfo(a, b); !info.version.empty())
-                    r.others.addIfNotAlreadyThere("v" + juce::String(info.version));
     return r;
-}
-
-juce::String RomFolder::hint() const {
-    if (others.isEmpty()) return {};
-    juce::String s = ". Found an engine ROM of OS " + others.joinIntoString(", ") + ", which can't be used";
-    for (const auto& v : others)
-        if (v.endsWith("J")) return s + ": the J versions are for the K2000's other engine board (Janis), and this emulates the first one (Calvin)";
-    return s;
 }

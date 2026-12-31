@@ -72,7 +72,7 @@ uint64_t effectRef(uint32_t number) {
 }
 
 std::unique_ptr<k2::Machine> withEffects(int program) {
-    auto m = running();
+    auto m = running(testOs(), Effects);
     if (m) choose(*m, program);
     return m;
 }
@@ -178,7 +178,9 @@ TEST(snd_broken_midi) {
 }
 
 TEST(snd_hash) {  // changes only with the sound; the same on every compiler
-    const struct { int program; uint64_t hash; } known[] = {{98, 0x16C5C167AF5D0C85}, {84, 0x1018426E5B88FD85}};
+    // Of the factory programs, and of the tests' own (own_bank.h), as this emulator made them: no measure of a real K2000.
+    struct Known { int program; uint64_t hash; };
+    const std::vector<Known> known = noFactoryBank() ? std::vector<Known>{{98, 0xBA841E0A75AB3B71}, {84, 0x7D25A247A332788D}} : std::vector<Known>{{98, 0x16C5C167AF5D0C85}, {84, 0x1018426E5B88FD85}};
     for (const auto& k : known) {
         auto m = playing(k.program);
         if (!m) return;
@@ -190,6 +192,7 @@ TEST(snd_hash) {  // changes only with the sound; the same on every compiler
 }
 
 TEST(snd_hash_effect) {  // the same with the effects unit
+    if (!need(V1 | Factory | Effects)) return;
     const struct { int program; uint64_t hash; } known[] = {{98, 0xA5E6A5D24EB0F3B3}, {84, 0x88AF5FDCC3CD48B1}};
     for (const auto& k : known) {
         auto m = withEffects(k.program);
@@ -203,7 +206,7 @@ TEST(snd_hash_effect) {  // the same with the effects unit
 }
 
 TEST(snd_effect_follows_program) {
-    auto m = running();
+    auto m = running(testOs(), Factory | Effects);
     if (!m) return;
     const int cases[][2] = {{98, 1}, {17, 9}, {4, 32}, {31, 2}};  // program, effect; none of them moves a parameter
     for (const auto& c : cases) {

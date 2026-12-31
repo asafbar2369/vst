@@ -51,7 +51,7 @@ TEST(machine_map_and_swap) {
 }
 
 TEST(machine_setup_rom) {
-    auto m = firmwareMachine();
+    auto m = firmwareMachine(testOs(), Setup);
     if (!m) return;
     CHECK_EQ(read32(*m, 0x280000), 0x53524F4Du);  // "SROM"
     const uint32_t last = read32(*m, 0x2BFFFC);
@@ -341,9 +341,12 @@ TEST(machine_power_on_clears) {
         return top;
     };
     CHECK(loud() == 0);
+    int16_t* room = m->sampleRoom(0x1000, 0xE000);  // in sample RAM, so that no sample ROM is needed
+    for (int i = 0; i < 0xE000; ++i) room[i] = int16_t(i % 100 * 300 - 15000);
+    const uint32_t high = k2::Calvin::kRam >> 16;
     const uint32_t words[][2] = {  // four gains of 1 and a looping sample
         {0x600004, 2}, {0x600014, 0}, {0x680004, 0x80}, {0x680006, 0}, {0x680014, 2}, {0x680016, 0x48}, {0x5F0012, 0x8000},
-        {0x5F0006, 0xF000}, {0x5F0002, 0x1000}, {0x5F000A, 0x1000}, {0x5F0016, 1}};
+        {0x5F0004, high}, {0x5F0006, 0xF000}, {0x5F0000, high}, {0x5F0002, 0x1000}, {0x5F0008, high}, {0x5F000A, 0x1000}, {0x5F0016, 1}};
     for (const auto& w : words) m->write16(w[0], uint16_t(w[1]));
     CHECK(loud() > 0);
     m->powerOn();

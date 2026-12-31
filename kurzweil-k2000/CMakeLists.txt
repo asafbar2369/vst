@@ -42,8 +42,16 @@ add_library(k2_core STATIC src/k2/tmp68301.cpp src/k2/lcd.cpp src/k2/scanner.cpp
 target_link_libraries(k2_core PUBLIC ens_m68k k2_sound k2_fx)
 
 # From the machine to an audio callback.
-add_library(k2_app STATIC src/app/resampler.cpp src/app/engine.cpp src/app/rom_id.cpp src/app/rom_scan.cpp src/app/image.cpp)
-target_link_libraries(k2_app PUBLIC k2_core)
+# The K2000's objects (programs, keymaps, samples, effects), their .krz files and SysEx: from K2VAST and KurzFiler, see NOTICE.md.
+add_library(k2_objects STATIC src/objects/krz.cpp src/objects/program.cpp src/objects/sysex.cpp src/objects/effect_edit.cpp
+  src/objects/keymap_edit.cpp src/objects/audio_file.cpp src/objects/sample_edit.cpp)
+target_include_directories(k2_objects PUBLIC src)
+if(NOT MSVC)
+  target_compile_options(k2_objects PRIVATE -Wno-misleading-indentation -Wno-parentheses -Wno-dangling-reference)
+endif()
+
+add_library(k2_app STATIC src/app/resampler.cpp src/app/engine.cpp src/app/first_start.cpp src/app/rom_id.cpp src/app/rom_scan.cpp src/app/image.cpp)
+target_link_libraries(k2_app PUBLIC k2_core k2_objects)
 
 # Tom Harte's per-instruction tests (.m68t reader and runner); the data itself is not in the repo.
 add_library(ens_m68k_harte STATIC src/m68k/harte_format.cpp)

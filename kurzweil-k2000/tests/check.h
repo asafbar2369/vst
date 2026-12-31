@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstring>
 #include <type_traits>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace ens_test {
@@ -24,10 +26,19 @@ inline int& failures() {
     return n;
 }
 
-// Whether the test currently running left something out, for want of ROMs (reset by the runner).
+// Whether the test currently running left something out (reset by the runner). Skipped: it does not apply here. Blocked: it needs
+// something that is not there, such as a ROM, and blockers() counts what.
 inline bool& skipped() {
     static bool s = false;
     return s;
+}
+inline std::string& blocked() {
+    static std::string s;
+    return s;
+}
+inline std::map<std::string, int>& blockers() {
+    static std::map<std::string, int> m;
+    return m;
 }
 
 struct Registrar {
@@ -83,32 +94,35 @@ inline bool wanted(const char* name, int argc, char** argv) {
             if (std::strstr(name, argv[i] + 1)) return false;
         } else {
             any = true;
-            hit = hit || std::strstr(name, argv[i]);
+            hit = hit || (argv[i][0] == '=' ? !std::strcmp(name, argv[i] + 1) : std::strstr(name, argv[i]) != nullptr);  // "=name": only that one
         }
     }
     return hit || !any;
 }
 
 inline int run(int argc, char** argv) {
-    int passed = 0, failed = 0, skips = 0;
+    if (argc == 2 && !std::strcmp(argv[1], "--list")) {
+        for (const auto& c : registry()) std::printf("%s\n", c.name);
+        return 0;
+    }
+    int passed = 0, failed = 0, skips = 0, blocks = 0;
     for (const auto& c : registry()) {
         if (!wanted(c.name, argc, argv)) continue;
         failures() = 0;
         skipped() = false;
-        std::printf("[ RUN  ] %s\n", c.name);
+        blocked().clear();
+        std::printf("[ RUN     ] %s\n", c.name);
+        std::fflush(stdout);
         c.fn();
-        if (failures() == 0 && skipped()) {  // not a pass: what it is for did not run, or not all of it
-            ++skips;
-            std::printf("[ SKIP ] %s\n", c.name);
-        } else if (failures() == 0) {
-            ++passed;
-            std::printf("[  OK  ] %s\n", c.name);
-        } else {
-            ++failed;
-            std::printf("[ FAIL ] %s\n", c.name);
-        }
+        // What a skipped or blocked test is for did not run, or not all of it: that is never a pass.
+        const char* result = failures() ? "FAIL" : !blocked().empty() ? "BLOCKED" : skipped() ? "SKIPPED" : "PASS";
+        ++(failures() ? failed : !blocked().empty() ? blocks : skipped() ? skips : passed);
+        if (!failures() && !blocked().empty()) ++blockers()[blocked()];
+        std::printf("[ %-7s ] %s\n", result, c.name);
+        std::fflush(stdout);
     }
-    std::printf("%d passed, %d skipped, %d failed\n", passed, skips, failed);
+    for (const auto& [what, count] : blockers()) std::printf("blocked for want of %s: %d\n", what.c_str(), count);
+    std::printf("%d PASS, %d FAIL, %d SKIPPED, %d BLOCKED\n", passed, failed, skips, blocks);
     return failed == 0 ? 0 : 1;
 }
 
@@ -122,6 +136,12 @@ inline int run(int argc, char** argv) {
         ::ens_test::skipped() = true;         \
         std::printf("  skip: " __VA_ARGS__);  \
         std::printf("\n");                    \
+    } while (0)
+
+#define BLOCKED(what)                             \
+    do {                                          \
+        ::ens_test::blocked() = (what);           \
+        std::printf("  blocked: needs %s\n", ::ens_test::blocked().c_str()); \
     } while (0)
 
 #define TEST(name)                                                              \

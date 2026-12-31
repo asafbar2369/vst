@@ -260,7 +260,7 @@ void Machine::serve() {
         }
     if (midiIn_ != midiOut_ && clock_ >= nextMidiByte_ && io_.receive(kMidiChannel, midi_[midiOut_ % midi_.size()])) {
         ++midiOut_;
-        nextMidiByte_ = clock_ + kSerialByte;
+        nextMidiByte_ = clock_ + midiGap;
     }
     if (clock_ < nextScannerByte_) return;
     if (!scannerHas_) scannerHas_ = scanner.next(scannerByte_);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "app/first_start.h"
 #include "k2/buttons.h"
 
 namespace k2::app {
@@ -26,7 +27,9 @@ std::vector<uint8_t> Engine::factoryRam(const Roms& roms, std::string& err) {
     if (!m) return {};
     m->powerOn();
     m->run(3000 * kMs);
+    const bool asks = m->screen().find("HARD RESET") != std::string::npos;  // v3.87C with blank memory does it without asking
     for (bool down : {true, false}) {  // ENTER in the hard reset menu
+        if (!asks) break;
         m->scanner.button(uint8_t(Button::Enter), down);
         m->run(100 * kMs);
     }
@@ -35,6 +38,10 @@ std::vector<uint8_t> Engine::factoryRam(const Roms& roms, std::string& err) {
         return {};
     }
     m->run(1000 * kMs);
+    if (setupMissing(roms) && !startWithoutSetup(*m)) {
+        err = "the K2000 did not take its first programs";
+        return {};
+    }
     return m->ram();
 }
 

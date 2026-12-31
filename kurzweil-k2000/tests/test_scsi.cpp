@@ -21,6 +21,7 @@ struct Rig {
     SectorPort ports[2];
     DiskHost hosts[2];
     k2::Scsi scsi{ports[0], ports[1]};
+    int own = 6;     // the K2000's ID
     int stalls = 0;  // how often DRQ or REQ had to wait
 
     void insert(int id, Bytes image, bool readOnly = false, bool cd = false) {
@@ -43,13 +44,13 @@ struct Rig {
         return until(5, 0x08, true);
     }
     bool select(int id, bool attention = false) {
-        scsi.write(0, 1 << 6);
+        scsi.write(0, uint8_t(1 << own));
         scsi.write(2, 1);
         CHECK(until(1, 0x40, true));  // arbitration goes on
         CHECK_EQ(scsi.read(1) & 0x20, 0);
-        CHECK_EQ(scsi.read(0), 1 << 6);
+        CHECK_EQ(scsi.read(0), 1 << own);
         scsi.write(1, attention ? 0x0E : 0x0C);
-        scsi.write(0, uint8_t(1 << 6 | 1 << id));
+        scsi.write(0, uint8_t(1 << own | 1 << id));
         scsi.write(1, attention ? 0x0F : 0x0D);
         scsi.write(2, 0);
         scsi.write(4, 0);
@@ -152,6 +153,26 @@ TEST(scsi_select) {
     r.settle(1);
     r.scsi.insert(1, {});
     CHECK(!r.select(1));
+}
+
+// The K2000's own ID is on the bus as well. It was taken for a disk's when it was set to 0 or 1, and so a save to one went to the other.
+TEST(scsi_select_with_another_own_id) {
+    for (int own = 0; own < 8; ++own) {
+        Rig r;
+        r.own = own;
+        r.insert(0, Bytes(512 * 8, 0xA0));
+        r.insert(1, Bytes(512 * 8, 0xA1));
+        for (int id = 0; id < 2; ++id) {
+            CHECK_EQ(r.select(id), id != own);
+            r.scsi.write(1, 0x80);  // reset
+            r.scsi.write(1, 0);
+            if (id == own) continue;
+            r.settle(id);
+            CHECK(r.command(id, {0x08, 0, 0, 0, 1, 0}));
+            CHECK(r.dmaIn(1) == Bytes(512, uint8_t(0xA0 + id)));
+            CHECK_EQ(r.status(), 0);
+        }
+    }
 }
 
 TEST(scsi_message_out) {

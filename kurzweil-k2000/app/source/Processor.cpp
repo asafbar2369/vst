@@ -185,7 +185,7 @@ bool K2Processor::setRomFolder(const juce::File& folder, juce::String& err) {
     const auto scan = RomFolder::scan(folder);
     const auto& found = scan.found;
     if (std::all_of(std::begin(kOsVersions), std::end(kOsVersions), [&](const char* os) { return !missingFor(found, os).isEmpty(); })) {
-        err = "Not in this folder: " + missingText(found) + scan.hint();
+        err = "Not in this folder: " + missingText(found);
         return false;
     }
     const std::lock_guard<std::recursive_mutex> lock(stateLock_);

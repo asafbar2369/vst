@@ -19,12 +19,4 @@ struct ScannedRom {
 using RomNamer = const char* (*)(const std::vector<uint8_t>&);
 std::vector<ScannedRom> scanRom(const std::vector<uint8_t>& file, RomNamer namer = romName);
 
-// What an unknown engine ROM says about itself. The two halves of one, in either order: reads the start vectors and the version.
-struct EngineInfo {
-    bool engine = false;    // it starts like a K2000's engine ROM
-    std::string version;    // such as "3.87J"; empty when none is found
-    bool janis() const { return !version.empty() && version.back() == 'J'; }  // for the engine board with the other sound chip
-};
-EngineInfo engineInfo(const std::vector<uint8_t>& hi, const std::vector<uint8_t>& lo);
-
 }  // namespace k2::app

@@ -95,9 +95,18 @@ bool romNeeded(const std::string& name, const std::string& os) {
     return romSlot(roms, name, os) && !(os == "1.0C" && (name == "su_hi" || name == "su_lo"));
 }
 
-void emptySockets(Roms& roms) {
-    if (roms.setupHi.empty() || roms.setupLo.empty())
+EmptySockets emptySockets(Roms& roms) {
+    EmptySockets e;
+    if (e.setup = roms.setupHi.empty() || roms.setupLo.empty(); e.setup)
         for (auto* r : {&roms.setupHi, &roms.setupLo}) r->assign(0x20000, 0xFF);
+    for (size_t i = 0; i < roms.pcm.size(); i += 2)  // a half alone would be noise
+        if (roms.pcm[i].empty() || roms.pcm[i + 1].empty()) {
+            e.pcm = true;
+            for (size_t k = i; k < i + 2; ++k) roms.pcm[k].assign(0x100000, 0);
+        }
+    if (e.fx = roms.fx.empty(); e.fx) roms.fx.assign(0x10000, 0xFF);  // Machine sees that it is not the effects unit's firmware
+    if (e.font = roms.font.empty(); e.font) roms.font.assign(0x400, 0);
+    return e;
 }
 
 }  // namespace k2::app

@@ -26,6 +26,13 @@ size_t setupPair(const std::map<size_t, std::vector<uint8_t>>& hi, const std::ma
 std::vector<uint8_t>* romSlot(Roms& roms, const std::string& name, const std::string& os = "1.0C");
 // v1.0C has its programs in the engine ROMs; its K2000s left the setup ROMs' sockets empty.
 bool romNeeded(const std::string& name, const std::string& os);
-void emptySockets(Roms& roms);  // unless both setup ROMs are there
+// Only the engine ROMs are needed to start: v3.87C runs without any other chip, as a K2000 with empty sockets would. This puts
+// what an empty socket reads in place of every other ROM that is missing or not whole, and says which. No sound and no data is made
+// up: without sample ROMs their keymaps are silent, and without the effects ROM the unit is mute and MIX is dry.
+struct EmptySockets {
+    bool setup = false, pcm = false, fx = false, font = false;
+    bool any() const { return setup || pcm || fx || font; }
+};
+EmptySockets emptySockets(Roms& roms);
 
 }  // namespace k2::app

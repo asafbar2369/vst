@@ -37,11 +37,29 @@ int selected(const k2::Machine& m) { return std::atoi(m.lcd.line(3).substr(20, 4
 
 }  // namespace
 
+// OS v1.0C asks before it sets up a blank memory. This emulator is for v3.87C, which does it at once: see the next test.
 TEST(fw_blank_ram_shows_hard_reset) {
+    if (testOs() != "1.0C") { SKIP("only OS v1.0C does this, and this is for v3.87C"); return; }
     auto m = firmwareMachine();
     if (!m) return;
     m->run(10'000 * kMs);
     CHECK(shows(*m, "HARD RESET") && shows(*m, "CANCEL") && shows(*m, "DIAGNOSTICS"));
+}
+
+TEST(fw387_blank_ram_sets_itself_up) {
+    auto m = firmwareMachine("3.87C");
+    if (!m) return;
+    bool version = false, effects = false;
+    for (int i = 0; i < 400 && !shows(*m, "ProgramMode"); ++i) {
+        m->run(100 * kMs);
+        CHECK(!shows(*m, "HARD RESET"));
+        version = version || shows(*m, "Version 3.87");
+        effects = effects || shows(*m, "effects");
+    }
+    CHECK(version && effects && shows(*m, "ProgramMode"));
+    m->run(1000 * kMs);
+    CHECK_EQ(selected(*m), 1);
+    std::printf("%s", m->screen().c_str());
 }
 
 TEST(fw_boots_to_program_page) {
@@ -49,7 +67,7 @@ TEST(fw_boots_to_program_page) {
     if (!m) return;
     CHECK(hardReset(*m));
     std::printf("%s", m->screen().c_str());
-    for (int n = 1; n <= 4; ++n) CHECK(inFactoryBank(*m, listedName(*m, n)));  // factory programs 1 to 4
+    for (int n = 1; testOs() == "1.0C" && n <= 4; ++n) CHECK(inFactoryBank(*m, listedName(*m, n)));  // factory programs 1 to 4
 }
 
 TEST(fw_two_boots_identical) {
@@ -64,7 +82,7 @@ TEST(fw_two_boots_identical) {
 TEST(fw_second_power_on) {
     auto m = firmwareMachine();
     if (!m) return;
-    CHECK(m->setRam(savedRam()));
+    CHECK(m->setRam(savedRam()) && m->setSamples(savedSamples()));
     m->powerOn();
     for (int i = 0; i < 100 && !shows(*m, "ProgramMode"); ++i) {
         CHECK(!shows(*m, "HARD RESET"));
@@ -78,9 +96,11 @@ TEST(fw_early_button) {
     if (!m) return;
     m->run(100 * kMs);
     press(*m, Button::Plus);  // harmless in the menu; ENTER here would start the reset by itself
-    m->run(3000 * kMs);
-    CHECK(shows(*m, "HARD RESET"));
-    press(*m, Button::Enter);
+    if (testOs() == "1.0C") {
+        m->run(3000 * kMs);
+        CHECK(shows(*m, "HARD RESET"));
+        press(*m, Button::Enter);
+    }
     CHECK(toProgramPage(*m));
 }
 
@@ -90,7 +110,8 @@ TEST(fw_plus_changes_program) {
     CHECK_EQ(selected(*m), 1);
     press(*m, Button::Plus);
     CHECK_EQ(selected(*m), 2);
-    CHECK(inFactoryBank(*m, listedName(*m, 2)));
+    if (testOs() == "1.0C") CHECK(inFactoryBank(*m, listedName(*m, 2)));
+    else CHECK(!listedName(*m, 2).empty());
     press(*m, Button::Minus);
     CHECK_EQ(selected(*m), 1);
 }
@@ -160,13 +181,22 @@ TEST(fw_wheels_reach_midi_out) {
     uint8_t b;
     while (m->midiOut(b)) {}
     using Bytes = std::vector<uint8_t>;
+    // What the switches send is a setting of the OS, so its own page says what to expect.
+    press(*m, Button::Midi);
+    m->run(400 * kMs);
+    const bool swapped = shows(*m, "FtSw1 :SostPd") && shows(*m, "FtSw2 :Sustain");
+    CHECK(swapped || (shows(*m, "FtSw1 :Sustain") && shows(*m, "FtSw2 :SostPd")));
+    press(*m, Button::Program);
+    m->run(400 * kMs);
+    while (m->midiOut(b)) {}
+    const uint8_t one = swapped ? 66 : 64, two = swapped ? 64 : 66;
     const struct { Control c; int value; Bytes sent; } cases[] = {
         {Control::PitchWheel, 16383, {0xE0, 0x7F, 0x7F}}, {Control::PitchWheel, 8192, {0xE0, 0x00, 0x40}},
         {Control::ModWheel, 85, {0xB0, 1, 85}},           {Control::DataSlider, 100, {0xB0, 6, 100}},
-        {Control::Pressure, 80, {0xD0, 62}},  // through the OS's pressure map
+        {Control::Pressure, 80, {0xD0, uint8_t(noFactoryBank() ? 80 : 62)}},  // through the OS's pressure map, which is in the setup ROM
         {Control::ControlPedal, 33, {0xB0, 4, 33}},
-        {Control::FootSwitch1, 127, {0xB0, 64, 127}},     {Control::FootSwitch2, 127, {0xB0, 66, 127}},
-        {Control::FootSwitch1, 0, {0xB0, 64, 0}},         {Control::FootSwitch2, 0, {0xB0, 66, 0}}};
+        {Control::FootSwitch1, 127, {0xB0, one, 127}},    {Control::FootSwitch2, 127, {0xB0, two, 127}},
+        {Control::FootSwitch1, 0, {0xB0, one, 0}},        {Control::FootSwitch2, 0, {0xB0, two, 0}}};
     uint8_t status = 0;
     for (const auto& c : cases) {
         m->scanner.control(c.c, c.value);
@@ -197,7 +227,8 @@ TEST(fw387_reaches_program_page) {
         if (!m) return;
         CHECK(hardReset(*m));
         CHECK(m->clocks() < 75'000 * kMs);
-        CHECK(m->lcd.line(3).find("  1 3rd World Order") != std::string::npos);
+        if (!noFactoryBank("3.87C")) CHECK(m->lcd.line(3).find("  1 3rd World Order") != std::string::npos);
+        else CHECK(m->lcd.line(3).find("  1 Not Found") != std::string::npos);  // as a K2000 without its setup ROM says
         r = m->ram();
     }
     CHECK(ram[0] == ram[1]);
@@ -207,7 +238,7 @@ TEST(fw387_setup_6) {  // the factory programs of setup ROM v6.0
     k2::Roms roms = loadRoms(K2_ROM_DIR, "3.87C");
     roms.setupHi = readFile(std::string(K2_ROM_DIR) + "/su6_hi.bin");
     roms.setupLo = readFile(std::string(K2_ROM_DIR) + "/su6_lo.bin");
-    if (roms.engHi.empty() || roms.setupHi.empty()) { SKIP("no setup ROM v6.0"); return; }
+    if (roms.engHi.empty() || roms.setupHi.empty()) { BLOCKED("setup ROM v6.0"); return; }
     std::string err;
     auto m = k2::Machine::create(roms, err);
     CHECK(m != nullptr);
@@ -223,16 +254,16 @@ TEST(fw387_options) {
     if (!m) return;
     press(*m, Button::Master);
     m->run(300 * kMs);
-    CHECK(shows(*m, "Samples:65536K") && shows(*m, "Memory:761K"));
+    CHECK(shows(*m, "Samples:65536K") && shows(*m, noFactoryBank("3.87C") ? "Memory:7" : "Memory:761K"));
 }
 
 TEST(fw387_warm_start) {
     auto m = firmwareMachine("3.87C");
     if (!m) return;
-    CHECK(m->setRam(savedRam387()));
+    CHECK(m->setRam(savedRam387()) && m->setSamples(saved("3.87C").samples));
     m->powerOn();
     m->run(4000 * kMs);
-    CHECK(m->lcd.line(3).find("  1 3rd World Order") != std::string::npos);
+    CHECK(m->lcd.line(3).find(noFactoryBank("3.87C") ? "  1*Test 1" : "  1 3rd World Order") != std::string::npos);
     const uint8_t note[] = {0x90, 60, 100};
     CHECK(m->midi(note, 3));
     double peak = 0, out[480][8];
@@ -260,11 +291,13 @@ TEST(fw387_floppy_empty) {
     Studio s;
     if (!s.m) return;
     s.press(Button::Disk);
+    s.run(1500);
     s.press(Button::Soft2);
-    s.run(8000);
-    CHECK(shows(*s.m, "OK"));  // a message, not a hang
-    s.press(Button::Soft6);
-    CHECK(s.wait("DiskMode", 2));
+    bool said = false;
+    for (int i = 0; i < 80 && !said; ++i) s.run(100), said = shows(*s.m, "Disk not inserted") || shows(*s.m, "OK");
+    CHECK(said);  // a message, not a hang
+    if (shows(*s.m, "OK")) s.press(Button::Soft6);
+    CHECK(s.wait("DiskMode", 5));
 }
 
 namespace {
@@ -274,7 +307,8 @@ void confirm(Studio& s, const char* question, Button b) {
     s.press(b);
 }
 
-// Program 200, "6rd World Order"
+// The first program with another first letter, as 200.
+const char* renamed() { return noFactoryBank("3.87C") ? "200*West 1" : "200*6rd World Order"; }
 void makeProgram(Studio& s) {
     s.press(Button::Edit);
     s.m->scanner.wheel(1);
@@ -285,14 +319,25 @@ void makeProgram(Studio& s) {
     s.m->scanner.wheel(3);
     s.run(300);
     s.press(Button::Soft5);
+    if (noFactoryBank("3.87C")) {  // a program in RAM is offered its own number
+        CHECK(s.wait("as: ID#", 10));
+        for (Button b : {Button::Digit2, Button::Digit0, Button::Digit0, Button::Enter}) s.press(b), s.run(100);
+    }
     confirm(s, "as: ID#200", Button::Soft5);
-    CHECK(s.wait("200*6rd World Order", 3));
+    CHECK(s.wait(renamed(), 3));
+}
+
+// On the page after Save. The OS asks about dependent objects when a program uses a keymap in RAM.
+void chooseBank(Studio& s) {
+    confirm(s, "Save selection:200...299*", Button::Soft5);
+    for (int i = 0; i < 100 && !shows(*s.m, "dependent objects?") && !shows(*s.m, "Save as:"); ++i) s.run(100);
+    if (shows(*s.m, "dependent objects?")) s.press(Button::Soft6);  // No
 }
 
 // From the Disk page: everything from 200 to 299, as NEWFILE.KRZ
 void save(Studio& s) {
     s.press(Button::Soft3);
-    confirm(s, "Save selection:200...299*", Button::Soft5);
+    chooseBank(s);
     confirm(s, "Save as:", Button::Soft5);
     confirm(s, "Use current directory", Button::Soft5);
     CHECK(s.wait("DiskMode", 10));
@@ -329,14 +374,19 @@ TEST(fw387_floppy_save) {
     confirm(s, "Format this floppy disk?", Button::Soft5);
     confirm(s, "Format this floppy as:", Button::Soft5);
     confirm(s, "Continue?", Button::Soft5);
-    confirm(s, "really sure", Button::Soft5);
+    if (noFactoryBank("3.87C")) {  // Confirm on the Master page is off there, so the OS does not ask this
+        for (int i = 0; i < 400 && !shows(*s.m, "really sure") && !shows(*s.m, "Format another"); ++i) s.run(100);
+        if (shows(*s.m, "really sure")) s.press(Button::Soft5);
+    } else {
+        confirm(s, "really sure", Button::Soft5);
+    }
     confirm(s, "Format another", Button::Soft6);
     CHECK(s.wait("DiskMode", 3));
     CHECK(dosFiles(s.disks[0].image).empty());
     s.press(Button::Soft1);
     save(s);
     const auto file = dosFiles(s.disks[0].image).at("NEWFILE KRZ");
-    CHECK(file.size() > 500);
+    CHECK(file.size() > (noFactoryBank("3.87C") ? 250 : 500));
 
     Studio fresh;
     CHECK(!shows(*fresh.m, "200*"));
@@ -345,7 +395,7 @@ TEST(fw387_floppy_save) {
     load(fresh);
     CHECK_EQ(fresh.disks[0].writes, 0);  // loading changes nothing on the disk
     fresh.press(Button::Program);
-    CHECK(fresh.wait("200*6rd World Order", 3));
+    CHECK(fresh.wait(renamed(), 3));
     std::string err;
     fresh.insert(k2::Drive::Floppy, k2::app::dosDisk({}, 1440, err));
     fresh.press(Button::Disk);
@@ -362,7 +412,7 @@ TEST(fw387_floppy_pulled_while_saving) {
         s.insert(k2::Drive::Floppy, k2::app::dosDisk({}, 2880, err));
         s.press(Button::Disk);
         s.press(Button::Soft3);
-        confirm(s, "Save selection:200...299*", Button::Soft5);
+        chooseBank(s);
         confirm(s, "Save as:", Button::Soft5);
         CHECK(s.wait("Use current directory", 40));
         s.m->scanner.button(uint8_t(Button::Soft5), true);
@@ -389,7 +439,7 @@ void exchangeWhileSaving(k2::Drive d, int after, bool empty) {
     if (d == k2::Drive::Floppy) s.press(Button::Disk);
     else toScsi(s, 0);
     s.press(Button::Soft3);
-    confirm(s, "Save selection:200...299*", Button::Soft5);
+    chooseBank(s);
     confirm(s, "Save as:", Button::Soft5);
     s.wait("Use current directory", 40);
     s.m->scanner.button(uint8_t(Button::Soft5), true);
@@ -415,7 +465,9 @@ void exchangeWhileSaving(k2::Drive d, int after, bool empty) {
     s.press(Button::Disk);
     s.run(1500);
     s.press(Button::Soft3);
-    for (int i = 0; i < 3; ++i) s.run(2000), s.press(Button::Soft5);
+    if (d == k2::Drive::Floppy) chooseBank(s);
+    else s.run(2000), s.press(Button::Soft5);  // where the OS is differs: it may be at a message
+    for (int i = 0; i < 2; ++i) s.run(2000), s.press(Button::Soft5);
     s.run(8000);
     if (d == k2::Drive::Floppy) {  // the OS has read the new disk, and saves on it
         auto now = dosFiles(host.image);
@@ -462,7 +514,7 @@ TEST(fw387_floppy_read_only) {
     s.insert(k2::Drive::Floppy, k2::app::dosDisk({}, 2880, err), true);
     s.press(Button::Disk);
     s.press(Button::Soft3);
-    confirm(s, "Save selection:200...299*", Button::Soft5);
+    chooseBank(s);
     confirm(s, "Save as:", Button::Soft5);
     CHECK(s.wait("Disk is write protected", 10));
     CHECK_EQ(s.disks[0].writes, 0);
@@ -487,14 +539,14 @@ TEST(fw387_scsi_save) {
     s.insert(k2::Drive::Scsi0, k2::app::dosDisk({}, 65536, err));  // what "New hard disk" makes
     toScsi(s, 0);
     save(s);
-    CHECK(dosFiles(s.disks[1].image).at("NEWFILE KRZ").size() > 500);
+    CHECK(dosFiles(s.disks[1].image).at("NEWFILE KRZ").size() > (noFactoryBank("3.87C") ? 250 : 500));
     Studio fresh;
     fresh.insert(k2::Drive::Scsi0, s.disks[1].image);
     toScsi(fresh, 0);
     load(fresh);
     CHECK_EQ(fresh.disks[1].writes, 0);
     fresh.press(Button::Program);
-    CHECK(fresh.wait("200*6rd World Order", 3));
+    CHECK(fresh.wait(renamed(), 3));
 }
 
 TEST(fw387_scsi_read_only) {
@@ -505,7 +557,7 @@ TEST(fw387_scsi_read_only) {
     s.insert(k2::Drive::Scsi0, k2::app::dosDisk({}, 65536, err), true);
     toScsi(s, 0);
     s.press(Button::Soft3);
-    confirm(s, "Save selection:200...299*", Button::Soft5);
+    chooseBank(s);
     confirm(s, "Save as:", Button::Soft5);
     confirm(s, "Disk is write protected", Button::Soft6);
     CHECK_EQ(s.disks[1].writes, 0);
@@ -522,7 +574,7 @@ TEST(fw387_scsi_write_error) {  // the image can't be written
     s.insert(k2::Drive::Scsi0, k2::app::dosDisk({}, 65536, err));
     toScsi(s, 0);
     s.press(Button::Soft3);
-    confirm(s, "Save selection:200...299*", Button::Soft5);
+    chooseBank(s);
     confirm(s, "Save as:", Button::Soft5);
     CHECK(s.wait("Use current directory", 10));
     s.disks[1].broken = true;
@@ -596,19 +648,30 @@ TEST(fw387_samples_survive) {
     CHECK(before > .1);
 
     std::string err;
-    const k2::Roms roms = loadRoms(K2_ROM_DIR, "3.87C");
+    const k2::Roms roms = socketRoms("3.87C");
     auto a = k2::app::Engine::create(roms, ram, samples, err);
     CHECK(a->machine().samples() == samples);
     auto b = k2::app::Engine::create(roms, a->ram(), a->samples(), err);
     const auto first = note(a->machine(), 60, 24000), second = note(b->machine(), 60, 24000);
     CHECK(std::fabs(loudest(first) - before) < .02 * before);
-    double apart = 1;  // the same but for the moment of the OS's clock tick, 20 ms at most
-    for (int lag = -960; lag <= 960 && apart > 1e-6; ++lag) {
-        double d = 0;
-        for (int i = 2000; i < 22000 && d < 1e-6; ++i) d = std::max(d, std::fabs(first[size_t(i)][0] - second[size_t(i + lag)][0]));
-        apart = std::min(apart, d);
-    }
-    CHECK(apart <= 1e-6);
+    // The same but for the moment of the OS's clock tick, 20 ms at most. How much that alone does, a third machine shows that
+    // has the very same memory and plays the note a little later.
+    auto c = k2::app::Engine::create(roms, ram, samples, err);
+    std::vector<std::array<double, 8>> wait(87);
+    c->machine().render(reinterpret_cast<double(*)[8]>(wait.data()), 87);
+    const auto later = note(c->machine(), 60, 24000);
+    const auto apart = [&](const auto& other) {
+        double least = 1;
+        for (int lag = -960; lag <= 960 && least > 1e-6; ++lag) {
+            double d = 0;
+            for (int i = 2000; i < 22000 && d < least; ++i) d = std::max(d, std::fabs(first[size_t(i)][0] - other[size_t(i + lag)][0]));
+            least = std::min(least, d);
+        }
+        return least;
+    };
+    const double tick = apart(later), kept = apart(second);
+    std::printf("  apart by %.2g, and by %.2g from the clock alone\n", kept, tick);
+    CHECK(tick < 1e-3 * before && kept <= std::max(1e-6, tick * 1.1));
     auto none = k2::app::Engine::create(roms, ram, {}, err);
     CHECK(none->samples().size() <= 2);  // the OS writes two words to see whether there is RAM
     CHECK(loudest(note(none->machine(), 60, 24000)) < 1e-4);

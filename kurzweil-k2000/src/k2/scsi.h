@@ -1,5 +1,5 @@
 #pragma once
-// The SCSI chip (5380) with hard disks and CDs at IDs 0 and 1; the K2000 is ID 6. Everything goes at once,
+// The SCSI chip (5380) with hard disks and CDs at IDs 0 and 1; the K2000 is ID 6 unless its OS is set to another. Everything goes at once,
 // except that a sector has to come through the port first: until then REQ and DRQ stay low.
 #include <cstdint>
 
@@ -42,6 +42,7 @@ private:
 
     Disk disks_[2];
     uint8_t data_ = 0, initiator_ = 0, mode_ = 0, target_ = 0;  // as written
+    uint8_t own_ = 0;  // the bit of the K2000's ID, which it shows in the arbitration
     int phase_ = Free, id_ = 0;
     uint8_t command_[12] = {}, status_ = 0;
     int commandAt_ = 0;

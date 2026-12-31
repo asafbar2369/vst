@@ -17,7 +17,7 @@ uint32_t big(const uint8_t* p, int n) {
 }  // namespace
 
 void Scsi::powerOn() {
-    data_ = initiator_ = mode_ = target_ = 0;
+    data_ = initiator_ = mode_ = target_ = own_ = 0;
     phase_ = Free;
     for (auto& d : disks_) {
         d.key = d.code = 0;
@@ -60,7 +60,10 @@ uint8_t Scsi::read(int reg) {
 
 void Scsi::write(int reg, uint8_t v) {
     if (reg == 0) data_ = v;
-    if (reg == 2) mode_ = v;
+    if (reg == 2) {
+        if (v & ~mode_ & kArbitrate) own_ = data_;
+        mode_ = v;
+    }
     if (reg == 3) target_ = v;
     if (reg != 1) return;
     const uint8_t before = initiator_;
@@ -72,8 +75,8 @@ void Scsi::write(int reg, uint8_t v) {
     if (v & kReset) {
         phase_ = Free;
     } else if (phase_ == Free && (v & (kSelect | kBusy | kDrive)) == (kSelect | kDrive)) {
-        for (int id = 0; id < 2; ++id)
-            if (data_ >> id & 1 && disks_[id].medium.id) {
+        for (int id = 0; id < 2; ++id)  // the K2000's own ID, a setting of its OS, is on the bus as well
+            if ((data_ & ~own_) >> id & 1 && disks_[id].medium.id) {
                 id_ = id;
                 phase_ = Selected;
                 break;
