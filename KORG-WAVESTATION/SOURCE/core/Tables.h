@@ -1,5 +1,16 @@
 // Constant tables shared by the engine, the SysEx codec and the editors.
 #pragma once
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <string>
+#include <vector>
 #include <array>
 #include <cstdint>
 #include <initializer_list>
