@@ -64,7 +64,7 @@ void AlgorithmView::paint(juce::Graphics& g) {
         const auto r = area(whole(block));
         return juce::Point<float>(out ? r.getRight() : r.getX(), p == 't' ? r.getY() + 12 : p == 'b' ? r.getBottom() - 12 : r.getCentreY());
     };
-    g.setColour(aqua.withAlpha(.9f));
+    g.setColour(second.withAlpha(.9f));
     for (const auto& w : prog::wiring(number)) {
         const auto a = port(w.from, w.fromPort, true), b = port(w.to, w.toPort, false);
         if (whole(w.from) == whole(w.to)) continue;
@@ -98,9 +98,9 @@ void AlgorithmView::paint(juce::Graphics& g) {
     const auto box = [&](int block, const juce::String& name, const juce::String& below, bool choose) {
         const auto r = area(block);
         const bool on = block == block_;
-        g.setGradientFill(juce::ColourGradient::vertical(on ? amber.darker(.05f) : raised.brighter(.12f), r.getY(), on ? amber.darker(.3f) : raised.darker(.1f), r.getBottom()));
+        g.setGradientFill(juce::ColourGradient::vertical(on ? accent.darker(.05f) : raised.brighter(.12f), r.getY(), on ? accent.darker(.3f) : raised.darker(.1f), r.getBottom()));
         g.fillRoundedRectangle(r, 6);
-        g.setColour(on ? amber.brighter(.4f) : rim.brighter(.25f));
+        g.setColour(on ? accent.brighter(.4f) : rim.brighter(.25f));
         g.drawRoundedRectangle(r.reduced(.5f), 6, 1.2f);
         g.setColour(on ? chassis : ivory);
         g.setFont(letters_->bold(19));
@@ -131,8 +131,9 @@ void AlgorithmView::mouseDown(const juce::MouseEvent& e) {
         if (onBlock) onBlock(b.block);
         if (!menu) return;
         juce::PopupMenu all;
+        const juce::Component::SafePointer<AlgorithmView> self(this);
         for (int c : b.choices)
-            all.addItem(juce::String(prog::functionName(c)), true, c == b.code, [self = juce::Component::SafePointer<AlgorithmView>(this), block = b.block, c] {
+            all.addItem(juce::String(prog::functionName(c)), true, c == b.code, [self, block = b.block, c] {
                 if (self && self->onFunction) self->onFunction(block, c);
             });
         all.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(r.toNearestInt())).withMaximumNumColumns(3));
@@ -187,14 +188,14 @@ void EnvelopeView::paint(juce::Graphics& g) {
     below.closeSubPath();
     g.setColour(rim);
     g.fillRect(14.f, base, float(getWidth() - 28), 1.f);
-    g.setGradientFill(juce::ColourGradient::vertical(amber.withAlpha(.35f), 0, amber.withAlpha(.03f), float(getHeight())));
+    g.setGradientFill(juce::ColourGradient::vertical(accent.withAlpha(.35f), 0, accent.withAlpha(.03f), float(getHeight())));
     g.fillPath(below);
-    g.setColour(amber);
+    g.setColour(accent);
     g.strokePath(line, juce::PathStrokeType(2, juce::PathStrokeType::curved));
     g.setFont(letters_->regular(11.5f));
     for (int i = 0; i < 7; ++i) {
         const auto p = point(i);
-        g.setColour(i == held_ ? ivory : amber);
+        g.setColour(i == held_ ? ivory : accent);
         g.fillEllipse(juce::Rectangle<float>(9, 9).withCentre(p));
         g.setColour(dim);
         g.drawText(juce::String(prog::envelope(tag_).points[size_t(i)].name), juce::Rectangle<float>(40, 12).withCentre({p.x, p.y < 24 ? p.y + 14 : p.y - 12}), juce::Justification::centred);
@@ -630,7 +631,7 @@ struct BrowserPage::Row : juce::Component {
             if (found == all.end()) continue;
             const auto r = juce::Rectangle<int>(c * getWidth() / kColumns, 0, getWidth() / kColumns, getHeight()).reduced(3, 2);
             const bool on = id == page.librarian_.selected();
-            g.setColour(on ? amber : raised);
+            g.setColour(on ? accent : raised);
             g.fillRoundedRectangle(r.toFloat(), 4);
             g.setColour(on ? chassis.withAlpha(.7f) : dim);
             g.setFont(page.letters_->regular(13));
@@ -639,12 +640,12 @@ struct BrowserPage::Row : juce::Component {
             g.setFont(page.letters_->regular(16));
             g.drawFittedText(found->second.name, r.withTrimmedLeft(42).withTrimmedRight(34), juce::Justification::centredLeft, 1, .8f);
             if (found->second.ram) {
-                g.setColour(on ? chassis : aqua);
+                g.setColour(on ? chassis : second);
                 g.fillEllipse(float(r.getRight() - 34), float(r.getCentreY() - 3), 6, 6);
             }
             juce::Path star;
             star.addStar({float(r.getRight() - 13), float(r.getCentreY())}, 5, 3, 7);
-            g.setColour(page.favourite(id) ? (on ? chassis : amber) : (on ? chassis.withAlpha(.3f) : faint));
+            g.setColour(page.favourite(id) ? (on ? chassis : accent) : (on ? chassis.withAlpha(.3f) : faint));
             if (page.favourite(id)) g.fillPath(star);
             else g.strokePath(star, juce::PathStrokeType(1));
         }
@@ -689,7 +690,8 @@ BrowserPage::BrowserPage(Librarian& l, juce::PropertiesFile& settings) : Page(l)
         }
         ask_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
         ask_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-        ask_->enterModalState(true, juce::ModalCallbackFunction::create([self = juce::Component::SafePointer<BrowserPage>(this), withNumber, done](int good) {
+        const juce::Component::SafePointer<BrowserPage> self(this);
+        ask_->enterModalState(true, juce::ModalCallbackFunction::create([self, withNumber, done](int good) {
             if (!self) return;
             const auto window = std::move(self->ask_);
             if (good) done(window->getTextEditorContents("name"), withNumber ? window->getTextEditorContents("id").getIntValue() : 0);
@@ -700,9 +702,10 @@ BrowserPage::BrowserPage(Librarian& l, juce::PropertiesFile& settings) : Page(l)
     rename_.onClick = [this, name] { name("Rename this program", false, [this](const juce::String& n, int) { librarian_.rename(n); }); };
     remove_.onClick = [this] {
         const int id = librarian_.selected();
+        const juce::Component::SafePointer<BrowserPage> self(this);
         juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Delete program " + juce::String(id),
                                            librarian_.nameOf(id) + " goes out of the K2000's memory. If a factory program has this number, it is back then.", "Delete", "Cancel", this,
-                                           juce::ModalCallbackFunction::create([self = juce::Component::SafePointer<BrowserPage>(this), id](int good) { if (good && self) self->librarian_.remove(id); }));
+                                           juce::ModalCallbackFunction::create([self, id](int good) { if (good && self) self->librarian_.remove(id); }));
     };
     import_.onClick = [this] {
         chooser_ = std::make_unique<juce::FileChooser>("Import programs", juce::File(settings_.getValue("diskFolder")), "*.krz;*.k25;*.k26;*.KRZ");

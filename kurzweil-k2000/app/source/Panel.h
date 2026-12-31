@@ -1,34 +1,42 @@
 #pragma once
-// The window: the K2000's front, or a page over it, and below them the keyboard, sliders and drives. Laid out at 1280 x 800 and scaled.
+// The window: the front of a K2000 as in the design picture, and over it the pages of the editors. Laid out in the picture's own size,
+// 1774 x 887, and scaled as a whole.
 #include <functional>
 #include <vector>
 
+#include "Art.h"
 #include "Librarian.h"
 #include "Pages.h"
 #include "Processor.h"
 #include "Settings.h"
 
 struct PanelItem {
-    const char* id;  // a name of src/k2/buttons.h, a parameter, a tab ("front", "vast", ...), or a drive
+    enum Where { Always, Front, Page };  // on the front only, or only below a page
+    const char* id;  // a name of src/k2/buttons.h, a parameter, or what the title bar and the tabs do
     float x, y, w, h;
+    Where where = Front;
+    const char* tip = "";
     juce::Rectangle<float> area() const { return {x, y, w, h}; }
 };
 
-class Panel : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
+class Panel : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, public juce::TooltipClient, private juce::Timer {
 public:
-    static constexpr float kWidth = 1280, kHeight = 800;
+    static constexpr float kWidth = Art::kWidth, kHeight = Art::kHeight, kFolded = 58;
     explicit Panel(K2Processor&);
     ~Panel() override;
 
     static const std::vector<PanelItem>& items();
-    static juce::Rectangle<float> display() { return {150, 92, 720, 192}; }
-    static juce::Rectangle<float> keys() { return {356, 592, 900, 140}; }
-    static juce::Rectangle<float> wheel() { return {984, 96, 122, 122}; }
+    static juce::Rectangle<float> display() { return {794, 245.5f, 310, 92.5f}; }  // the K2000's 240 x 64 pixels
+    static juce::Rectangle<float> frontKeys() { return {260, 482.5f, 1481, 243}; }
+    juce::Rectangle<float> keys() const { return frontKeys().transformedBy(keyboard()); }
+    juce::Rectangle<float> keyArea(int key) const;  // 36 to 96, where it is now
+    static juce::Rectangle<float> wheel() { return {1264, 221.7f, 130, 130}; }
     std::function<void(const k2::app::PanelEvent&)> post;  // to the engine; the checks listen here
-    static float shortHeight() { return kHeight - (kCutEnd - kCutTop); }  // without the keyboard
     static const char* disclaimer();
-    static juce::Rectangle<int> page() { return {12, 66, 1256, 434}; }
+    static juce::Rectangle<float> page() { return {12, 66, 1750, 534}; }
+    static constexpr float kPageScale = 534 / 434.f;  // the pages are laid out 434 high
     enum Tab { Front, Vast, Effects, Browser, Setup };
+    static bool isModulation(const juce::String& section);  // of the VAST page: the MOD tab
     void show(Tab);
     Tab shownTab() const { return tab_; }
     SettingsPage& settingsPage() { return settings_; }
@@ -43,35 +51,53 @@ public:
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool isInterestedInFileDrag(const juce::StringArray&) override { return true; }
     void filesDropped(const juce::StringArray&, int x, int y) override;
+    void parentHierarchyChanged() override;
+    juce::String getTooltip() override;
+    bool folded() const { return folded_; }
 
 private:
-    // Without the keyboard this strip of the drawing is left out, and what is below it moves up.
-    static constexpr float kCutTop = 508, kCutEnd = 742;
-    bool cut() const { return hidden_; }
-    float height() const { return cut() ? kHeight - (kCutEnd - kCutTop) : kHeight; }
     juce::Component* pageOf(Tab);
+    juce::DocumentWindow* standalone() const;  // the program's window; null in a host
+    void centre();       // the program's window on the screen
     void fit(int width);  // the window's shape to that
-    juce::Point<float> at(const juce::MouseEvent& e) const { return e.position / (float(getWidth()) / kWidth); }
-    juce::Point<float> uncut(juce::Point<float> p) const { return cut() && p.y >= kCutTop ? p.translated(0, kCutEnd - kCutTop) : p; }
-    juce::Rectangle<float> onScreen(juce::Rectangle<float> r) const {
-        return (cut() && r.getY() >= kCutEnd ? r.translated(0, kCutTop - kCutEnd) : r) * (float(getWidth()) / kWidth);
-    }
-    void paintDrawing(juce::Graphics&);
-    void paintStatus(juce::Graphics&);
+    float scale() const { return float(getWidth()) / kWidth; }
+    juce::Point<float> at(const juce::MouseEvent& e) const { return e.position / scale(); }
+    juce::Rectangle<float> onScreen(juce::Rectangle<float> r) const { return r * scale(); }
+    juce::AffineTransform keyboard() const;  // from the front to where the keys are now
+    bool shows(const PanelItem& i) const { return i.where == PanelItem::Always || (i.where == PanelItem::Front) == (tab_ == Front); }
+    const PanelItem* itemAt(juce::Point<float>) const;
+    int keyAt(juce::Point<float>) const;
+    int litTab() const;
+    void act(const PanelItem&);  // of the title bar and the tabs
+    void mode(const char* button);  // to the front, and this mode of the K2000
+    void window(const char* id);
+    void paintFront(juce::Graphics&);
+    void paintDisplay(juce::Graphics&);
+    void paintKeys(juce::Graphics&);
+    void paintStrip(juce::Graphics&);
+    void paintKey(juce::Graphics&, juce::Rectangle<float>, bool down);  // of the panel: pressed, or under the mouse
+    void setHover(const PanelItem*);
+    void fileMenu();
+    void openFiles();  // K2000 files as a disk
     juce::Rectangle<float> handle(const PanelItem&) const;  // where the slider or wheel is now
     juce::RangedAudioParameter* parameter(const juce::String& id) const { return processor_.params().getParameter(id); }
     void redraw(juce::Rectangle<float>);
     void playKey(juce::Point<float>);  // the key under the mouse, if there is one
     void release();
-    void diskMenu(const PanelItem&, k2::Drive);
+    void diskMenu(const PanelItem&);
+    void addDrive(juce::PopupMenu&, k2::Drive);
     void choose(const juce::String& title, const juce::String& pattern, int flags, std::function<bool(const juce::Array<juce::File>&, juce::String&)>);
     void tell(const juce::String& text);
 
     K2Processor& processor_;
     juce::SharedResourcePointer<Lettering> letters_;
+    juce::SharedResourcePointer<Art> art_;
     theme::Look look_;
     Librarian librarian_;
     VastPage vast_;
@@ -84,9 +110,16 @@ private:
     uint32_t voices_ = 0;
     float level_[2] = {};
     k2::app::Picture picture_;
-    juce::Image image_;
-    bool dark_ = false;  // the display: light on blue
-    bool hidden_ = false;  // the keyboard, with the sliders, wheels and pedals
+    bool dark_ = false;  // the display: light on dark
+    bool folded_ = false;  // only the title bar is left
+    int first_ = 0;        // the width that it opened with
+    int before_ = 0;       // the width before it was made as large as the screen
+    juce::Component::SafePointer<juce::DocumentWindow> window_;
+    juce::ComponentDragger dragger_;
+    bool dragging_ = false;
+    const PanelItem* hover_ = nullptr;
+    const PanelItem* down_ = nullptr;  // of the title bar and the tabs
+    juce::Image screen_;               // the display's ink, with the screen's own pixels
     juce::String message_;
     bool on_ = false;  // there is an engine
     juce::String os_;
@@ -102,5 +135,5 @@ private:
     juce::RangedAudioParameter* held_ = nullptr;
     float from_ = 0, fromY_ = 0;  // of a key too: what the pressure was, and where it was struck
     bool turning_ = false;
-    float angle_ = 0, turned_ = 0, dial_ = 2.4f;  // the wheel: of the mouse, not yet sent, as drawn
+    float angle_ = 0, turned_ = 0, dial_ = 1.427f;  // the wheel: of the mouse, not yet sent, as drawn
 };

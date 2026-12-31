@@ -43,7 +43,7 @@ The expansion chips hold sample data only. The programs and setups that use them
 - **v1.0** (256 KB each): the base 199 programs plus the Orchestral 900–999 that use RM-1. Program 800 reads `Not Found`.
 - **K2VX v5.00** (512 KB each): the base programs plus 600–799, Contemporary 800–899 (needs RM-2) and Orchestral 900–999 (needs RM-1).
 
-With more than one complete pair, **SETUP** has a button for each. Each Setup ROM has a memory of its own, so switching does not mix programs or samples. At the very first start v1.2TS is used when it is there (the original programs 1–199), then K2VX v5.00, v1.0, v6.0.
+With more than one complete pair, the setup page (the gear) has a button for each. Each Setup ROM has a memory of its own, so switching does not mix programs or samples. At the very first start v1.2TS is used when it is there (the original programs 1–199), then K2VX v5.00, v1.0, v6.0.
 
 What is missing changes this:
 
@@ -55,7 +55,7 @@ What is missing changes this:
 | Effects ROM | No effects: the mix is dry. |
 | Display font | The display has plain letters of this program's own. |
 
-Nothing is put in the place of what is missing. **SETUP** lists it.
+Nothing is put in the place of what is missing. The setup page lists it.
 
 Kurzweil does not offer the ROMs for download. Read them from the chips of your own K2000; Kurzweil says that authorized service
 centers can order the chips' contents.
@@ -74,12 +74,12 @@ leave the page empty and add ROMs later. Uninstalling leaves them there. Silent:
 
 **By hand.** Copy the folder `KURZWEIL K2000.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
 `~/Library/Audio/Plug-Ins/VST3`) and let your DAW scan for plugins. On macOS, for DAWs without VST3, copy `KURZWEIL K2000.component` to
-`~/Library/Audio/Plug-Ins/Components`. Then drop your ROM files, folders or .zip files on the window, or press **SETUP**, **Add ROM
+`~/Library/Audio/Plug-Ins/Components`. Then drop your ROM files, folders or .zip files on the window, or press the **gear**, then **Add ROM
 files**. They are copied, so you need them only once.
 
 The very first start sets up the K2000's memory, which takes some seconds. After that the program list is filled by itself.
 
-In the app, choose your sound card and MIDI inputs with the **Options** button at the top.
+In the app, choose your sound card and MIDI inputs with the gear, then **Audio and MIDI**.
 
 On macOS a downloaded copy is blocked at first, because it is not signed with an Apple developer ID. To allow it, open Terminal, type
 `xattr -dr com.apple.quarantine ` with a space at the end, drag the unpacked folder onto the Terminal window and press Return, before
@@ -87,34 +87,53 @@ you copy the VST3 or the Audio Unit.
 
 ## 3. The window
 
-At the top: the program, arrows to the one before and after, and five pages. Below, on every page: sliders, wheels, foot switches, the
-eight macros, the keys and the drives. Drag a corner to change the size. **Keyboard** hides the lower part.
+The window is the front of a K2000. Drag a corner to change its size; everything stays sharp, also on screens with a high resolution.
 
-**FRONT** is the K2000's panel. It works like the real one, and everything the K2000 can do can be done here.
+**The title bar**
+
+- The arrow at the left goes back to the front panel.
+- The program: the arrows go to the one before and after, a click on its name opens the list, as **BROWSE** does.
+- **SAVE** keeps the program under a name and number. **LOAD** takes `.krz` programs into the memory, opens K2000 files as a disk, and
+  holds the menus of the three drives.
+- The **gear** opens the setup page.
+- Minimise, maximise, close: in the app they work the window, and the title bar moves it. In a DAW the first leaves only the title bar, the second
+  makes the window as large as the screen allows, and closing is left to the DAW.
+
+**The front** works like the real one, and everything the K2000 can do can be done here.
 
 - Keys play louder toward their lower end. Drag a held key downward to press it harder.
 - A right click presses a button together with its neighbour, as two fingers do: arrows, Chan/Bank, plus and minus, soft buttons 1+2,
-  3+4, 5+6. On a foot switch it holds the pedal.
-- The mouse wheel over the display or the big wheel turns the Alpha Wheel.
-- Below the display: the 24 voices, the level of the mix, and which ROMs are in the machine.
+  3+4, 5+6.
+- Volume is the plugin's own volume, Controller the K2000's data slider. A double click puts a slider back.
+- The mouse wheel over the display or the data wheel turns the data wheel.
+- The two buttons without a name below the data wheel are the K2000's minus and plus. The key with the dot is its Clear key, which makes a
+  space in names.
+- The sign to the right of Edit turns the display to light letters on dark, and back.
+- A click on the floppy slot opens the menu of the drives.
 
-**VAST** edits the program that plays.
+**The tabs**: PROGRAM, MIDI, SEQ, DISK and GLOBAL show the front, and press Program, MIDI, Song, Disk and Master there. V.A.S.T., MOD and FX
+open the editors. At the right are the number of sounding voices, of 24, and the level of the mix.
+
+Below an editor page the keys stay in reach, with what a K2000 has at its back, pressure, a pedal and two foot switches (a right click holds
+one down), and with the eight macros.
+
+**V.A.S.T.** edits the program that plays. **MOD** opens the same page at the envelopes, LFOs, ASRs and FUNs.
 
 - Click a block of the algorithm to see its settings; click it again to choose another function. **<** and **>** change the algorithm.
 - Drag a knob up or down, with Shift for small steps; Ctrl and the mouse wheel move it step by step; a double click lets you type a value, as on the
   K2000's display. A box opens a list.
 - **Layer...** adds, copies, moves and deletes layers. The envelopes can be drawn.
 - Each change goes into the K2000's memory at once, and is heard from the next note on. **Undo** takes it back.
-- A change to a factory program is kept under its number in the K2000's memory. PRESETS, **Delete** brings the original back. To keep
-  both, use **Save as** there.
+- A change to a factory program is kept under its number in the K2000's memory. BROWSE, **Delete** brings the original back. To keep
+  both, use **SAVE**.
 
-**EFFECTS** has this program's effect, its mix and its modulation on the left, and the effect itself on the right. An effect belongs to
+**FX** has this program's effect, its mix and its modulation on the left, and the effect itself on the right. An effect belongs to
 every program that uses it. **Copy to a new effect** makes one that you can change.
 
-**PRESETS** lists all programs. A click selects one. A dot marks those in the user's memory, a star your favourites. **Import** and
+**BROWSE** lists all programs. A click selects one. A dot marks those in the user's memory, a star your favourites. **Import** and
 **Export** use `.krz` files, as the K2000 does.
 
-**SETUP** shows the ROMs, and has these choices:
+**The setup page** shows the ROMs, and has these choices:
 
 - **Setup ROM in the machine**: which one, when you have several. Each has a memory of its own.
 - **Restart machine** switches it off and on. **Erase memory** goes back to the factory's.
@@ -134,7 +153,7 @@ themselves.
 
 ## 5. Disks and files
 
-The three drives are below the keyboard. Click one to open an image, make an empty one or eject.
+The three drives are behind the floppy slot, and in the menu of LOAD: open an image, make an empty one, or eject.
 
 - **Floppy**: images of 720K and 1.44M.
 - **SCSI 0, SCSI 1**: hard disk images, CDs as `.iso` or as `.cue` with `.bin`.
@@ -149,7 +168,7 @@ To load:
 4. Choose the bank, for example 200...299, press **OK**, then **Append** or **Fill**.
 5. Press **Program** and go to the bank: 2, 0, 0, Enter.
 
-For the K2VP presets, choose **K2VX v5.00** in SETUP first, load `K2VPBASE.KRZ` the same way, and choose bank 200...299
+For the K2VP presets, choose **K2VX v5.00** on the setup page first, load `K2VPBASE.KRZ` the same way, and choose bank 200...299
 with **Append** or **Fill**. It fills programs 200–398 (200 `Cheeze`, 201 `Acoustic Piano`, … 398 `Default Program`),
 stored in v5.00's user memory.
 

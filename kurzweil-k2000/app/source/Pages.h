@@ -56,6 +56,7 @@ public:
     void resized() override;
     void paint(juce::Graphics&) override;
     void open(const juce::String& section);  // "Pitch", "F1", ..., "Keymap", "Layer", "Amp Env", ...
+    const juce::String& shownSection() const { return section_; }
     int layer() const { return layer_; }
     void showLayer(int);
     CellGrid& grid() { return grid_; }
@@ -98,6 +99,8 @@ public:
     void choose(int bank);  // -1: all, -2: the user's, -3: the favourites
     juce::TextEditor& search() { return search_; }
     const std::vector<int>& shown() const { return shown_; }
+    void saveAs() { copy_.onClick(); }
+    void load() { import_.onClick(); }
 
 private:
     int getNumRows() override { return (int(shown_.size()) + kColumns - 1) / kColumns; }

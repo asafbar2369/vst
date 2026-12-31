@@ -54,8 +54,6 @@ struct Rig {
     }
 };
 
-double at(const Frame& f, int pair = 0) { return f[size_t(2 * pair)]; }
-
 double loud(const Sound& v, double from, double to, int channel = 0) {
     double sum = 0;
     const auto a = size_t(from * kRate), b = std::min(size_t(to * kRate), v.size());
@@ -241,7 +239,7 @@ TEST(vast_pitch) {  // coarse, fine, Hz, key and velocity tracking, the wheel; e
     const auto f = [](const char* id) { return prog::field("pitch", id); };
     const auto p = plain();
     heard(p, 440);
-    for (int key : {33, 45, 57, 60, 68, 76, 80})  // a sample of 48 kHz goes up an octave and no further heard(p, 440 * std::exp2((key - 69) / 12.), key);
+    for (int key : {33, 45, 57, 60, 68, 76, 80}) heard(p, 440 * std::exp2((key - 69) / 12.), key);  // a sample of 48 kHz goes up an octave and no further
     for (int s : {-24, -5, 1, 7, 11}) heard(prog::set(p, 0, f("coarse"), prog::get(*p, 0, f("coarse")) + s), 440 * std::exp2(s / 12.));
     for (int c : {-50, -7, 13, 100}) heard(prog::set(p, 0, f("fine"), c), 440 * std::exp2(c / 1200.));
     // The OS moves the pitch by half of the Hz on the page, in whole cents, and by 19 at most.
@@ -992,8 +990,10 @@ TEST(vast_midi_sources) {  // controllers as sources of modulation, which the ma
     r.use(p);
     r.on(57);
     r.play(.1);
-    std::printf("  %.2f Hz", hertz(r.play(.3), 0, .3));
+    const double before = hertz(r.play(.3), 0, .3);
     r.send({0xB0, 24, 127});
     r.play(.1);
-    std::printf(", with controller 24 at 127 %.2f Hz\n", hertz(r.play(.3), 0, .3));
+    const double after = hertz(r.play(.3), 0, .3);
+    std::printf("  %.2f Hz, with controller 24 at 127 %.2f Hz\n", before, after);
+    CHECK(std::abs(before - 220) < .3 && std::abs(after - 440) < .6);
 }

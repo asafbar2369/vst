@@ -24,7 +24,10 @@ Whoever gets the program must be able to get its complete source: it is the fold
 - **JUCE 8.0.16**, Copyright (c) Raw Material Software Limited, used under the AGPLv3, <https://juce.com>.
 - **Steinberg VST 3 SDK**, as it comes with JUCE, and **Steinberg ASIO SDK** (its GPLv3 option), in the Windows app only.
   VST is a registered trademark and ASIO a trademark of Steinberg Media Technologies GmbH.
-- **Nimbus Sans Narrow**, URW++ Design & Development, AGPLv3 with font exception: see `app/resources/fonts`.
+- **Barlow** and **Barlow Condensed**, **Sofia Sans Condensed** and **Semi Condensed**, **Encode Sans Condensed**, **Fira Sans Condensed**, **Arimo**:
+  the SIL Open Font License 1.1, with the copyright lines in `app/resources/fonts/README.txt`.
+- **The panel's artwork** (`app/resources/art`) is made from the design picture that the owner of this project supplied, enlarged with ESRGAN (the
+  models of UpscalerJS, MIT) by the scripts in `tools/gui`.
 
 Used for checking only, and not part of the program: the 68000 vectors of <https://github.com/SingleStepTests/m68000>, made with MAME.
 

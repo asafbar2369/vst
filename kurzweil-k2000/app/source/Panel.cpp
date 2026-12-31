@@ -9,62 +9,54 @@ namespace {
 
 using juce::Colour;
 using juce::Rectangle;
+using P = PanelItem;
 
-enum Kind { Main, Second, Bold };
-struct Label {
-    const char* text;
-    float x, y;  // the middle of the baseline
-    Kind kind;
-};
+constexpr float kTabTop = 806, kTabHeight = 48;
+constexpr P kItems[] = {
+    {"back", 17, 13, 27, 31, P::Always, "Back to the front panel"},
+    {"presetLess", 608, 10, 45, 38, P::Always, "The program before"}, {"preset", 655, 10, 431, 38, P::Always, "Choose a program"}, {"presetMore", 1088, 10, 45, 38, P::Always, "The next program"},
+    {"save", 1153, 10, 92, 38, P::Always, "Save this program in the K2000's memory, under a name and number"},
+    {"load", 1254, 10, 92, 38, P::Always, "Load programs, disks and other K2000 files"},
+    {"browse", 1355, 10, 94, 38, P::Always, "All programs"},
+    {"gear", 1533, 10, 58, 38, P::Always, "Setup: ROMs, display, about"},
+    {"minimise", 1632, 12, 34, 34, P::Always, "Minimise"}, {"maximise", 1680, 12, 34, 34, P::Always, "Larger or smaller"}, {"close", 1728, 12, 34, 34, P::Always, "Close"},
+    {"tabProgram", 40, kTabTop, 144.5f, kTabHeight, P::Always, "The front panel, in Program mode"}, {"tabVast", 193.5f, kTabTop, 137.5f, kTabHeight, P::Always, "Edit layers, algorithms and their functions"},
+    {"tabMod", 341.5f, kTabTop, 138, kTabHeight, P::Always, "Edit envelopes, LFOs, ASRs and FUNs"}, {"tabFx", 491.5f, kTabTop, 138, kTabHeight, P::Always, "Edit effects"},
+    {"tabMidi", 641.5f, kTabTop, 138, kTabHeight, P::Always, "The K2000's MIDI mode"}, {"tabSeq", 792.5f, kTabTop, 138.5f, kTabHeight, P::Always, "The K2000's sequencer: Song mode"},
+    {"tabDisk", 943.5f, kTabTop, 138, kTabHeight, P::Always, "The K2000's Disk mode"}, {"tabGlobal", 1094.5f, kTabTop, 144.5f, kTabHeight, P::Always, "The K2000's Master mode"},
 
-constexpr PanelItem kItems[] = {
-    {"front", 846, 16, 78, 28}, {"vast", 928, 16, 78, 28}, {"effectsPage", 1010, 16, 78, 28}, {"browser", 1092, 16, 78, 28}, {"settings", 1174, 16, 82, 28},
-    {"presetLess", 392, 14, 30, 32}, {"preset", 424, 14, 330, 32}, {"presetMore", 756, 14, 30, 32},
-    {"chan+", 52, 118, 52, 24}, {"chan-", 52, 158, 52, 24}, {"edit", 52, 322, 52, 24}, {"exit", 896, 322, 44, 24},
-    {"soft1", 184, 322, 52, 24}, {"soft2", 304, 322, 52, 24}, {"soft3", 424, 322, 52, 24},
-    {"soft4", 544, 322, 52, 24}, {"soft5", 664, 322, 52, 24}, {"soft6", 784, 322, 52, 24},
-    {"program", 169, 374, 52, 24}, {"setup", 259, 374, 52, 24}, {"quickaccess", 349, 374, 52, 24},
-    {"effects", 439, 374, 52, 24}, {"midi", 529, 374, 52, 24}, {"master", 619, 374, 52, 24},
-    {"song", 709, 374, 52, 24}, {"disk", 799, 374, 52, 24}, {"up", 1158, 104, 52, 24}, {"left", 1126, 140, 52, 24},
-    {"right", 1190, 140, 52, 24}, {"down", 1158, 176, 52, 24}, {"minus", 988, 238, 52, 24}, {"plus", 1050, 238, 52, 24},
-    {"1", 988, 290, 72, 26}, {"2", 1078, 290, 72, 26}, {"3", 1168, 290, 72, 26}, {"4", 988, 332, 72, 26},
-    {"5", 1078, 332, 72, 26}, {"6", 1168, 332, 72, 26}, {"7", 988, 374, 72, 26}, {"8", 1078, 374, 72, 26},
-    {"9", 1168, 374, 72, 26}, {"plusminus", 988, 416, 72, 26}, {"0", 1078, 416, 72, 26},
-    {"clear", 1168, 416, 72, 26}, {"cancel", 988, 460, 117, 26}, {"enter", 1123, 460, 117, 26},
-    {"volume", 24, 530, 32, 20}, {"dataSlider", 70, 690, 32, 20},
-    {"pitchWheel", 118, 606, 26, 30}, {"modWheel", 158, 690, 26, 30}, {"pressure", 200, 690, 32, 20}, {"controlPedal", 246, 690, 32, 20},
-    {"footSwitch1", 294, 552, 44, 24}, {"footSwitch2", 294, 622, 44, 24},
-    {"macro1", 372, 516, 44, 44}, {"macro2", 484, 516, 44, 44}, {"macro3", 596, 516, 44, 44}, {"macro4", 708, 516, 44, 44},
-    {"macro5", 820, 516, 44, 44}, {"macro6", 932, 516, 44, 44}, {"macro7", 1044, 516, 44, 44}, {"macro8", 1156, 516, 44, 44},
-    {"hideKeyboard", 24, 760, 100, 22}, {"floppy", 410, 760, 210, 22}, {"scsi0", 712, 760, 230, 22}, {"scsi1", 1026, 760, 230, 22},
-};
+    {"volume", 318, 229, 39, 184}, {"dataSlider", 392, 229, 39, 184, P::Front, "The data slider: MIDI controller 6"},
+    {"program", 479.3f, 232.3f, 28, 17}, {"setup", 479.3f, 279.3f, 28, 17}, {"quickaccess", 479.3f, 326.3f, 28, 17}, {"effects", 479.3f, 373.3f, 28, 17},
+    {"midi", 584.3f, 232.3f, 28, 17}, {"master", 584.3f, 279.3f, 28, 17}, {"song", 584.3f, 326.3f, 28, 17}, {"disk", 584.3f, 373.3f, 28, 17},
+    {"chan+", 706.7f, 249, 32, 25.7f}, {"chan-", 706.7f, 296.7f, 32, 25.3f}, {"edit", 713, 395, 37.3f, 20.7f}, {"exit", 1167, 395, 37.7f, 20.7f},
+    {"soft1", 791.7f, 387.7f, 38.5f, 24.6f}, {"soft2", 847, 387.7f, 38.5f, 24.6f}, {"soft3", 902, 387.7f, 38.5f, 24.6f},
+    {"soft4", 957.3f, 387.7f, 38.5f, 24.6f}, {"soft5", 1013.3f, 387.7f, 38.5f, 24.6f}, {"soft6", 1068.3f, 387.7f, 38.5f, 24.6f},
+    {"contrast", 761, 413, 19, 24, P::Front, "The display: dark on light, or light on dark"},
+    {"up", 1184.7f, 231, 33, 26.7f}, {"left", 1154.3f, 270, 33, 26.3f}, {"right", 1215.3f, 270, 33.4f, 26.3f}, {"down", 1185, 308.7f, 33, 26},
+    {"minus", 1283.7f, 387.3f, 38, 25.4f, P::Front, "\xe2\x88\x92 of the K2000: one down"}, {"plus", 1328.7f, 387.3f, 38, 25.4f, P::Front, "+ of the K2000: one up"},
+    {"7", 1416, 221.3f, 33, 28.7f}, {"8", 1455.7f, 221.3f, 33.6f, 28.7f}, {"9", 1495.7f, 221.3f, 33.6f, 28.7f},
+    {"4", 1416, 258.3f, 33, 28.4f}, {"5", 1455.7f, 258.3f, 33.6f, 28.4f}, {"6", 1495.7f, 258.3f, 33.6f, 28.4f},
+    {"1", 1416, 294.3f, 33, 28.7f}, {"2", 1455.7f, 294.3f, 33.6f, 28.7f}, {"3", 1495.7f, 294.3f, 33.6f, 28.7f},
+    {"plusminus", 1416, 330.3f, 33, 29}, {"0", 1455.7f, 330.3f, 33.6f, 29}, {"clear", 1495.7f, 330.3f, 33.6f, 29, P::Front, "Clear of the K2000; a space in names"},
+    {"cancel", 1411.3f, 371, 57.7f, 29}, {"enter", 1477.3f, 371, 56.4f, 29},
+    {"pitchWheel", 89, 510.7f, 34, 166.6f}, {"modWheel", 153.6f, 510.7f, 33, 166.6f}, {"drives", 62, 380, 184, 80},
 
-constexpr Label kLabels[] = {
-    {"Chan/Bank", 78, 110, Main}, {"Edit", 78, 314, Main}, {"Exit", 918, 314, Main}, {"Program", 195, 414, Main},
-    {"Setup", 285, 414, Main}, {"Q Access", 375, 414, Main}, {"Effects", 465, 414, Main},
-    {"MIDI", 555, 414, Bold}, {"Master", 645, 414, Main}, {"Song", 735, 414, Main}, {"Disk", 825, 414, Main},
-    {"\xe2\x88\x92", 1014, 255, Bold}, {"+", 1076, 255, Bold}, {"1", 1008, 308, Bold}, {"ABC", 1036, 307, Second},
-    {"2", 1098, 308, Bold}, {"DEF", 1126, 307, Second}, {"3", 1188, 308, Bold}, {"GHI", 1216, 307, Second},
-    {"4", 1008, 350, Bold}, {"JKL", 1036, 349, Second}, {"5", 1098, 350, Bold}, {"MNO", 1126, 349, Second},
-    {"6", 1188, 350, Bold}, {"PQR", 1216, 349, Second}, {"7", 1008, 392, Bold}, {"STU", 1036, 391, Second},
-    {"8", 1098, 392, Bold}, {"VWX", 1126, 391, Second}, {"9", 1188, 392, Bold}, {"YZ", 1216, 391, Second},
-    {"+/\xe2\x88\x92", 1006, 434, Bold}, {"UPPER", 1038, 433, Second}, {"0", 1098, 434, Bold},
-    {"0-9", 1126, 433, Second}, {"CLR", 1188, 434, Bold}, {"Space", 1218, 433, Second}, {"Cancel", 1046, 478, Main},
-    {"Enter", 1181, 478, Main}, {"Volume", 40, 736, Main},
-    {"Data", 86, 736, Main}, {"Pitch", 131, 736, Main}, {"Mod", 171, 736, Main}, {"Pressure", 216, 736, Main}, {"Pedal", 262, 736, Main},
-    {"1", 316, 568, Bold}, {"2", 316, 638, Bold}, {"Switch", 316, 545, Main}, {"Pedals", 316, 736, Main},
-    {"Keyboard", 74, 775, Main}, {"Floppy", 384, 775, Main}, {"SCSI 0", 684, 775, Main}, {"SCSI 1", 998, 775, Main},
+    {"pressure", 34, 622, 34, 140, P::Page, "Pressure of the keyboard"}, {"controlPedal", 92, 622, 34, 140, P::Page, "The control pedal"},
+    {"footSwitch1", 156, 634, 76, 36, P::Page, "Foot switch 1. Right click: stays down"}, {"footSwitch2", 156, 712, 76, 36, P::Page, "Foot switch 2. Right click: stays down"},
+    {"macro1", 1322, 622, 52, 52, P::Page}, {"macro2", 1429, 622, 52, 52, P::Page}, {"macro3", 1536, 622, 52, 52, P::Page}, {"macro4", 1643, 622, 52, 52, P::Page},
+    {"macro5", 1322, 706, 52, 52, P::Page}, {"macro6", 1429, 706, 52, 52, P::Page}, {"macro7", 1536, 706, 52, 52, P::Page}, {"macro8", 1643, 706, 52, 52, P::Page},
 };
 
-constexpr float kSliderTop = 524, kSliderEnd = 720, kTravelTop = 530, kTravelEnd = 714;  // of the sliders, and the wheels
-struct DisplayLook {
-    Colour paper, ink;
-};
-const DisplayLook kLooks[] = {{Colour(0xffb9cfe8), Colour(0xff14233f)}, {Colour(0xff17316b), Colour(0xfff3f6ff)}};  // light, dark
-struct Skin {
-    Colour letters = theme::ivory, second = theme::dim, slot = theme::well, recess = theme::well, button = Colour(0xff2f3643), pressed = Colour(0xffb87a10);
-};
-const Skin skin;
+// The keys as they are in the picture: the edges of the white ones, and the left sides of the black ones.
+constexpr float kWhiteEdges[] = {257.5f, 301.5f, 342.8f, 384.5f, 426.0f, 467.0f, 508.2f, 549.2f, 590.0f, 630.8f, 671.0f, 712.5f, 753.2f, 794.0f, 835.2f, 876.0f, 917.2f, 958.5f, 999.2f,
+                                 1040.2f, 1081.2f, 1122.8f, 1164.0f, 1204.8f, 1246.0f, 1287.2f, 1328.5f, 1369.5f, 1410.8f, 1452.0f, 1492.8f, 1534.0f, 1575.2f, 1616.5f, 1657.8f, 1699.5f, 1744.2f};
+constexpr float kBlackLeft[] = {284.5f, 334.0f, 408.0f, 455.0f, 501.0f, 573.5f, 622.5f, 694.5f, 741.5f, 787.0f, 859.0f, 908.0f, 979.0f, 1025.0f, 1072.0f, 1145.5f, 1194.0f, 1267.0f, 1314.0f,
+                                1361.0f, 1434.0f, 1483.5f, 1555.0f, 1601.5f, 1649.0f};
+constexpr float kBlackWidth = 27.5f, kBlackEnd = 635.7f;
+constexpr float kPageKeys = .69f;             // the keyboard's size below a page
+constexpr float kCapTop = 26, kCapTravel = 126;  // of the faders: the cap's middle in its image, and how far it goes; 258 is the upper end
+const Rectangle<float> kMeter(1580, 819, 147, 25);
+
 constexpr const char* kDisclaimer = "Unofficial emulator. Not made or endorsed by Kurzweil.";
 constexpr float kPress = 8, kPressed = 80;  // from where a key was struck, downward: pressure begins, and is full
 
@@ -74,42 +66,21 @@ const k2::ButtonName* button(const char* id) {
     return nullptr;
 }
 
-const PanelItem* itemAt(juce::Point<float> p) {
+const PanelItem& item(const char* id) {
     for (const auto& i : kItems)
-        if (i.area().expanded(2).contains(p)) return &i;
-    return nullptr;
+        if (!std::strcmp(i.id, id)) return i;
+    jassertfalse;
+    return kItems[0];
 }
 
 bool is(const PanelItem& i, const char* id) { return !std::strcmp(i.id, id); }
-int driveOf(const PanelItem& i) { return is(i, "floppy") ? 0 : is(i, "scsi0") ? 1 : is(i, "scsi1") ? 2 : -1; }
+bool isTab(const PanelItem& i) { return !std::strncmp(i.id, "tab", 3); }
 bool isMacro(const PanelItem& i) { return !std::strncmp(i.id, "macro", 5); }
-int tabOf(const PanelItem& i) { return is(i, "front") ? 0 : is(i, "vast") ? 1 : is(i, "effectsPage") ? 2 : is(i, "browser") ? 3 : is(i, "settings") ? 4 : -1; }
 bool isWheel(const PanelItem& i) { return is(i, "pitchWheel") || is(i, "modWheel"); }
 bool isSwitch(const PanelItem& i) { return is(i, "footSwitch1") || is(i, "footSwitch2"); }
-bool isSlider(const PanelItem& i) { return is(i, "volume") || is(i, "dataSlider") || is(i, "pressure") || is(i, "controlPedal"); }
-
-// The whole column that a slider or wheel moves in.
-Rectangle<float> column(const PanelItem& i) {
-    return isWheel(i) ? Rectangle<float>(i.x, kTravelTop, i.w, kTravelEnd - kTravelTop) : Rectangle<float>(i.x, kSliderTop, i.w, kSliderEnd - kSliderTop);
-}
-
-// Keys 36 to 96. White ones first in width, black ones on their edges.
+bool isFader(const PanelItem& i) { return is(i, "volume") || is(i, "dataSlider"); }
+float travel(const PanelItem& i) { return isFader(i) ? kCapTravel : isMacro(i) ? 160 : i.h - 24; }  // of the mouse, from one end to the other
 bool isBlack(int key) { return 0x54A >> key % 12 & 1; }
-Rectangle<float> keyArea(int key) {
-    const auto all = Panel::keys();
-    const float width = all.getWidth() / 36;
-    int white = 0;
-    for (int k = 36; k < key; ++k) white += !isBlack(k);
-    const float x = all.getX() + float(white) * width;
-    return isBlack(key) ? Rectangle<float>(x - .3f * width, all.getY(), .6f * width, 88) : Rectangle<float>(x, all.getY(), width, all.getHeight());
-}
-
-int keyAt(juce::Point<float> p) {
-    for (bool black : {true, false})
-        for (int k = 36; k <= 96; ++k)
-            if (isBlack(k) == black && keyArea(k).contains(p)) return k;
-    return -1;
-}
 
 }  // namespace
 
@@ -120,14 +91,21 @@ const std::vector<PanelItem>& Panel::items() {
 
 const char* Panel::disclaimer() { return kDisclaimer; }
 
+bool Panel::isModulation(const juce::String& s) { return s.startsWith("Env") || s == "Amp Env" || s == "LFOs" || s == "ASRs" || s == "FUNs"; }
+
 Panel::Panel(K2Processor& p) : AudioProcessorEditor(p), processor_(p), librarian_(p), vast_(librarian_), effects_(librarian_), browser_(librarian_, p.settings()), settings_(p) {
     post = [this](const k2::app::PanelEvent& e) { processor_.withEngine([&](k2::app::Engine& engine) { engine.post(e); }); };
     setLookAndFeel(&look_);
     setOpaque(true);
     for (Tab t : {Vast, Effects, Browser, Setup}) addChildComponent(pageOf(t));
     setResizable(true, true);
-    hidden_ = p.settings().getBoolValue("hideKeyboard");
-    fit(juce::jlimit(int(kWidth * .6f), int(kWidth * 2), p.settings().getIntValue("windowWidth", int(kWidth))));
+    int width = int(kWidth);  // the picture's own size, or what the screen has room for
+    if (const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
+        const auto room = screen->userBounds.toFloat() * .94f;
+        width = int(juce::jmin(kWidth, room.getWidth(), room.getHeight() * kWidth / kHeight));
+    }
+    first_ = juce::jlimit(int(kWidth * .5f), int(kWidth * 2), p.settings().getIntValue("faceWidth", width));
+    fit(first_);
     startTimerHz(30);
     timerCallback();
 }
@@ -137,8 +115,38 @@ juce::Component* Panel::pageOf(Tab t) {
     return all[t];
 }
 
+juce::DocumentWindow* Panel::standalone() const {
+    return processor_.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? findParentComponentOfClass<juce::DocumentWindow>() : nullptr;
+}
+
+// The program's window has the picture's title bar, and no other.
+void Panel::parentHierarchyChanged() {
+    auto* w = standalone();
+    if (!w || w == window_.getComponent()) return;
+    window_ = w;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look_);  // for its menus and dialogs
+    w->setUsingNativeTitleBar(false);
+    w->setTitleBarHeight(0);
+    w->setTitleBarButtonsRequired(0, false);
+    w->setBackgroundColour(juce::Colours::black);
+    const juce::Component::SafePointer<Panel> self(this);
+    juce::MessageManager::callAsync([self] {  // when the window is done: it has made the panel small
+        if (!self || !self->window_) return;
+        self->window_->setResizable(false, false);  // the panel has a corner of its own
+        self->fit(self->first_);
+        const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(self->getScreenBounds());
+        if (screen && !screen->userBounds.toNearestInt().contains(self->window_->getScreenBounds())) self->centre();
+    });
+}
+
+void Panel::centre() {
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
+    if (screen && window_) window_->setTopLeftPosition(screen->userBounds.toNearestInt().withSizeKeepingCentre(window_->getWidth(), window_->getHeight()).getPosition());
+}
+
 void Panel::show(Tab t) {
     release();
+    if (folded_) window("minimise");
     tab_ = t;
     changes_ = 0;  // what a page shows is worked out only while it is seen
     for (Tab other : {Vast, Effects, Browser, Setup}) pageOf(other)->setVisible(other == t);
@@ -150,31 +158,72 @@ void Panel::show(Tab t) {
 Panel::~Panel() {
     release();
     setLookAndFeel(nullptr);
+    if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look_) juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     auto& s = processor_.settings();
-    if (s.getIntValue("windowWidth", int(kWidth)) != getWidth()) {
+    if (s.getIntValue("faceWidth") != getWidth()) {
         processor_.reloadSettings();
-        s.setValue("windowWidth", getWidth());
+        s.setValue("faceWidth", getWidth());
     }
 }
 
 void Panel::fit(int width) {
     auto& c = *getConstrainer();
-    c.setFixedAspectRatio(double(kWidth) / double(height()));
-    c.setSizeLimits(int(kWidth * .6f), int(height() * .6f), int(kWidth * 2), int(height() * 2));
-    setSize(width, juce::roundToInt(float(width) * height() / kWidth));
+    const float height = folded_ ? kFolded : kHeight;
+    c.setFixedAspectRatio(double(kWidth) / double(height));
+    c.setSizeLimits(int(kWidth * .5f), int(height * .5f), int(kWidth * 2), int(height * 2));
+    setSize(width, juce::roundToInt(float(width) * height / kWidth));
 }
 
 void Panel::redraw(Rectangle<float> r) { repaint(onScreen(r).getSmallestIntegerContainer().expanded(2)); }
 
+juce::AffineTransform Panel::keyboard() const {
+    const auto k = frontKeys();
+    return tab_ == Front ? juce::AffineTransform() : juce::AffineTransform::translation(-k.getX(), -k.getY()).scaled(kPageKeys).translated(268, 613);
+}
+
+Rectangle<float> Panel::keyArea(int key) const {
+    int white = 0, black = 0;
+    for (int k = 36; k < key; ++k) ++(isBlack(k) ? black : white);
+    const auto k = frontKeys();
+    const auto r = isBlack(key) ? Rectangle<float>(kBlackLeft[black], k.getY(), kBlackWidth, kBlackEnd - k.getY())
+                                : Rectangle<float>::leftTopRightBottom(kWhiteEdges[white], k.getY(), kWhiteEdges[white + 1], k.getBottom());
+    return r.transformedBy(keyboard());
+}
+
+int Panel::keyAt(juce::Point<float> p) const {
+    for (bool black : {true, false})
+        for (int k = 36; k <= 96; ++k)
+            if (isBlack(k) == black && keyArea(k).contains(p)) return k;
+    return -1;
+}
+
+const PanelItem* Panel::itemAt(juce::Point<float> p) const {
+    for (float more : {0.f, 2.f})
+        for (const auto& i : kItems)
+            if (shows(i) && (!folded_ || i.y < kFolded) && i.area().expanded(more).contains(p)) return &i;
+    return nullptr;
+}
+
+int Panel::litTab() const {
+    if (tab_ == Vast) return isModulation(vast_.shownSection()) ? 2 : 1;
+    if (tab_ == Effects) return 3;
+    if (tab_ != Front) return -1;
+    constexpr int kTabOf[] = {0, -1, -1, 7, 4, 6, 5, 3};  // of the lights of Program, Setup, Q Access, Master, MIDI, Disk, Song, Effects
+    if (!on_) return 0;
+    for (int n = 0; n < 8; ++n)
+        if (picture_.leds >> n & 1) return kTabOf[n];
+    return -1;
+}
+
 void Panel::timerCallback() {
     k2::app::Picture p;
     bool fresh = false;
-    const bool dark = processor_.settings().getBoolValue("darkDisplay", true), turned = dark != dark_;
+    const bool dark = processor_.settings().getBoolValue("darkDisplay", false), turned = dark != dark_;
     dark_ = dark;
-    if (turned) redraw(display());
+    if (turned) screen_ = {}, redraw(display().expanded(8));
     uint32_t voices = 0;
     const bool on = processor_.withEngine([&](k2::app::Engine& e) {
-        fresh = e.picture(p, turned || !image_.isValid());
+        fresh = e.picture(p, turned || !on_);
         voices = e.voices();
     });
     if (const int machine = processor_.machine(); machine != machine_) {
@@ -182,18 +231,13 @@ void Panel::timerCallback() {
         librarian_.reset();
     }
     if (fresh) {
-        if (p.leds != picture_.leds) redraw({150, 366, 730, 40});
+        if (p.leds != picture_.leds) {
+            redraw({470, 224, 150, 174});
+            redraw({30, 798, 1220, 64});
+        }
         picture_ = p;
         librarian_.screen(p);
-        const Colour paper = kLooks[dark].paper, ink = paper.interpolatedWith(kLooks[dark].ink, juce::jlimit(.1f, 1.f, float(p.contrast) / 64));
-        constexpr int n = 6;  // each pixel of the K2000 is n x n here, so that scaling leaves it sharp
-        image_ = juce::Image(juce::Image::RGB, 240 * n, 64 * n, false);
-        juce::Image::BitmapData bits(image_, juce::Image::BitmapData::writeOnly);
-        for (int y = 0; y < 64 * n; ++y)
-            for (int x = 0; x < 240 * n; ++x) {
-                const int column = x / n;
-                bits.setPixelColour(x, y, p.pixels[size_t(y / n * 30 + column / 8)] >> (7 - column % 8) & 1 ? ink : paper);
-            }
+        screen_ = {};
         redraw(display());
     }
     if (on) librarian_.tick();
@@ -202,14 +246,14 @@ void Panel::timerCallback() {
         if (tab_ == Vast) vast_.refresh();
         if (tab_ == Effects) effects_.refresh();
         if (tab_ == Browser) browser_.refresh();
-        redraw({380, 8, 420, 44});
+        redraw(item("preset").area());
     }
     const float left = processor_.level(0), right = processor_.level(1);
-    if (voices != voices_ || std::abs(left - level_[0]) + std::abs(right - level_[1]) > .002f) {
+    if (voices != voices_ || std::abs(left - level_[0]) + std::abs(right - level_[1]) > .001f) {
         voices_ = voices;
         level_[0] = left;
         level_[1] = right;
-        redraw({40, 428, 900, 66});
+        redraw({1441, 808, 296, 46});
     }
     const auto message = processor_.message();
     const auto os = processor_.os();
@@ -221,252 +265,224 @@ void Panel::timerCallback() {
         message_ = message;
         repaint();
     }
-    for (size_t d = 0; d < disks_.size(); ++d)
-        if (auto text = processor_.drives().text(k2::Drive(d)); text != disks_[d]) {
-            disks_[d] = std::move(text);
-            redraw({360, 750, 910, 40});
-        }
+    for (size_t d = 0; d < disks_.size(); ++d) disks_[d] = processor_.drives().text(k2::Drive(d));
     const auto& parameters = processor_.getParameters();
     for (int i = 0; i < parameters.size(); ++i)
         if (const float v = parameters[i]->getValue(); v != shown_[size_t(i)]) {
             shown_[size_t(i)] = v;
-            redraw({12, 508, 1250, 220});
+            const auto* named = dynamic_cast<juce::AudioProcessorParameterWithID*>(parameters[i]);
+            for (const auto& k : kItems)
+                if (named && shows(k) && named->paramID == k.id) redraw(k.area().expanded(8, 8).withTrimmedRight(isMacro(k) ? -56 : 0));
         }
-}
-
-Rectangle<float> Panel::handle(const PanelItem& i) const {
-    if (!isWheel(i) && !isSlider(i)) return i.area();
-    const auto c = column(i);
-    return i.area().withY(c.getY() + (1 - parameter(i.id)->getValue()) * (c.getHeight() - i.h));
 }
 
 void Panel::paint(juce::Graphics& g) {
-    g.addTransform(juce::AffineTransform::scale(float(getWidth()) / kWidth));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    if (!cut()) return paintDrawing(g);
-    g.fillAll(theme::chassis);
-    {
-        const juce::Graphics::ScopedSaveState whole(g);
-        g.reduceClipRegion(0, 0, int(kWidth), int(kCutTop));
-        paintDrawing(g);
-    }
-    g.addTransform(juce::AffineTransform::translation(0, kCutTop - kCutEnd));
-    g.reduceClipRegion(0, int(kCutEnd), int(kWidth), int(kHeight - kCutEnd));
-    paintDrawing(g);
-}
+    art_->panel(g, getWidth(), juce::roundToInt(float(getWidth()) * kHeight / kWidth));
+    g.addTransform(juce::AffineTransform::scale(scale()));
 
-void Panel::paintDrawing(juce::Graphics& g) {
-    g.fillAll(theme::chassis);
-    g.setGradientFill(juce::ColourGradient::vertical(Colour(0xff232833), 0, theme::chassis, 60));
-    g.fillRect(0.f, 0.f, kWidth, 60.f);
-    g.setColour(theme::amber);
-    g.fillRect(0.f, 59.f, kWidth, 1.5f);
-    g.setColour(theme::ivory);
-    g.setFont(letters_->bold(27));
-    g.drawSingleLineText("KURZWEIL", 22, 35);
-    const int wide = juce::roundToInt(juce::GlyphArrangement::getStringWidth(letters_->bold(27), "KURZWEIL "));
-    g.setColour(theme::amber);
-    g.drawSingleLineText("K2000", 22 + wide, 35);
-    g.setColour(theme::dim);
-    g.setFont(letters_->regular(12));
-    g.drawSingleLineText(kDisclaimer, 23, 51);
-
-    // The preset, and the arrows to the next ones.
-    const juce::Rectangle<float> preset(424, 14, 330, 32);
-    g.setColour(theme::well);
-    g.fillRoundedRectangle(preset, 5);
-    g.setColour(theme::rim);
-    g.drawRoundedRectangle(preset.reduced(.5f), 5, 1);
+    // The title bar: which program it is, and in the gap beside the name what there is to tell.
     if (const int id = librarian_.selected(); on_ && id) {
-        g.setColour(theme::amber);
-        g.setFont(letters_->regular(18));
-        g.drawText(juce::String(id), preset.withWidth(50), juce::Justification::centredRight);
-        g.setColour(theme::ivory);
-        g.setFont(letters_->bold(19));
-        g.drawText(librarian_.nameOf(id), preset.withTrimmedLeft(62), juce::Justification::centredLeft);
-    }
-    for (const char* id : {"presetLess", "presetMore"}) {
-        const auto r = std::find_if(std::begin(kItems), std::end(kItems), [&](const PanelItem& i) { return is(i, id); })->area();
-        juce::Path arrow;
-        if (is(kItems[0], id)) continue;
-        const float d = !std::strcmp(id, "presetLess") ? -1.f : 1.f;
-        arrow.addTriangle(r.getCentreX() + 6 * d, r.getCentreY(), r.getCentreX() - 5 * d, r.getCentreY() - 8, r.getCentreX() - 5 * d, r.getCentreY() + 8);
-        g.setColour(theme::amber);
-        g.fillPath(arrow);
-    }
-    constexpr const char* kTabs[] = {"FRONT", "VAST", "EFFECTS", "PRESETS", "SETUP"};
-    for (const auto& i : kItems)
-        if (const int t = tabOf(i); t >= 0) {
-            const bool on = t == tab_;
-            g.setColour(on ? theme::amber : theme::raised);
-            g.fillRoundedRectangle(i.area(), 5);
-            g.setColour(on ? theme::chassis : theme::ivory);
-            g.setFont(letters_->bold(15));
-            g.drawText(kTabs[t], i.area(), juce::Justification::centred);
-        }
-
-    theme::section(g, {12, 66, 946, 434});
-    theme::section(g, {966, 66, 302, 434});
-    paintStatus(g);
-
-    g.setColour(Colour(0xff08090a));
-    g.fillRoundedRectangle(display().expanded(16, 14), 8);
-    g.setColour(theme::rim);
-    g.drawRoundedRectangle(display().expanded(16, 14), 8, 1);
-    if (on_ && image_.isValid()) {
-        g.drawImage(image_, display());
-    } else {
-        g.setColour(kLooks[dark_].paper);
-        g.fillRect(display());
-        g.setColour(kLooks[dark_].ink);
-        g.setFont(letters_->regular(21));
-        g.drawFittedText(message_, display().reduced(30).toNearestInt(), juce::Justification::centred, 5);
-    }
-
-    for (const auto& i : kItems) {
-        if (tabOf(i) >= 0 || !std::strncmp(i.id, "preset", 6)) continue;
-        if (isMacro(i)) {
-            const float v = parameter(i.id)->getValue();
-            theme::knob(g, i.area(), v, 0, held_ && held_->paramID == i.id);
-            g.setColour(theme::ivory);
-            g.setFont(letters_->regular(14));
-            g.drawSingleLineText("Macro " + juce::String(i.id + 5), int(i.x + 50), int(i.y + 20));
-            g.setColour(theme::aqua);
-            g.setFont(letters_->regular(12));
-            g.drawSingleLineText("MIDI " + juce::String(21 + juce::String(i.id + 5).getIntValue()) + ": " + juce::String(juce::roundToInt(v * 127)), int(i.x + 50), int(i.y + 36));
-            continue;
-        }
-        const auto* b = button(i.id);
-        if (isSlider(i) || isWheel(i)) {
-            const auto c = column(i);
-            g.setColour(skin.slot);
-            if (isWheel(i)) g.fillRoundedRectangle(c.expanded(3, 0), 8);
-            else g.fillRoundedRectangle(c.withSizeKeepingCentre(6, c.getHeight()), 3);
-            const auto h = handle(i);
-            g.setGradientFill(juce::ColourGradient::vertical(Colour(0xff565f70), h.getY(), Colour(0xff272c36), h.getBottom()));
-            g.fillRoundedRectangle(h, 4);
-            g.setColour(theme::amber);
-            g.fillRect(h.withSizeKeepingCentre(h.getWidth() - 6, 1.5f));
-            continue;
-        }
-        if (const int d = driveOf(i); d >= 0) {
-            const auto& name = disks_[size_t(d)];
-            g.setColour(skin.slot);
-            g.fillRoundedRectangle(i.area(), 3);
-            g.setColour(name.isEmpty() ? Colour(0xff6d737d) : skin.letters);
-            g.setFont(letters_->regular(13));
-            g.drawText(name.isEmpty() ? "Empty" : name, i.area().reduced(8, 0), juce::Justification::centredLeft);
-            continue;
-        }
-        const bool down = b ? std::find(pressed_.begin(), pressed_.end(), int(b->code)) != pressed_.end() : isSwitch(i) && parameter(i.id)->getValue() > .5f;
-        g.setColour(skin.recess);  // the recess, the button in it, and the light on its upper edge
-        g.fillRoundedRectangle(i.area().expanded(1), 4);
-        const Colour face = down ? skin.pressed : skin.button;
-        g.setGradientFill(juce::ColourGradient::vertical(face.brighter(.12f), i.y, face.darker(.15f), i.y + i.h));
-        g.fillRoundedRectangle(i.area().reduced(.5f), 3);
-        g.setColour(face.brighter(.45f));
-        g.fillRect(i.x + 3, i.y + 1, i.w - 6, 1.f);
-        if (b && int(b->code) >> 3 == 8) {
-            g.setColour(on_ && picture_.leds >> (int(b->code) & 7) & 1 ? Colour(0xffff4030) : Colour(0xff4a1712));
-            g.fillEllipse(i.x + 60, i.y + 8, 8, 8);
-        }
-        const auto c = i.area().getCentre();
-        const int turn = is(i, "up") || is(i, "chan+") ? 0 : is(i, "right") ? 1 : is(i, "down") || is(i, "chan-") ? 2 : is(i, "left") ? 3 : -1;
-        if (turn < 0) continue;
-        const auto place = juce::AffineTransform::rotation(float(turn) * juce::MathConstants<float>::halfPi).translated(c);
-        juce::Path arrow;
-        g.setColour(skin.letters);
-        if (is(i, "chan+") || is(i, "chan-")) {  // wide and hollow
-            arrow.addTriangle(0, -4, 9, 4, -9, 4);
-            g.strokePath(arrow, juce::PathStrokeType(1.4f), place);
-        } else {
-            arrow.addTriangle(0, -5, 5.5f, 4.5f, -5.5f, 4.5f);
-            g.fillPath(arrow, place);
-        }
-    }
-    for (const auto& l : kLabels) {
-        const juce::String words = juce::CharPointer_UTF8(l.text);
-        g.setColour(l.kind == Second ? skin.second : skin.letters);
-        if (l.kind == Main) {
-            letters_->draw(g, words, l.x, l.y, 13);
-            continue;
-        }
-        g.setFont(l.kind == Bold ? letters_->bold(13) : letters_->regular(11.5f));
-        g.drawSingleLineText(words, juce::roundToInt(l.x), juce::roundToInt(l.y), juce::Justification::horizontallyCentred);
-    }
-
-    const auto disc = [&](Rectangle<float> r, Colour top, Colour bottom) {
-        g.setGradientFill(juce::ColourGradient::vertical(top, r.getY(), bottom, r.getBottom()));
-        g.fillEllipse(r);
-    };
-    disc(wheel(), Colour(0xff060708), Colour(0xff0e1013));                // its side
-    disc(wheel().reduced(3), theme::amber, Colour(0xff7a4f08));
-    disc(wheel().reduced(6), Colour(0xff363d4b), Colour(0xff15181f));  // the face
-    const auto dimple = Rectangle<float>(38, 38).withCentre(wheel().getCentre().getPointOnCircumference(34, dial_));
-    disc(dimple, Colour(0xff4b5464), Colour(0xff272c36));
-    disc(dimple.reduced(1.5f), Colour(0xff0c0e12), Colour(0xff2b313d));  // with the light from above
-
-    for (bool black : {false, true})
-        for (int k = 36; k <= 96; ++k) {
-            if (isBlack(k) != black) continue;
-            const auto r = keyArea(k);
-            const Colour top = k == key_ ? theme::amber : black ? Colour(0xff2c3038) : Colour(0xffd9d5ca), end = k == key_ ? theme::amber.darker(.2f) : black ? Colour(0xff0c0d10) : Colour(0xfff7f4ec);
-            g.setGradientFill(juce::ColourGradient::vertical(top, r.getY(), end, r.getY() + r.getHeight() * .4f));
-            g.fillRect(r);
-            if (!black) {
-                g.setColour(Colour(0xff333333));
-                g.drawRect(r, 1);
-            }
-        }
-}
-
-// Below the display: which voices sound, how loud it is, and what the machine is made of.
-void Panel::paintStatus(juce::Graphics& g) {
-    g.setFont(letters_->regular(12));
-    g.setColour(theme::dim);
-    g.drawSingleLineText("VOICES", 40, 447);
-    for (int n = 0; n < 24; ++n) {
-        g.setColour(voices_ >> n & 1 ? theme::aqua : theme::well.brighter(.08f));
-        g.fillRoundedRectangle(90 + float(n) * 13, 438, 10, 10, 2);
-    }
-    g.setColour(theme::dim);
-    g.drawSingleLineText("MIX", 428, 447);
-    for (int side = 0; side < 2; ++side) {
-        const juce::Rectangle<float> r(456, 437 + float(side) * 7, 220, 5);
-        g.setColour(theme::well.brighter(.08f));
-        g.fillRoundedRectangle(r, 2);
-        const float db = juce::Decibels::gainToDecibels(level_[side], -60.f), at = juce::jlimit(0.f, 1.f, (db + 60) / 60);
-        g.setColour(db > -1 ? theme::red : theme::amber);
-        g.fillRoundedRectangle(r.withWidth(r.getWidth() * at), 2);
-    }
-    if (on_) {
-        const auto has = [&](const char* start) {
-            for (const auto& m : missing_)
-                if (m.startsWith(start)) return false;
-            return true;
-        };
-        const struct { const char* name; bool there; } chips[] = {{"OS v3.87C", true}, {"Setup ROM", has("su")}, {"Sample ROMs", has("pcm")}, {"Effects ROM", has("fx")}, {"Display font", has("lcd")}};
-        float x = 40;
-        for (const auto& c : chips) {
-            const juce::String text = juce::String(c.name) + (c.there ? "" : ": empty socket");
-            const float w = juce::GlyphArrangement::getStringWidth(letters_->regular(12), text) + 24;
-            g.setColour(c.there ? theme::aqua : theme::faint);
-            g.fillEllipse(x, 466, 7, 7);
-            g.setColour(c.there ? theme::ivory : theme::dim);
-            g.drawSingleLineText(text, int(x + 11), 474);
-            x += w;
-        }
+        g.setGradientFill(juce::ColourGradient::vertical(Colour(0xffc4f27a), 18, Colour(0xffa3dc4c), 40));
+        g.setFont(art_->name(30).withHorizontalScale(.93f));
+        g.drawText("P" + juce::String(id).paddedLeft('0', 3) + "  " + librarian_.nameOf(id), Rectangle<float>(657, 10, 429, 38), juce::Justification::centred, false);
     }
     if (on_ && message_.isNotEmpty()) {
-        g.setColour(theme::amber);
-        g.drawFittedText(message_, 40, 478, 900, 18, juce::Justification::centredLeft, 1, .7f);
+        g.setColour(theme::accent);
+        g.setFont(letters_->regular(13));
+        g.drawFittedText(message_, 390, 8, 208, 42, juce::Justification::centredLeft, 3, .7f);
+    }
+
+    if (const int lit = litTab(); lit >= 0) {
+        const auto& t = kItems[size_t(&item("tabProgram") - kItems) + size_t(lit)];
+        art_->part(g, ("tab" + juce::String(lit)).toRawUTF8(), {t.x - 4, 802});
+        art_->keyNames(g, t.area(), {});
+    }
+    g.setColour(Colour(0xfff0f0f0));
+    g.setFont(art_->readout(20.5f));
+    int voices = 0;
+    for (auto v = voices_; v; v &= v - 1) ++voices;
+    juce::GlyphArrangement count;
+    count.addLineOfText(g.getCurrentFont(), "Voices:  " + juce::String(voices) + " / 24", 1456.5f, 836.5f);
+    count.draw(g);
+    const float db = juce::Decibels::gainToDecibels(juce::jmax(level_[0], level_[1]), -60.f);
+    if (const int lit = juce::jlimit(0, 26, juce::roundToInt((db + 60) / 60 * 26)); lit > 0) art_->part(g, "meterOn", kMeter.getPosition(), kMeter.withWidth(1.5f + 5.5f * float(lit)));
+
+    if (tab_ == Front) paintFront(g);
+    else paintStrip(g);
+    paintKeys(g);
+    for (const auto* i : {hover_, down_})
+        if (i && i->where == P::Always && !is(*i, "preset") && !(isTab(*i) && litTab() >= 0 && i == &kItems[size_t(&item("tabProgram") - kItems) + size_t(litTab())])) paintKey(g, i->area(), i == down_);
+}
+
+// Down, it is darker and a little lower; under the mouse a little lighter.
+void Panel::paintKey(juce::Graphics& g, Rectangle<float> r, bool down) {
+    const auto face = r.reduced(2);
+    if (!down) {
+        g.setColour(Colour(0x10ffffff));
+        g.fillRoundedRectangle(r.reduced(1), 3);
+        return;
+    }
+    const juce::Graphics::ScopedSaveState state(g);
+    juce::Path shape;
+    shape.addRoundedRectangle(r.reduced(1), 3);
+    g.reduceClipRegion(shape);
+    art_->piece(g, face, face.translated(0, 1));
+    g.setGradientFill(juce::ColourGradient::vertical(Colour(0x90000000), r.getY(), Colour(0x38000000), r.getBottom()));
+    g.fillRect(r);
+    art_->keyNames(g, r, {0, 1});
+}
+
+void Panel::paintFront(juce::Graphics& g) {
+    paintDisplay(g);
+    const auto& first = item("program");
+    for (const auto& i : kItems) {
+        if (i.where != P::Front) continue;
+        const auto* b = button(i.id);
+        if (b && std::find(pressed_.begin(), pressed_.end(), int(b->code)) != pressed_.end()) paintKey(g, i.area(), true);
+        else if (&i == hover_ && b) paintKey(g, i.area(), false);
+        if (b && int(b->code) >> 3 == 8 && on_ && picture_.leds >> (int(b->code) & 7) & 1) art_->part(g, "ledOn", {478 + i.x - first.x, 231 + i.y - first.y});
+        if (isFader(i)) art_->part(g, is(i, "volume") ? "capVolume" : "capController", {is(i, "volume") ? 319 : 393.5f, 258 + (1 - parameter(i.id)->getValue()) * kCapTravel - kCapTop});
+        if (isWheel(i) && g.getClipBounds().toFloat().intersects(i.area())) {
+            const float v = parameter(i.id)->getValue() - (is(i, "pitchWheel") ? .5f : 0);
+            if (v != 0) art_->wheel(g, i.area(), v * 1.4f);
+        }
+    }
+    art_->part(g, "dimple", wheel().getCentre().getPointOnCircumference(38.4f, dial_) - juce::Point<float>(16, 16));
+}
+
+void Panel::paintDisplay(juce::Graphics& g) {
+    const auto area = display();
+    const Colour ink = dark_ ? Colour(0xffa5e02a) : Colour(0xff13200a);
+    if (dark_) {
+        g.setGradientFill(juce::ColourGradient::vertical(Colour(0xf00c1405), 243, Colour(0xf0121c08), 340));
+        g.fillRoundedRectangle(788.5f, 242.5f, 321, 98, 2);
+    }
+    if (!on_) {
+        g.setColour(ink);
+        g.setFont(letters_->regular(17));
+        g.drawFittedText(message_, area.reduced(12, 4).toNearestInt(), juce::Justification::centred, 5);
+        return;
+    }
+    // The K2000's own 240 x 64 pixels. Each is as wide on the screen as it should be to a fraction, and with a line between them where there is room.
+    const float s = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const int w = juce::jmax(1, juce::roundToInt(area.getWidth() * s)), h = juce::jmax(1, juce::roundToInt(area.getHeight() * s));
+    if (screen_.getWidth() != w || screen_.getHeight() != h) {
+        const auto spans = [](int size, int dots) {
+            std::vector<std::array<float, 3>> all;  // the dot here, how much of it, and how much of the next one
+            const float dot = float(size) / float(dots), gap = dot >= 3 ? .09f * dot : 0;
+            for (int i = 0; i < size; ++i) {
+                const int first = juce::jmin(dots - 1, int(float(i) / dot));
+                const auto covered = [&](int n) { return juce::jmax(0.f, juce::jmin(float(i + 1), float(n + 1) * dot - gap / 2) - juce::jmax(float(i), float(n) * dot + gap / 2)); };
+                all.push_back({float(first), covered(first), first + 1 < dots ? covered(first + 1) : 0});
+            }
+            return all;
+        };
+        const auto columns = spans(w, 240), rows = spans(h, 64);
+        const auto lit = [&](int x, int y) { return x < 240 && y < 64 && picture_.pixels[size_t(y * 30 + x / 8)] >> (7 - x % 8) & 1 ? 1.f : 0.f; };
+        const float strength = juce::jlimit(.15f, 1.f, float(picture_.contrast) / 64);
+        screen_ = juce::Image(juce::Image::SingleChannel, w, h, true);
+        juce::Image::BitmapData bits(screen_, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const auto& c = columns[size_t(x)];
+                const auto& r = rows[size_t(y)];
+                const int dx = int(c[0]), dy = int(r[0]);
+                const float v = r[1] * (c[1] * lit(dx, dy) + c[2] * lit(dx + 1, dy)) + r[2] * (c[1] * lit(dx, dy + 1) + c[2] * lit(dx + 1, dy + 1));
+                *bits.getPixelPointer(x, y) = juce::uint8(juce::jlimit(0.f, 255.f, 255 * strength * std::pow(v, .85f)));
+            }
+    }
+    g.setColour(ink);
+    const juce::Graphics::ScopedSaveState state(g);
+    g.addTransform(juce::AffineTransform::scale(area.getWidth() / float(w), area.getHeight() / float(h)).translated(area.getPosition()));
+    g.drawImageAt(screen_, 0, 0, true);
+}
+
+void Panel::paintKeys(juce::Graphics& g) {
+    if (key_ < 0) return;
+    const auto r = keyArea(key_);
+    const float s = tab_ == Front ? 1 : kPageKeys;
+    const juce::Graphics::ScopedSaveState state(g);
+    juce::Path shape;
+    shape.addRectangle(isBlack(key_) ? r : r.reduced(1.2f * s, 0));
+    if (!isBlack(key_)) {  // without the black keys that lie over it
+        juce::RectangleList<float> over;
+        for (int k = juce::jmax(36, key_ - 1); k <= juce::jmin(96, key_ + 1); ++k)
+            if (isBlack(k)) over.add(keyArea(k).expanded(1.2f * s, 1));
+        juce::RectangleList<float> free(r.reduced(1.2f * s, 0));
+        for (const auto& o : over) free.subtract(o);
+        shape = free.toPath();
+    }
+    g.reduceClipRegion(shape);
+    if (isBlack(key_)) {
+        g.setColour(Colour(0x70000000));
+        g.fillRect(r);
+        g.setGradientFill(juce::ColourGradient::vertical(Colour(0x00a6e43a), r.getCentreY(), Colour(0x50a6e43a), r.getBottom()));
+        g.fillRect(r);
+        return;
+    }
+    g.setGradientFill(juce::ColourGradient::vertical(Colour(0x78000000), r.getY(), Colour(0x20000000), r.getBottom()));
+    g.fillRect(r);
+    const auto side = [&](float x, float end) {
+        g.setGradientFill(juce::ColourGradient::horizontal(Colour(0x70000000), x, Colour(0x00000000), end));
+        g.fillRect(Rectangle<float>::leftTopRightBottom(juce::jmin(x, end), r.getY(), juce::jmax(x, end), r.getBottom()));
+    };
+    side(r.getX() + 1, r.getX() + 9 * s);
+    side(r.getRight() - 1, r.getRight() - 5 * s);
+}
+
+// Below a page: what a keyboard has beside its keys, in small.
+void Panel::paintStrip(juce::Graphics& g) {
+    g.setGradientFill(juce::ColourGradient::vertical(Colour(0xff0d0d0d), 60, Colour(0xff050505), 790));
+    g.fillRect(4.f, 60.f, kWidth - 8, 732.f);
+    theme::section(g, {12, 604, 236, 182});
+    theme::section(g, {1310, 604, 452, 182});
+    g.setColour(Colour(0xff000000));
+    g.fillRoundedRectangle(keys().expanded(6, 7), 4);
+    art_->piece(g, frontKeys(), keys());
+    for (const auto& i : kItems) {
+        if (i.where != P::Page) continue;
+        const float v = parameter(i.id)->getValue();
+        if (isMacro(i)) {
+            const juce::String n(i.id + 5);
+            theme::knob(g, i.area(), v, 0, held_ && held_->paramID == i.id);
+            g.setColour(theme::ivory);
+            g.setFont(letters_->regular(15));
+            g.drawText("Macro " + n, Rectangle<float>(i.x + 56, i.y + 6, 60, 18), juce::Justification::left);
+            g.setColour(theme::dim);
+            g.setFont(letters_->regular(12.5f));
+            g.drawText("CC" + juce::String(21 + n.getIntValue()) + "  " + juce::String(juce::roundToInt(v * 127)), Rectangle<float>(i.x + 56, i.y + 25, 60, 16), juce::Justification::left);
+        } else if (isSwitch(i)) {
+            const bool down = v > .5f;
+            g.setColour(theme::well);
+            g.fillRoundedRectangle(i.area().expanded(1.5f), 5);
+            const Colour face = down ? Colour(0xff3c5a14) : theme::raised;
+            g.setGradientFill(juce::ColourGradient::vertical(face.brighter(.12f), i.y, face.darker(.25f), i.y + i.h));
+            g.fillRoundedRectangle(i.area(), 4);
+            g.setColour(down ? theme::accent : theme::rim);
+            g.drawRoundedRectangle(i.area().reduced(.5f), 4, 1);
+            g.setColour(theme::ivory);
+            g.setFont(letters_->regular(15));
+            g.drawText(is(i, "footSwitch1") ? "Switch 1" : "Switch 2", i.area(), juce::Justification::centred);
+        } else {
+            g.setColour(theme::well);
+            g.fillRoundedRectangle(i.area().withSizeKeepingCentre(7, i.h - 6), 3.5f);
+            const Rectangle<float> cap(i.x, i.y + (1 - v) * (i.h - 24), i.w, 24);
+            g.setGradientFill(juce::ColourGradient::vertical(Colour(0xff565656), cap.getY(), Colour(0xff1f1f1f), cap.getBottom()));
+            g.fillRoundedRectangle(cap, 4);
+            g.setColour(theme::accent);
+            g.fillRect(cap.withSizeKeepingCentre(cap.getWidth() - 8, 1.6f));
+            g.setColour(theme::ivory);
+            g.setFont(letters_->regular(13));
+            g.drawText(is(i, "pressure") ? "Pressure" : "Pedal", Rectangle<float>(i.x - 14, i.y + i.h + 3, i.w + 28, 16), juce::Justification::centred);
+        }
     }
 }
 
 void Panel::resized() {
     for (Tab t : {Vast, Effects, Browser, Setup}) {
-        pageOf(t)->setBounds(page());
-        pageOf(t)->setTransform(juce::AffineTransform::scale(float(getWidth()) / kWidth));
+        pageOf(t)->setTransform(juce::AffineTransform::scale(scale() * kPageScale));
+        pageOf(t)->setBounds((page() / kPageScale).toNearestInt());
     }
 }
 
@@ -492,16 +508,68 @@ void Panel::release() {
     }
     code_ = key_ = -1;
     held_ = nullptr;
-    turning_ = false;
+    turning_ = dragging_ = false;
+    down_ = nullptr;
     pressed_.clear();
     repaint();
 }
 
+void Panel::mode(const char* id) {
+    if (tab_ != Front) show(Front);
+    const auto code = uint8_t(button(id)->code);
+    post({k2::app::PanelEvent::Button, code, 1});
+    post({k2::app::PanelEvent::Button, code, 0});
+}
+
+void Panel::window(const char* id) {
+    if (auto* w = standalone()) {
+        if (!std::strcmp(id, "minimise")) return w->setMinimised(true);
+        if (!std::strcmp(id, "close")) return w->closeButtonPressed();
+    }
+    if (!std::strcmp(id, "minimise")) {
+        folded_ = !folded_;
+        if (tab_ != Front) pageOf(tab_)->setVisible(!folded_);
+        fit(getWidth());
+        return;
+    }
+    if (!std::strcmp(id, "close")) return tell("The host owns this window: close it there. The K2000 goes on playing.");
+    if (folded_) return window("minimise");
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
+    if (!screen) return;
+    const auto area = screen->userBounds.toFloat().reduced(8, 8);
+    const int most = juce::jlimit(int(kWidth * .5f), int(kWidth * 2), int(juce::jmin(area.getWidth(), area.getHeight() * kWidth / kHeight)));
+    const int now = getWidth(), next = now < most - 2 ? most : before_ ? before_ : int(kWidth * .75f);
+    before_ = now < most - 2 ? now : 0;
+    fit(next);
+    centre();
+}
+
+void Panel::act(const PanelItem& i) {
+    if (is(i, "back")) return show(Front);
+    if (is(i, "presetLess") || is(i, "presetMore")) return librarian_.step(is(i, "presetMore") ? 1 : -1);
+    if (is(i, "preset") || is(i, "browse")) return show(tab_ == Browser ? Front : Browser);
+    if (is(i, "gear")) return show(tab_ == Setup ? Front : Setup);
+    if (is(i, "save")) return librarian_.program() ? browser_.saveAs() : tell("The program on the display has to be read first. Is the K2000 in Program mode?");
+    if (is(i, "load")) return fileMenu();
+    if (is(i, "minimise") || is(i, "maximise") || is(i, "close")) return window(i.id);
+    if (is(i, "tabProgram")) return mode("program");
+    if (is(i, "tabMidi")) return mode("midi");
+    if (is(i, "tabSeq")) return mode("song");
+    if (is(i, "tabDisk")) return mode("disk");
+    if (is(i, "tabGlobal")) return mode("master");
+    if (is(i, "tabFx")) return show(Effects);
+    if (is(i, "tabVast") || is(i, "tabMod")) {
+        const bool modulation = is(i, "tabMod");
+        if (isModulation(vast_.shownSection()) != modulation) vast_.open(modulation ? "LFOs" : "F1");
+        return show(Vast);
+    }
+}
+
 void Panel::mouseDown(const juce::MouseEvent& e) {
     release();  // of a second mouse button
-    const auto p = uncut(at(e));
+    const auto p = at(e);
     const bool right = e.mods.isPopupMenu();
-    if (wheel().contains(p) && !right) {
+    if (tab_ == Front && wheel().contains(p) && !right) {
         turning_ = true;
         angle_ = wheel().getCentre().getAngleToPoint(p);
         turned_ = 0;
@@ -512,30 +580,21 @@ void Panel::mouseDown(const juce::MouseEvent& e) {
         return playKey(p);
     }
     const PanelItem* hit = itemAt(p);
-    for (const auto& i : kItems)
-        if ((isSlider(i) || isWheel(i)) && column(i).contains(p)) hit = &i;
-    if (!hit) return;
-    if (const int t = tabOf(*hit); t >= 0) {
-        show(Tab(t));
-    } else if (is(*hit, "presetLess") || is(*hit, "presetMore")) {
-        librarian_.step(is(*hit, "presetMore") ? 1 : -1);
-    } else if (is(*hit, "preset")) {
-        show(tab_ == Browser ? Front : Browser);
-    } else if (is(*hit, "hideKeyboard")) {
-        auto& s = processor_.settings();
-        processor_.reloadSettings();
-        s.setValue("hideKeyboard", hidden_ = !hidden_);
-        fit(getWidth());
-    } else if (const int d = driveOf(*hit); d >= 0) {
-        diskMenu(*hit, k2::Drive(d));
-    } else if (const auto* b = button(hit->id)) {
+    if (!hit) {
+        if (auto* w = standalone(); w && p.y < kFolded && !right) {
+            dragging_ = true;
+            dragger_.startDraggingComponent(w, e.getEventRelativeTo(w));
+        }
+        return;
+    }
+    if (const auto* b = button(hit->id)) {
         const int pair = k2::pairCode(b->code);
         if (right && pair < 0) return;
         code_ = right ? pair : int(b->code);
         for (const auto& other : k2::kButtons)
             if (other.code == b->code || (right && k2::pairCode(other.code) == pair)) pressed_.push_back(int(other.code));
         post({k2::app::PanelEvent::Button, uint8_t(code_), 1});
-        redraw({0, 66, kWidth, 434});
+        redraw({470, 215, 1070, 205});
     } else if (auto* parameterHit = parameter(hit->id)) {
         parameterHit->beginChangeGesture();
         if (isSwitch(*hit) && right) {  // stays as it is
@@ -547,11 +606,26 @@ void Panel::mouseDown(const juce::MouseEvent& e) {
         if (isSwitch(*hit)) held_->setValueNotifyingHost(1);
         from_ = held_->getValue();
         fromY_ = p.y;
+    } else if (right) {
+        return;
+    } else if (is(*hit, "drives")) {
+        diskMenu(*hit);
+    } else if (is(*hit, "contrast")) {
+        processor_.reloadSettings();
+        processor_.settings().setValue("darkDisplay", !dark_);
+        timerCallback();
+    } else {
+        down_ = hit;  // acts when it is let go
+        redraw(hit->area());
     }
 }
 
 void Panel::mouseDrag(const juce::MouseEvent& e) {
     const auto p = at(e);
+    if (dragging_) {
+        if (auto* w = standalone()) dragger_.dragComponent(w, e.getEventRelativeTo(w), nullptr);
+        return;
+    }
     if (key_ >= 0) {
         playKey({p.x, juce::jlimit(keys().getY(), keys().getBottom() - 1, p.y)});
         if (!held_ && p.y > fromY_ + kPress) {
@@ -575,12 +649,52 @@ void Panel::mouseDrag(const juce::MouseEvent& e) {
         return redraw(wheel());
     }
     if (!held_ || held_->paramID.startsWith("footSwitch")) return;
-    for (const auto& i : kItems)
-        if (held_->paramID == i.id && isMacro(i)) held_->setValueNotifyingHost(juce::jlimit(0.f, 1.f, from_ + (fromY_ - p.y) / 160));
-        else if (held_->paramID == i.id) held_->setValueNotifyingHost(juce::jlimit(0.f, 1.f, from_ + (fromY_ - p.y) / (column(i).getHeight() - i.h)));
+    held_->setValueNotifyingHost(juce::jlimit(0.f, 1.f, from_ + (fromY_ - p.y) / travel(item(held_->paramID.toRawUTF8()))));
 }
 
-void Panel::mouseUp(const juce::MouseEvent&) { release(); }
+void Panel::mouseUp(const juce::MouseEvent& e) {
+    const auto* hit = down_;
+    const bool there = hit && hit->area().expanded(6).contains(at(e));
+    release();
+    if (there) act(*hit);
+}
+
+void Panel::setHover(const PanelItem* i) {
+    if (i == hover_) return;
+    for (const auto* one : {hover_, i})
+        if (one) redraw(one->area());
+    hover_ = i;
+    setMouseCursor(i ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+void Panel::mouseMove(const juce::MouseEvent& e) { setHover(itemAt(at(e))); }
+void Panel::mouseExit(const juce::MouseEvent&) { setHover(nullptr); }
+
+void Panel::mouseDoubleClick(const juce::MouseEvent& e) {
+    const auto p = at(e);
+    if (standalone() && p.y < kFolded && !itemAt(p)) window("maximise");
+    if (const auto* hit = itemAt(p))
+        if (auto* q = dynamic_cast<juce::RangedAudioParameter*>(parameter(hit->id)); q && !isSwitch(*hit) && !button(hit->id)) {  // where it is after a start
+            release();
+            q->beginChangeGesture();
+            q->setValueNotifyingHost(q->getDefaultValue());
+            q->endChangeGesture();
+        }
+}
+
+juce::String Panel::getTooltip() {
+    if (juce::Component::isMouseButtonDownAnywhere()) return {};
+    const auto p = getMouseXYRelative().toFloat() / scale();
+    const auto* hit = itemAt(p);
+    if (!hit) return p.y < kFolded && p.x < 385 ? juce::String(kDisclaimer) : juce::String();
+    if (is(*hit, "drives")) {
+        const auto name = [this](size_t n) { return disks_[n].isEmpty() ? juce::String("empty") : disks_[n]; };
+        return "Floppy: " + name(0) + "\nSCSI 0: " + name(1) + "\nSCSI 1: " + name(2);
+    }
+    if (hit->tip[0]) return juce::String(juce::CharPointer_UTF8(hit->tip));
+    if (const auto* q = parameter(hit->id)) return q->getName(64) + ": " + juce::String(juce::roundToInt(q->getValue() * 127));
+    return {};
+}
 
 void Panel::tell(const juce::String& text) {
     if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "KURZWEIL K2000", text, {}, this);
@@ -601,7 +715,23 @@ void Panel::choose(const juce::String& title, const juce::String& pattern, int m
     });
 }
 
-void Panel::diskMenu(const PanelItem& item, k2::Drive d) {
+void Panel::openFiles() {
+    using Browser = juce::FileBrowserComponent;
+    choose("Open K2000 files", "*.krz;*.k25;*.k26;*.mid;*.wav;*.aif;*.aiff;*.KRZ;*.K25;*.K26;*.MID;*.WAV;*.AIF", Browser::openMode | Browser::canSelectFiles | Browser::canSelectMultipleItems,
+           [this](const juce::Array<juce::File>& f, juce::String& err) { return processor_.drives().insertFiles(f, err); });
+}
+
+void Panel::fileMenu() {
+    juce::PopupMenu menu;
+    menu.addItem("Load programs (.krz) into the memory...", on_, false, [this] { browser_.load(); });
+    menu.addItem("Open K2000 files as a disk, with their samples...", [this] { openFiles(); });
+    menu.addSeparator();
+    for (auto d : {k2::Drive::Floppy, k2::Drive::Scsi0, k2::Drive::Scsi1}) addDrive(menu, d);
+    const auto area = onScreen(item("load").area()).getSmallestIntegerContainer();
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)).withDeletionCheck(*this));
+}
+
+void Panel::addDrive(juce::PopupMenu& to, k2::Drive d) {
     using Browser = juce::FileBrowserComponent;
     using Files = juce::Array<juce::File>;
     auto& drives = processor_.drives();
@@ -610,11 +740,7 @@ void Panel::diskMenu(const PanelItem& item, k2::Drive d) {
     menu.addItem(floppy ? "Open a floppy image..." : "Open a hard disk or CD image...", [this, d, &drives] {
         choose("Open a disk image", "*", Browser::openMode | Browser::canSelectFiles, [d, &drives](const Files& f, juce::String& err) { return drives.insert(d, f[0], err); });
     });
-    if (d == k2::Drive::Scsi1)
-        menu.addItem("Open K2000 files...", [this, &drives] {
-            choose("Open K2000 files", "*.krz;*.k25;*.k26;*.mid;*.wav;*.aif;*.aiff;*.KRZ;*.K25;*.K26;*.MID;*.WAV;*.AIF", Browser::openMode | Browser::canSelectFiles | Browser::canSelectMultipleItems,
-                   [&drives](const Files& f, juce::String& err) { return drives.insertFiles(f, err); });
-        });
+    if (d == k2::Drive::Scsi1) menu.addItem("Open K2000 files...", [this] { openFiles(); });
     menu.addItem(floppy ? "New floppy..." : "New hard disk (32 MB)...", [this, d, &drives] {
         choose("Name of the new disk image", "*.img", Browser::saveMode | Browser::canSelectFiles, [d, &drives](const Files& f, juce::String& err) {
             return drives.createEmpty(d, f[0].getFileExtension().isEmpty() ? f[0].withFileExtension("img") : f[0], err);
@@ -625,30 +751,31 @@ void Panel::diskMenu(const PanelItem& item, k2::Drive d) {
         juce::String err;
         if (!drives.eject(d, err)) tell(err);
     });
-    const auto area = onScreen(item.area()).getSmallestIntegerContainer();
+    const auto name = drives.text(d);
+    to.addSubMenu(juce::String(floppy ? "Floppy" : d == k2::Drive::Scsi0 ? "SCSI 0" : "SCSI 1") + ": " + (name.isEmpty() ? "empty" : name), menu);
+}
+
+void Panel::diskMenu(const PanelItem& i) {
+    juce::PopupMenu menu;
+    for (auto d : {k2::Drive::Floppy, k2::Drive::Scsi0, k2::Drive::Scsi1}) addDrive(menu, d);
+    const auto area = onScreen(i.area()).getSmallestIntegerContainer();
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)).withDeletionCheck(*this));
 }
 
-// On a drive: into that one. Elsewhere it goes by what it is.
-void Panel::filesDropped(const juce::StringArray& names, int x, int y) {
+// ROMs go into their sockets, everything else into the drive for it.
+void Panel::filesDropped(const juce::StringArray& names, int, int) {
     juce::Array<juce::File> files;
     for (const auto& n : names) files.add(juce::File(n));
-    const PanelItem* hit = itemAt(uncut(juce::Point<int>(x, y).toFloat() / (float(getWidth()) / kWidth)));
-    const int d = hit ? driveOf(*hit) : -1;
-    auto& drives = processor_.drives();
     juce::String err;
-    if (d < 0 && !RomFolder::scan(files).found.empty()) {
-        processor_.importRoms(files, err);
-        return tell(err);
-    }
-    if (d >= 0 && files.size() == 1 && !files[0].isDirectory() && !Drives::isK2000File(files[0])) drives.insert(k2::Drive(d), files[0], err);
-    else drives.drop(files, err);
+    if (!RomFolder::scan(files).found.empty()) processor_.importRoms(files, err);
+    else processor_.drives().drop(files, err);
     tell(err);
 }
 
 // Over the wheel or the display: one click a notch, down for the next program, as in any list. A touchpad's small steps are added up.
 void Panel::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
     const auto p = at(e);
+    if (tab_ != Front) return;
     if (!wheel().contains(p) && !display().contains(p)) return;
     int clicks = w.deltaY > 0 ? -1 : w.deltaY < 0 ? 1 : 0;
     if (w.isSmooth) {

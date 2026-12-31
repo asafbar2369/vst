@@ -38,7 +38,7 @@ const std::vector<uint8_t>& appRam() {
         const juce::File file(saved ? juce::String(saved) + ".app" : juce::String());
         if (saved && file.existsAsFile()) return readFile(file.getFullPathName().toStdString());
         auto m = firmwareMachine("3.87C");
-        if (!m || !hardReset(*m) || !k2::app::setReceivePage(*m)) return std::vector<uint8_t>();
+        if (!m || !hardReset(*m) || !k2::app::setReceivePage(*m, false)) return std::vector<uint8_t>();
         vast::Loader l(*m);
         bool good = l.write(*kv::keymap::newKeymap(vast::kOwnKeymap, "Empty"));  // there must be one; a program that plays it is silent
         for (int id = 1; id < 200 && good; ++id) {
@@ -796,7 +796,8 @@ using k2::app::PanelEvent;
 
 // The panel with a mouse, in the drawing's coordinates, whatever the size.
 struct Mouse {
-    explicit Mouse(Panel& p) : panel(p) {
+    explicit Mouse(Panel& p, bool natural = true) : panel(p) {
+        if (natural) p.setSize(int(Panel::kWidth), int(Panel::kHeight));
         p.post = [this](const PanelEvent& e) { sent.push_back({int(e.kind), int(e.code), int(e.value)}); };
     }
     juce::MouseEvent event(juce::Point<float> p, bool right) {
@@ -838,7 +839,7 @@ TEST(app_panel_buttons) {
     Panel panel(p);
     for (float scale : {.6f, 1.f, 1.7f}) {
         panel.setSize(int(Panel::kWidth * scale), int(Panel::kHeight * scale));
-        Mouse m(panel);
+        Mouse m(panel, false);
         for (const auto& b : k2::kButtons) {
             m.down(middle(b.name));
             CHECK(m.take() == (Sent{{0, int(b.code), 1}}));
@@ -848,7 +849,8 @@ TEST(app_panel_buttons) {
     }
     for (const auto& a : Panel::items()) CHECK(juce::Rectangle<float>(0, 0, Panel::kWidth, Panel::kHeight).contains(a.area()));
     for (const auto& a : Panel::items())
-        for (const auto& b : Panel::items()) CHECK(&a == &b || !a.area().intersects(b.area()));
+        for (const auto& b : Panel::items())
+            CHECK(&a == &b || !a.area().intersects(b.area()) || (a.where != b.where && a.where != PanelItem::Always && b.where != PanelItem::Always));
 }
 
 TEST(app_panel_wheel) {  // its dimple goes round with it
@@ -857,28 +859,34 @@ TEST(app_panel_wheel) {  // its dimple goes round with it
     Panel panel(p);
     Mouse m(panel);
     const auto centre = Panel::wheel().getCentre();
-    const auto dimple = [&](float angle) { return painted(panel).getPixelAt(int(centre.x + 34 * std::sin(angle)), int(centre.y - 34 * std::cos(angle))).getBrightness(); };
-    const float start = 2.4f, pi = juce::MathConstants<float>::pi, before = dimple(start), opposite = dimple(start + pi);
-    CHECK(std::abs(before - opposite) > .02f);
-    m.down(centre.getPointOnCircumference(30, 1));
-    for (int i = 1; i <= 4; ++i) m.drag(centre.getPointOnCircumference(30, 1 + float(i) * pi / 4));
-    m.up();
-    std::printf("  dimple %.3f, opposite %.3f; half a turn on %.3f, %.3f\n", before, opposite, dimple(start), dimple(start + pi));
-    CHECK(std::abs(dimple(start + pi) - before) < .01f && std::abs(dimple(start) - before) > .01f);
-    m.down(centre.getPointOnCircumference(30, 1));
-    for (int i = 1; i <= 4; ++i) m.drag(centre.getPointOnCircumference(30, 1 + float(i) * pi / 4));
-    m.up();
-    CHECK(std::abs(dimple(start) - before) < .01f && std::abs(dimple(start + pi) - opposite) < .01f);
+    const auto there = [&](float angle) {  // the shade across the dimple
+        const auto image = painted(panel);
+        const auto c = centre.getPointOnCircumference(38.4f, angle).toInt();
+        return brightness(image, {c.x - 5, c.y + 6, 10, 5}) - brightness(image, {c.x - 5, c.y - 11, 10, 5});
+    };
+    const float start = 1.427f, pi = juce::MathConstants<float>::pi, before = there(start), opposite = there(start + pi);
+    CHECK(std::abs(before - opposite) > .2f);
+    const auto half = [&] {
+        m.down(centre.getPointOnCircumference(30, 1));
+        for (int i = 1; i <= 4; ++i) m.drag(centre.getPointOnCircumference(30, 1 + float(i) * pi / 4));
+        m.up();
+    };
+    half();
+    std::printf("  dimple %.3f, opposite %.3f; half a turn on %.3f, %.3f\n", before, opposite, there(start), there(start + pi));
+    CHECK(std::abs(there(start + pi) - before) < .05f && std::abs(there(start) - before) > .2f);
+    half();
+    CHECK(std::abs(there(start) - before) < .01f && std::abs(there(start + pi) - opposite) < .01f);
 }
 
 // The panel's own fonts, not whatever the system puts in their place, and every sign on the panel is in them.
 TEST(app_lettering) {
     const juce::SharedResourcePointer<Lettering> letters;
-    for (const auto& font : {letters->regular(13), letters->slanted(13), letters->bold(13)}) {
-        CHECK(font.getTypefaceName().startsWith("Nimbus Sans"));
+    const juce::SharedResourcePointer<Art> art;
+    for (const auto& font : {letters->regular(13), letters->bold(13), art->name(30), art->readout(20)}) {
+        CHECK(font.getTypefaceName().startsWith("Sofia Sans"));
         for (juce::juce_wchar c : {juce::juce_wchar('A'), juce::juce_wchar('/'), juce::juce_wchar(0x2212)}) CHECK(font.getTypefacePtr()->getNominalGlyphForCodepoint(c).value_or(0) != 0);
     }
-    CHECK(letters->bold(13).getTypefacePtr() != letters->slanted(13).getTypefacePtr());
+    CHECK(letters->bold(13).getTypefacePtr() != letters->regular(13).getTypefacePtr());
 }
 
 TEST(app_panel_pairs) {
@@ -887,16 +895,16 @@ TEST(app_panel_pairs) {
     Panel panel(p);
     Mouse m(panel);
     const auto look = [&](const char* id) {
-        const auto r = juce::Rectangle<int>(8, 8).withCentre(middle(id).toInt()).translated(-12, 0);
+        const auto r = juce::Rectangle<int>(20, 8).withCentre(middle(id).toInt());
         return brightness(painted(panel), r);
     };
     const float rest = look("soft2");
     for (const char* id : {"soft1", "soft2"}) {
         m.down(middle(id), true);
-        CHECK(look("soft1") > rest + .1f && look("soft2") > rest + .1f && look("soft3") < rest + .1f);
+        CHECK(look("soft1") < rest - .02f && look("soft2") < rest - .02f && look("soft3") > rest - .02f);
         m.up();
         CHECK(m.take() == (Sent{{0, 0x28, 1}, {0, 0x28, 0}}));
-        CHECK(look("soft1") < rest + .1f);
+        CHECK(look("soft1") > rest - .02f);
     }
     m.down(middle("enter"), true);
     m.up();
@@ -917,10 +925,12 @@ TEST(app_panel_controls) {
     } gestures;
     p.addListener(&gestures);
     const struct { const char* id; float by, value; } drags[] = {
-{"volume", 88, .5f}, {"dataSlider", -44, .25f}, {"modWheel", -77, .5f}, {"controlPedal", -500, 1}, {"modWheel", 500, 0}, {"pressure", -88, .5f}, {"macro3", -80, .5f}};
+        {"volume", 63, .5f}, {"dataSlider", -31.5f, .25f}, {"modWheel", -71.3f, .5f}, {"modWheel", 500, 0}, {"controlPedal", -500, 1}, {"pressure", -58, .5f}, {"macro3", -80, .5f}};
     set(p, "volume", 1);
     int n = 0;
     for (const auto& d : drags) {
+        for (const auto& i : Panel::items())
+            if (!std::strcmp(i.id, d.id)) panel.show(i.where == PanelItem::Page ? Panel::Effects : Panel::Front);
         m.down(middle(d.id));
         m.drag(middle(d.id) + juce::Point<float>(5, d.by));
         CHECK(std::abs(get(p, d.id) - d.value) < .001f);
@@ -929,11 +939,13 @@ TEST(app_panel_controls) {
         CHECK(std::abs(get(p, d.id) - d.value) < .001f && gestures.ended == n);
         set(p, d.id, std::string(d.id) == "volume" ? 1.f : 0.f);
     }
+    panel.show(Panel::Front);
     m.down(middle("pitchWheel"));
     m.drag(middle("pitchWheel") + juce::Point<float>(0, -77));
     CHECK(get(p, "pitchWheel") == 1);
     m.up();
     CHECK(get(p, "pitchWheel") == .5f);
+    panel.show(Panel::Effects);
     m.down(middle("footSwitch1"));
     CHECK(get(p, "footSwitch1") == 1);
     m.up();
@@ -944,6 +956,7 @@ TEST(app_panel_controls) {
     m.down(middle("footSwitch2"));
     m.up();
     CHECK(get(p, "footSwitch2") == 0 && gestures.begun == gestures.ended && m.take().empty());
+    panel.show(Panel::Front);
 
     const auto centre = Panel::wheel().getCentre();
     juce::MouseWheelDetails notch{0, .47f, false, false, false};
@@ -973,7 +986,7 @@ TEST(app_panel_controls) {
 TEST(app_panel_keys) {
     Folder f(false);
     K2Processor p(false);
-    const auto keys = Panel::keys();
+    const auto keys = Panel::frontKeys();
     Sent end;
     {
         Panel panel(p);
@@ -985,7 +998,8 @@ TEST(app_panel_keys) {
         m.up();
         CHECK(m.take() == (Sent{{2, 96, 1}, {2, 96, 0}}));
         const float white = keys.getWidth() / 36;
-        m.down({keys.getX() + white, keys.getY() + keys.getHeight() * .31f});  // the first black key, at half its length
+        const auto black = panel.keyArea(37);
+        m.down(black.getCentre());  // the first black key, at half its length
         m.drag({keys.getX() + 1.5f * white, keys.getY() + keys.getHeight() * .8f});
         m.drag({keys.getX() + 1.6f * white, keys.getY() + keys.getHeight() * .9f});
         const auto sent = m.take();
@@ -995,17 +1009,17 @@ TEST(app_panel_keys) {
     CHECK(end == (Sent{{2, 38, 0}}));  // the panel closed with a key down
     Panel panel(p);
     Mouse m(panel);
-    const auto key = juce::Point<float>(keys.getX() + 2, keys.getBottom() - 10);
+    const auto key = juce::Point<float>(keys.getX() + 8, keys.getBottom() - 14);
     m.down(key);
     m.drag(key.translated(0, 6));
     CHECK(get(p, "pressure") == 0);  // a hand that is not quite still
     m.drag(key.translated(0, 48));
     CHECK(std::abs(get(p, "pressure") - .5f) < .01f);
-    m.drag(key.translated(30, 200));  // on to the next key, still pressed
+    m.drag(key.translated(50, 200));  // on to the next key, still pressed
     CHECK(get(p, "pressure") == 1);
     m.up();
     CHECK(get(p, "pressure") == 0);
-    CHECK(m.take() == (Sent{{2, 36, 118}, {2, 36, 0}, {2, 38, 127}, {2, 38, 0}}));
+    CHECK(m.take() == (Sent{{2, 36, 120}, {2, 36, 0}, {2, 38, 127}, {2, 38, 0}}));
     set(p, "pressure", .25f);  // the slider's
     m.down(key);
     m.drag(key.translated(0, 80));
@@ -1018,7 +1032,7 @@ TEST(app_panel_off_the_keys) {  // a pressed key, and the mouse goes past the en
     K2Processor p(false);
     Panel panel(p);
     Mouse m(panel);
-    const auto key = juce::Point<float>(Panel::keys().getX() + 2, Panel::keys().getBottom() - 60);
+    const auto key = juce::Point<float>(Panel::frontKeys().getX() + 2, Panel::frontKeys().getBottom() - 60);
     for (int further : {0, 1}) {
         m.down(key);
         m.drag(key.translated(0, 48));
@@ -1080,6 +1094,38 @@ TEST(app_panel_says_unofficial) {  // the product's name, and whose it is not; t
     CHECK(juce::String(Panel::disclaimer()).contains("Unofficial"));
 }
 
+TEST(app_panel_like_the_design) {  // in the design picture's state, for tools/gui/compare.py; and at other sizes, for the eye
+    if (noRoms()) return;
+    Folder f;
+    K2Processor p(false);
+    p.prepareToPlay(48000, 480);
+    set(p, "volume", .365f);
+    set(p, "dataSlider", 1);
+    Panel panel(p);
+    for (int i = 0; i < 60; ++i) play(p, 1), panel.timerCallback();
+    for (int percent : {50, 75, 100, 200}) {
+        panel.setSize(int(Panel::kWidth) * percent / 100, juce::roundToInt(float(Panel::kHeight) * float(percent) / 100));
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile("build-app/panels");
+        dir.createDirectory();
+        const auto file = dir.getChildFile("front-" + juce::String(percent) + ".png");
+        file.deleteFile();
+        juce::FileOutputStream out(file);
+        CHECK(juce::PNGImageFormat().writeImageToStream(painted(panel), out));
+    }
+    panel.setSize(int(Panel::kWidth), int(Panel::kHeight));
+    Mouse m(panel);
+    set(p, "modWheel", .3f);
+    m.down(panel.keyArea(60).getCentre());
+    keep(panel, "front-key");
+    m.up();
+    for (const char* id : {"tabVast", "tabMod", "tabFx", "browse", "gear"}) {
+        m.down(middle(id));
+        m.up();
+        for (int i = 0; i < 300; ++i) play(p, 1), panel.timerCallback();
+        keep(panel, juce::String("shown-") + id);
+    }
+}
+
 TEST(app_rom_folder) {  // nothing is taken for a ROM that it isn't: another OS, a broken .zip, a text
     Folder f(false);
     const auto dir = f.dir.getChildFile("roms");
@@ -1112,8 +1158,9 @@ int wrongPixels(K2Processor& p, Panel& panel, bool dark) {
     p.withEngine([&](k2::app::Engine& e) {
         for (int y = 0; y < 64; ++y)
             for (int x = 0; x < 240; ++x) {
-                const auto c = image.getPixelAt(int(2 * (Panel::display().getX() + (float(x) + .5f) * 3)), int(2 * (Panel::display().getY() + (float(y) + .5f) * 3)));
-                wrong += (dark ? c.getRed() > 160 : c.getRed() < 90) != e.machine().lcd.pixel(x, y);
+                const auto d = Panel::display();
+                const auto c = image.getPixelAt(int(2 * (d.getX() + (float(x) + .5f) * d.getWidth() / 240)), int(2 * (d.getY() + (float(y) + .5f) * d.getHeight() / 64)));
+                wrong += (dark ? c.getGreen() > 125 : c.getGreen() < 115) != e.machine().lcd.pixel(x, y);
             }
     });
     return wrong;
@@ -1132,7 +1179,7 @@ TEST(app_panel_screen) {  // every one of the 15360 pixels is the K2000's, in bo
     p.prepareToPlay(48000, 480);
     {
         Panel panel(p);  // before any sound was asked for
-        CHECK_EQ(wrongPixels(p, panel, true), 0);
+        CHECK_EQ(wrongPixels(p, panel, false), 0);
         float level[2];
         for (int i : {0, 1}) {
             p.withEngine([&](k2::app::Engine& e) { for (int b : {0xB1, 0x00, i ? 0x60 : 0x20}) e.machine().scanner.fromOs(uint8_t(b)); });
@@ -1141,19 +1188,20 @@ TEST(app_panel_screen) {  // every one of the 15360 pixels is the K2000's, in bo
             level[i] = brightness(painted(panel), (Panel::display() * 2).toNearestInt());
         }
         CHECK(std::abs(level[0] - level[1]) > .003f);  // the contrast
-        CHECK(click(panel.settingsPage(), "Light"));
+        CHECK(click(panel.settingsPage(), "Dark"));
         panel.timerCallback();
-        CHECK_EQ(wrongPixels(p, panel, false), 0);
+        CHECK_EQ(wrongPixels(p, panel, true), 0);
         for (int percent : {60, 100, 150, 200}) {
             panel.setSize(int(Panel::kWidth) * percent / 100, int(Panel::kHeight) * percent / 100);
             painted(panel);
         }
     }
     Panel again(p);
-    CHECK_EQ(wrongPixels(p, again, false), 0);
-    CHECK(click(again.settingsPage(), "Dark"));
-    again.timerCallback();
     CHECK_EQ(wrongPixels(p, again, true), 0);
+    Mouse m(again);
+    m.down(middle("contrast"));  // the sign beside the display
+    m.up();
+    CHECK_EQ(wrongPixels(p, again, false), 0);
     CHECK(click(again.settingsPage(), "+18 dB") && get(p, "boost") == 1);
 }
 
@@ -1194,9 +1242,9 @@ TEST(app_panel_works_the_machine) {  // through the queue, down to the OS
     events.up();
     play(p, 40);
     CHECK(screen(p).find("SetupMode") != std::string::npos);
-    const auto led = [&](const char* id) { return painted(panel).getPixelAt(int(middle(id).x) + 38, int(middle(id).y)).getRed(); };
+    const auto led = [&](const char* id) { return painted(panel).getPixelAt(int(middle(id).x), int(middle(id).y)).getGreen(); };
     panel.timerCallback();
-    CHECK(led("setup") > 200 && led("program") < 100);
+    CHECK(led("setup") > 180 && led("program") < 100);
 }
 
 TEST(app_panel_messages) {
@@ -1204,74 +1252,71 @@ TEST(app_panel_messages) {
     K2Processor p(false);
     p.prepareToPlay(48000, 480);
     Panel panel(p);
+    panel.setSize(int(Panel::kWidth), int(Panel::kHeight));
     const auto image = painted(panel);
     const auto d = Panel::display().toNearestInt();
     bool text = false;
-    for (int x = d.getX(); x < d.getRight() && !text; ++x) text = std::abs(image.getPixelAt(x, d.getCentreY() - 6).getBrightness() - image.getPixelAt(d.getX() + 1, d.getY() + 1).getBrightness()) > .2f;
+    const float paper = image.getPixelAt(d.getX() + 1, d.getY() + 1).getBrightness();
+    for (int x = d.getX(); x < d.getRight(); ++x)
+        for (int y = d.getY(); y < d.getBottom(); ++y) text = text || image.getPixelAt(x, y).getBrightness() < paper - .3f;
     CHECK(text && p.message().contains("ROM"));
     Mouse m(panel);
     juce::String err;
     CHECK(p.drives().insertFiles({write(f, "x.krz", {1})}, err));
-    const auto slot = [&] { return brightness(painted(panel), juce::Rectangle<int>(200, 14).withCentre(middle("scsi1").toInt())); };
-    const float empty = slot();
-    panel.timerCallback();
-    CHECK(slot() != empty);
     const struct { const char* id; Panel::Tab tab; juce::Component* page; } tabs[] = {
-        {"vast", Panel::Vast, &panel.vastPage()}, {"effectsPage", Panel::Effects, &panel.effectsPage()}, {"browser", Panel::Browser, &panel.browserPage()}, {"settings", Panel::Setup, &panel.settingsPage()}};
+        {"tabVast", Panel::Vast, &panel.vastPage()}, {"tabMod", Panel::Vast, &panel.vastPage()}, {"tabFx", Panel::Effects, &panel.effectsPage()}, {"browse", Panel::Browser, &panel.browserPage()},
+        {"gear", Panel::Setup, &panel.settingsPage()}};
     for (const auto& t : tabs) {
         m.down(middle(t.id));
+        CHECK(panel.shownTab() != t.tab || t.tab == Panel::Vast);  // when it is let go
         m.up();
         CHECK(panel.shownTab() == t.tab && t.page->isVisible());
         for (const auto& other : tabs) CHECK(other.tab == t.tab || !other.page->isVisible());
+        if (t.tab == Panel::Vast) CHECK(Panel::isModulation(panel.vastPage().shownSection()) == !std::strcmp(t.id, "tabMod"));
     }
-    m.down(middle("front"));
+    m.down(middle("back"));
     m.up();
-    CHECK(panel.shownTab() == Panel::Front && !panel.settingsPage().isVisible());
+    CHECK(panel.shownTab() == Panel::Front && !panel.settingsPage().isVisible() && m.take().empty());
+    const struct { const char *tab, *mode; } modes[] = {{"tabProgram", "program"}, {"tabMidi", "midi"}, {"tabSeq", "song"}, {"tabDisk", "disk"}, {"tabGlobal", "master"}};
+    for (const auto& t : modes) {  // to the front, and the K2000 into that mode
+        panel.show(Panel::Effects);
+        m.down(middle(t.tab));
+        m.up();
+        int code = -1;
+        for (const auto& b : k2::kButtons)
+            if (!std::strcmp(b.name, t.mode)) code = int(b.code);
+        CHECK(panel.shownTab() == Panel::Front && m.take() == (Sent{{0, code, 1}, {0, code, 0}}));
+    }
 }
 
-TEST(app_panel_without_keyboard) {  // the drives move up under the front
+TEST(app_panel_window_buttons) {  // in a host: minimise leaves the title bar, maximise goes to the screen's size and back
     Folder f(false);
     K2Processor p(false);
-    const auto whole = int(Panel::kHeight), small = int(Panel::shortHeight()), up = whole - small;
-    {
-        Panel panel(p);
-        Mouse m(panel);
-        const auto before = painted(panel);
-        const auto press = [&](const char* id) { m.down(middle(id)); m.up(); };
-        press("hideKeyboard");
-        CHECK(panel.getWidth() == int(Panel::kWidth) && panel.getHeight() == small);
-        const auto image = painted(panel);
-        int wrong = 0;
-        for (int x = 0; x < int(Panel::kWidth) - 20; ++x)
-            for (int y = 0; y < 500; ++y) wrong += std::abs(image.getPixelAt(x, y).getBrightness() - before.getPixelAt(x, y).getBrightness()) > .01f;
-        CHECK_EQ(wrong, 0);
-        m.take();
-        m.down(Panel::keys().getCentre());  // where a key was: below the window now
-        m.up();
-        CHECK(m.take().empty());
-        press("enter");
-        CHECK_EQ(m.take().size(), size_t(2));
-        const auto slot = middle("scsi0");
-        panel.filesDropped({write(f, "disk.img", std::vector<uint8_t>(1 << 20)).getFullPathName()}, int(slot.x), int(slot.y) - up);
-        CHECK(p.drives().text(k2::Drive::Scsi0).isNotEmpty());
-        panel.setSize(960, small * 3 / 4);
-    }
-    Panel again(p);
-    CHECK(again.getWidth() == 960 && std::abs(again.getHeight() - small * 3 / 4) <= 1);
-    again.show(Panel::Front);
-    Mouse m(again);
-    const auto hide = middle("hideKeyboard");
-    m.down(hide.translated(0, float(-up)));
-    m.up();
-    CHECK(again.getWidth() == 960 && again.getHeight() == whole * 3 / 4);
+    Panel panel(p);
+    panel.setSize(887, 444);
+    Mouse m(panel, false);
+    const auto press = [&](const char* id) { m.down(middle(id)); m.up(); };
+    press("minimise");
+    CHECK(panel.folded() && panel.getWidth() == 887 && panel.getHeight() == 29);
+    press("minimise");
+    CHECK(!panel.folded() && panel.getWidth() == 887 && std::abs(panel.getHeight() - 444) <= 1);
+    press("minimise");
+    press("tabFx");  // below the window now
+    press("browse");  // a page opens the window again
+    CHECK(!panel.folded() && panel.shownTab() == Panel::Browser);
+    press("maximise");
+    const int large = panel.getWidth();
+    press("maximise");
+    CHECK(large > 887 && panel.getWidth() == 887);
+    CHECK(m.take().empty());
 }
 
 TEST(app_panel_remembers_its_size) {
     Folder f(false);
     K2Processor p(false);
-    { Panel(p).setSize(960, 600); }
+    { Panel(p).setSize(960, 480); }
     Panel again(p);
-    CHECK(again.getWidth() == 960 && again.getHeight() == 600);
+    CHECK(again.getWidth() == 960 && again.getHeight() == 480);
 }
 
 namespace {
@@ -1838,8 +1883,10 @@ TEST(app_anything_goes) {  // sound on one thread; mouse, disks, projects, sampl
             panel.post = post;
             juce::MemoryBlock state = stateOf(p);
             for (int i = 0; i < 400; ++i) {
-                const juce::Point<float> at(float(dice(1280)), float(dice(800)));
-                const bool menu = at.y > 750 || (panel.getHeight() * 1280 < panel.getWidth() * 700 && at.y > 508);  // these open a window
+                const juce::Point<float> at(float(dice(int(Panel::kWidth))), float(dice(int(Panel::kHeight))));
+                bool menu = false;  // these open a window
+                for (const auto& item : Panel::items())
+                    for (const char* id : {"save", "load", "close", "drives"}) menu = menu || (!std::strcmp(item.id, id) && item.area().expanded(10).contains(at));
                 switch (dice(16)) {
                     case 0: p.drives().insertFiles({a}, err); break;
                     case 1: p.drives().eject(k2::Drive(dice(3)), err); break;

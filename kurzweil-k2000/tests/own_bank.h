@@ -50,7 +50,7 @@ inline prog::Ptr ownProgram(int id) {
 }
 
 inline bool loadOwnBank(k2::Machine& m) {
-    if (!k2::app::setReceivePage(m)) return false;
+    if (!k2::app::setReceivePage(m, true)) return false;
     Loader l(m);
     audio::Info info;
     info.root = 69;

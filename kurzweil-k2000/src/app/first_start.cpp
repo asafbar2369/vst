@@ -38,20 +38,22 @@ bool setupMissing(const Roms& roms) {
     return std::all_of(roms.setupHi.begin(), roms.setupHi.end(), [](uint8_t v) { return v == 0xFF; });
 }
 
-bool setReceivePage(Machine& m) {
+bool setReceivePage(Machine& m, bool localKeyboard) {
     press(m, Button::Midi);
     press(m, Button::Soft2);  // RECV
     for (Button b : {Button::Right, Button::Down, Button::Digit6, Button::Enter}) press(m, b);
     m.run(300 * kMs);
-    // Channel 1 at first, which is where the notes come in: the OS would send each of them back to the DAW.
-    for (Button b : {Button::Down, Button::Down, Button::Minus}) press(m, b);
-    const bool done = shows(m, "SCSI ID   :6") && shows(m, "LocalKbdCh:None");
+    bool done = shows(m, "SCSI ID   :6");
+    if (!localKeyboard) {  // channel 1 at first, which is where the notes come in: the OS would send each of them back to the DAW
+        for (Button b : {Button::Down, Button::Down, Button::Minus}) press(m, b);
+        done = done && shows(m, "LocalKbdCh:None");
+    }
     press(m, Button::Program);
     return done;
 }
 
 bool startWithoutSetup(Machine& m) {
-    if (!setReceivePage(m)) return false;
+    if (!setReceivePage(m, false)) return false;
 
     Loader to(m);
     if (!to.write(*keymap::newKeymap(kFirstOwn, "Empty"))) return false;

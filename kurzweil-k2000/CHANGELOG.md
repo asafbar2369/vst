@@ -10,9 +10,9 @@ Made and checked with the original operating system v3.87C (Calvin). It is now t
 
 New:
 
-- A new window. FRONT is the K2000's own panel with its live display. VAST edits all of a program: the algorithm as a picture to click
-  on, every function, layers, keymap, envelopes to draw, LFOs, ASRs, FUNs, outputs, with undo and redo. EFFECTS edits the effect.
-  PRESETS lists all programs, with search, banks, favourites, save, rename, delete, and import and export of `.krz` files.
+- A new window: the front of a K2000 with its live display, after a design picture, with its lettering drawn as vectors, sharp at any size.
+  V.A.S.T. and MOD edit all of a program: the algorithm as a picture to click on, every function, layers, keymap, envelopes to draw,
+  LFOs, ASRs, FUNs, outputs, with undo and redo. FX edits the effect. BROWSE lists all programs, with search, banks, favourites, save, rename, delete, and import and export of `.krz` files.
 - The editors read and write the memory of the K2000 itself, by its own SysEx, while it plays. The display and the editors always agree.
 - Eight macros for the DAW's automation. They are the control sources MIDI22 to MIDI29 of every program.
 - ROM files are imported once, by the installer or by dropping them on the window, checked, and kept for every instance.
@@ -20,7 +20,7 @@ New:
   a setup ROM, three programs called Init, made of the K2000's own oscillators, are there to start from.
 - Projects of 1.4.0 open. The plugin's ID is the same.
 
-Gone: OS v1.0C, everything about v3.87J (Janis), and the choice of colours.
+Gone: OS v1.0C, everything about v3.87J (Janis), the choice of colours, and the button that hid the keyboard.
 
 Corrected:
 

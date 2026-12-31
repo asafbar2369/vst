@@ -22,7 +22,7 @@ private:
     void showChoices();
     void chooseRoms();
     K2Processor& processor_;
-    juce::TextButton roms_{"Add ROM files..."}, restart_{"Restart machine"}, erase_{"Erase memory..."};
+    juce::TextButton roms_{"Add ROM files..."}, restart_{"Restart machine"}, erase_{"Erase memory..."}, devices_{"Audio and MIDI..."};
     std::array<juce::TextButton, 5> os_;  // as in kOsVersions
     std::array<juce::TextButton, 2> looks_;   // of the display: light, dark
     std::array<juce::TextButton, 4> boosts_;  // as the parameter's choices

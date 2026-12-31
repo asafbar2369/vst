@@ -22,16 +22,17 @@ juce_add_plugin(K2000Unofficial
   NEEDS_MIDI_OUTPUT TRUE
   ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.png")
 
-juce_add_binary_data(k2_fonts HEADER_NAME Fonts.h NAMESPACE Fonts SOURCES resources/fonts/NimbusSansNarrow-Regular.otf
-  resources/fonts/NimbusSansNarrow-Oblique.otf resources/fonts/NimbusSansNarrow-BoldOblique.otf)
-set_target_properties(k2_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+file(GLOB K2_FONT_FILES CONFIGURE_DEPENDS resources/fonts/*.otf resources/fonts/*.ttf)
+juce_add_binary_data(k2_fonts HEADER_NAME Fonts.h NAMESPACE Fonts SOURCES ${K2_FONT_FILES})
+juce_add_binary_data(k2_artwork HEADER_NAME Artwork.h NAMESPACE Artwork SOURCES resources/art/panel.jpg resources/art/parts.png)
+set_target_properties(k2_fonts k2_artwork PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(K2_APP_SOURCES source/Processor.cpp source/Drives.cpp source/Panel.cpp source/Settings.cpp source/RomFolder.cpp
-  source/Cells.cpp source/Pages.cpp source/Librarian.cpp)
+  source/Cells.cpp source/Pages.cpp source/Librarian.cpp source/Art.cpp)
 set(K2_APP_DEFS K2_VERSION="2.0.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_sources(K2000Unofficial PRIVATE ${K2_APP_SOURCES})
 target_compile_definitions(K2000Unofficial PUBLIC ${K2_APP_DEFS})
-target_link_libraries(K2000Unofficial PRIVATE k2_app k2_fonts juce::juce_audio_utils
+target_link_libraries(K2000Unofficial PRIVATE k2_app k2_fonts k2_artwork juce::juce_audio_utils
   PUBLIC juce::juce_recommended_config_flags $<$<CXX_COMPILER_ID:MSVC>:juce::juce_recommended_warning_flags>)
 
 # Steinberg's ASIO SDK (its GPLv3 option), for the standalone app on Windows; without the folder the app has no ASIO.
@@ -55,6 +56,6 @@ target_compile_definitions(k2_app_tests PRIVATE ${K2_APP_DEFS} JUCE_PLUGINHOST_V
   K2_ROM_DIR="${K2_ROM_DIR}" K2_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs" _CRT_SECURE_NO_WARNINGS
   K2_VST3_PATH="$<GENEX_EVAL:$<TARGET_PROPERTY:K2000Unofficial_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
 add_dependencies(k2_app_tests K2000Unofficial_VST3)
-target_link_libraries(k2_app_tests PRIVATE k2_app k2_fonts juce::juce_audio_utils
+target_link_libraries(k2_app_tests PRIVATE k2_app k2_fonts k2_artwork juce::juce_audio_utils
   PUBLIC juce::juce_recommended_config_flags $<$<CXX_COMPILER_ID:MSVC>:juce::juce_recommended_warning_flags>)
 add_test(NAME k2_app_tests COMMAND k2_app_tests)

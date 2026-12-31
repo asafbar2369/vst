@@ -42,8 +42,9 @@ No K2000 and no recording of one was available. See the [accuracy report](HARDWA
 
 ## Window
 
-- The design picture that the interface was to follow did not arrive, so the look is this project's own.
-- The editors cover programs and effects. Setups, keymaps, samples, songs and Quick Access banks are edited on FRONT, with the K2000's own pages.
+- The window follows a design picture, not a photograph of a K2000. Some of what is printed on it is not true of a K2000, and stays as it was
+  drawn: a K2000 has 24 voices, not 32, and no arpeggiator. Its display shows what the real OS shows, not the text of the picture.
+- The editors cover programs and effects. Setups, keymaps, samples, songs and Quick Access banks are edited on the front panel, with the K2000's own pages.
 - Only one instance at a time saves the app's memory. Plugins save theirs in the DAW's project.
 
 ## Windows

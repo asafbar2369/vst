@@ -22,7 +22,7 @@ void Cell::to(int value) {
 void Cell::paint(juce::Graphics& g) {
     const auto all = getLocalBounds().toFloat();
     if (s_.kind == Setting::Heading) {
-        g.setColour(amber);
+        g.setColour(accent);
         g.setFont(letters_->regular(13));
         g.drawText(s_.label.toUpperCase(), all.reduced(4, 2), juce::Justification::bottomLeft);
         g.setColour(rim);
@@ -46,11 +46,11 @@ void Cell::paint(juce::Graphics& g) {
     }
     const auto box = juce::Rectangle<float>(4, 19, all.getWidth() - 8, 26);
     const bool on = s_.kind == Setting::Switch && s_.value == s_.on;
-    g.setColour(on ? amber : well);
+    g.setColour(on ? accent : well);
     g.fillRoundedRectangle(box, 4);
-    g.setColour(over ? amber : rim);
+    g.setColour(over ? accent : rim);
     g.drawRoundedRectangle(box.reduced(.5f), 4, 1);
-    g.setColour(on ? chassis : s_.control ? aqua : ivory);
+    g.setColour(on ? chassis : s_.control ? second : ivory);
     g.setFont(letters_->regular(14));
     g.drawFittedText(words, box.reduced(6, 0).toNearestInt(), juce::Justification::centred, 1, .7f);
 }
@@ -85,7 +85,8 @@ void Cell::type() {
     editor_->setText(s_.text(s_.value), false);
     editor_->setBounds(4, 38, getWidth() - 8, 22);
     addAndMakeVisible(*editor_);
-    const auto close = [self = juce::Component::SafePointer<Cell>(this)] {
+    const juce::Component::SafePointer<Cell> self(this);
+    const auto close = [self] {
         juce::MessageManager::callAsync([self] { if (self) self->editor_ = nullptr; });
     };
     editor_->onReturnKey = [this, close] {

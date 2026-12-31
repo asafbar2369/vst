@@ -1,4 +1,4 @@
-![KURZWEIL K2000: the VAST editor](docs/panel.png)
+![KURZWEIL K2000: the front panel](docs/panel.png)
 
 # KURZWEIL K2000
 
@@ -17,9 +17,9 @@ once; the [guide](docs/guide.md#1-rom-files) lists them. What has been checked a
 ## Features
 
 - 24 voices, all 31 algorithms, the effects unit, the sequencer, and 64 MB of sample RAM.
-- FRONT: the K2000's display, buttons, Alpha Wheel, sliders and wheels, with five octaves of keys.
-- VAST: the algorithm as a picture, every function and setting, layers, envelopes to draw, LFOs, ASRs, FUNs, undo and redo.
-- EFFECTS and PRESETS: an effects editor, and a browser with search, favourites and `.krz` import and export.
+- The front of a K2000: its live display, every button, the data wheel, the sliders and wheels, and five octaves of keys.
+- V.A.S.T. and MOD: the algorithm as a picture, every function and setting, layers, envelopes to draw, LFOs, ASRs, FUNs, undo and redo.
+- FX and BROWSE: an effects editor, and a browser with search, favourites and `.krz` import and export.
 - Five stereo outputs: the mix, and the pairs A to D, dry as on the K2000's separate jacks.
 - Eight macros and all of the panel's controls for automation. MIDI in and out, and the DAW's clock.
 - Setup ROMs v1.2TS (the original 199 programs), K2VX v5.00, v1.0 and v6.0. RM-1 Orchestral and RM-2 Contemporary, when you have them.
@@ -30,7 +30,7 @@ once; the [guide](docs/guide.md#1-rom-files) lists them. What has been checked a
 
 1. Put your ROM files, or their .zip, next to the installer or anywhere else.
 2. Run the installer. It asks for the ROM files once, checks them, and stores them for every user of the computer.
-3. In FL Studio: Options, Manage plugins, Find installed plugins. Add `KURZWEIL K2000`, choose a program in PRESETS, and play.
+3. In FL Studio: Options, Manage plugins, Find installed plugins. Add `KURZWEIL K2000`, choose a program with BROWSE, and play.
 
 Without the installer: copy the folder `KURZWEIL K2000.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
 `~/Library/Audio/Plug-Ins/VST3`), start your DAW, and drop your ROM files on the plugin's window, once.

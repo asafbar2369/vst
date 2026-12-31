@@ -5,11 +5,21 @@
 SettingsPage::SettingsPage(K2Processor& p) : processor_(p) {
     for (auto* b : {&roms_, &restart_, &erase_}) addAndMakeVisible(b);
     roms_.onClick = [this] { chooseRoms(); };
+    if (p.isStandalone()) addAndMakeVisible(devices_);
+    devices_.onClick = [this] {  // JUCE's window has them behind a button of its title bar, which the panel hides
+        auto* window = getTopLevelComponent();
+        for (auto* child : window->getChildren())
+            if (auto* b = dynamic_cast<juce::Button*>(child); b && b->getButtonText() == "Options") {
+                b->setBounds(window->getLocalArea(&devices_, devices_.getLocalBounds()).withHeight(0).translated(0, devices_.getHeight()));  // its menu opens there
+                b->triggerClick();
+            }
+    };
     restart_.onClick = [this] { processor_.restartMachine(); };
     erase_.onClick = [this] {
+        const juce::Component::SafePointer<SettingsPage> self(this);
         juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Erase memory",
                                            "Your own programs, setups and songs in the K2000's memory will be lost. This cannot be undone.", "Erase", "Cancel", this,
-                                           juce::ModalCallbackFunction::create([self = juce::Component::SafePointer<SettingsPage>(this)](int ok) {
+                                           juce::ModalCallbackFunction::create([self](int ok) {
                                                if (ok && self) self->processor_.eraseMemory();
                                            }));
     };
@@ -60,7 +70,7 @@ void SettingsPage::showChoices() {
     };
     show(boosts_, "boost");
     show(converters_, "converters");
-    for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setToggleState(processor_.settings().getBoolValue("darkDisplay", true) == (i > 0), juce::dontSendNotification);
+    for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setToggleState(processor_.settings().getBoolValue("darkDisplay", false) == (i > 0), juce::dontSendNotification);
     if (const auto missing = processor_.missing(); missing != missing_) {
         missing_ = missing;
         repaint();
@@ -99,6 +109,7 @@ void SettingsPage::resized() {
     for (size_t i = 0; i < os_.size(); ++i) os_[i].setBounds(20 + 118 * int(i), 290, 114, 26);
     restart_.setBounds(660, 40, 150, 28);
     erase_.setBounds(660, 76, 150, 28);
+    devices_.setBounds(660, 262, 150, 28);
     for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setBounds(760 + 90 * int(i), 130, 86, 26);
     for (size_t i = 0; i < boosts_.size(); ++i) boosts_[i].setBounds(760 + 90 * int(i), 166, 86, 26);
     for (size_t i = 0; i < converters_.size(); ++i) converters_[i].setBounds(760 + 90 * int(i), 202, 86, 26);
@@ -113,7 +124,7 @@ void SettingsPage::paint(juce::Graphics& g) {
         g.drawFittedText(text, x, y, width, height, juce::Justification::topLeft, juce::jmax(1, height / 17), 1);
     };
     const auto title = [&](const char* text, int x, int y) {
-        g.setColour(amber);
+        g.setColour(accent);
         g.setFont(letters_->bold(17));
         g.drawText(text, x, y, 500, 22, juce::Justification::centredLeft);
     };
@@ -128,13 +139,13 @@ void SettingsPage::paint(juce::Graphics& g) {
     for (const auto& s : sockets) {
         int gone = 0;
         for (const auto& m : missing_) gone += m.startsWith(s.start);
-        g.setColour(gone ? red : aqua);
+        g.setColour(gone ? red : second);
         g.fillEllipse(22, float(y + 6), 8, 8);
         line(s.name, 38, y, 300, 20, ivory);
-        line(gone ? "missing: " + juce::String(s.without) : juce::String("original, checked"), 342, y, 300, 34, gone ? amber : dim, 14);
+        line(gone ? "missing: " + juce::String(s.without) : juce::String("original, checked"), 342, y, 300, 34, gone ? Colour(0xffffb454) : dim, 14);
         y += 36;
     }
-    line(report_.isNotEmpty() ? report_ : "Files, folders and .zip files, also dropped on the window. Once is enough: the ROMs are kept for all instances.", 180, 224, 440, 34, report_.isNotEmpty() ? amber : dim, 14);
+    line(report_.isNotEmpty() ? report_ : "Files, folders and .zip files, also dropped on the window. Once is enough: the ROMs are kept for all instances.", 180, 224, 440, 34, report_.isNotEmpty() ? accent : dim, 14);
     line("Setup ROM in the machine. Each has a memory of its own.", 20, 266, 600, 20, dim, 14);
 
     title("Machine", 660, 10);
@@ -144,10 +155,10 @@ void SettingsPage::paint(juce::Graphics& g) {
     line("Level", 660, 170, 90, 20, ivory);
     line("Converters", 660, 206, 90, 20, ivory);
     line("Boost of the mix; peaks are held below full scale. Converters at 18 bit: as the K2000's own.", 660, 236, 570, 20, dim, 14);
-    line(processor_.isStandalone() ? "Audio and MIDI devices: Options, at the top of the window. The memory is saved every minute and on closing."
-                                   : "The K2000's memory, samples and disks are saved in the DAW's project.", 660, 262, 570, 34, dim, 14);
-    line("Drag a held key downward to press it harder. A right click presses a button together with its neighbour, or holds a foot switch. The mouse wheel over the display turns the Alpha Wheel. "
-         "Macros 1 to 8 are the control sources MIDI 22 to 29. Click a drive for its disks, or drop files on the window.", 20, 332, 1210, 40, dim, 14);
+    line(processor_.isStandalone() ? "The audio interface and the MIDI inputs. The K2000's memory is saved every minute and on closing."
+                                   : "The K2000's memory, samples and disks are saved in the DAW's project.", processor_.isStandalone() ? 824 : 660, 258, 560, 34, dim, 14);
+    line("Drag a held key downward to press it harder. A right click presses a button together with its neighbour, or holds a foot switch. The mouse wheel over the display turns the data wheel. "
+         "Macros 1 to 8 are the control sources MIDI 22 to 29. The floppy slot and LOAD hold the disks; files can also be dropped on the window.", 20, 332, 1380, 40, dim, 14);
     line("KURZWEIL K2000 " K2_VERSION ": an unofficial emulator, not made by, affiliated with or endorsed by Kurzweil or Young Chang; the names belong to their owners. Based on K2000 Reborn, (C) 2026 Anthony C. Bartman. "
-         "Program, effect and file formats from K2VAST and KurzFiler, (C) Marc Halbr" + juce::String(juce::CharPointer_UTF8("\xc3\xbc")) + "gge, Sven Thoennissen, leonardolopezchavira. Free software under the AGPLv3, without any warranty. No ROM is part of it.", 20, 380, 1210, 40, faint, 13);
+         "Program, effect and file formats from K2VAST and KurzFiler, (C) Marc Halbr" + juce::String(juce::CharPointer_UTF8("\xc3\xbc")) + "gge, Sven Thoennissen, leonardolopezchavira. Free software under the AGPLv3, without any warranty. No ROM is part of it.", 20, 380, 1380, 40, dim, 13);
 }
