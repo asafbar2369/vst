@@ -46,7 +46,7 @@ jobs:
           if ($machine -ne 0x8664) { throw "not an x64 file: $machine" }
           $out = 'dist/KORG-WAVESTATION-Windows-x64'; mkdir -Force $out | Out-Null
           Copy-Item -LiteralPath $vst3 $out -Recurse
-          foreach ($f in 'README.md', 'INSTALL.md', 'KNOWN_LIMITATIONS.md', 'ROM_REQUIREMENTS.md', 'LICENSE', 'AGPL-3.0.txt', 'LICENSES.md', 'SOURCE/plugin/fonts/OFL.txt', 'CHANGELOG.md') { Copy-Item $f $out }
+          foreach ($f in 'README.md', 'INSTALL.md', 'KNOWN_LIMITATIONS.md', 'EMULATION_ACCURACY_MATRIX.md', 'QA_REPORT.md', 'BUILD_INSTRUCTIONS.md', 'ROM_REQUIREMENTS.md', 'LICENSE', 'AGPL-3.0.txt', 'LICENSES.md', 'SOURCE/plugin/fonts/OFL.txt', 'CHANGELOG.md') { Copy-Item $f $out }
           (Get-ChildItem $out -Recurse -File | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower())  $([IO.Path]::GetRelativePath((Resolve-Path $out), $_.FullName).Replace('\','/'))" }) | Set-Content "$out/SHA256SUMS.txt"
           Compress-Archive -Path "$out/*" -DestinationPath dist/KORG-WAVESTATION-Windows-x64.zip
           $zip = 'dist/KORG-WAVESTATION-Windows-x64.zip'; "$((Get-FileHash $zip).Hash.ToLower())  KORG-WAVESTATION-Windows-x64.zip" | Tee-Object dist/KORG-WAVESTATION-Windows-x64.zip.sha256
