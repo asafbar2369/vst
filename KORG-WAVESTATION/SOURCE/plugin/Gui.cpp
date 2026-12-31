@@ -71,11 +71,11 @@ void Gui::drawWheel(Graphics& g, R w, float pos) {
     g.setGradientFill(ColourGradient(Colours::transparentBlack, w.getX() + 13, 0, Colours::black.withAlpha(0.65f), w.getX() + 21, 0, false)); g.fillRect(w.withTrimmedLeft(13).withWidth(9)); g.restoreState();
 }
 void Gui::drawLcd(Graphics& g, R d) {
-    const auto& px = panel.dots(); const float dx = d.getWidth() / ws::FrontPanel::kW, dy = d.getHeight() / ws::FrontPanel::kH; const bool gaps = dx * scale() * g.getInternalContext().getPhysicalPixelScaleFactor() >= 3; RectangleList<float> l; l.ensureStorageAllocated(4096);
-    for (int y = 0; y < ws::FrontPanel::kH; ++y) for (int x = 0; x < ws::FrontPanel::kW;) { if (!px[size_t(y * ws::FrontPanel::kW + x)]) { ++x; continue; } int e = x + 1; if (!gaps) while (e < ws::FrontPanel::kW && px[size_t(y * ws::FrontPanel::kW + e)]) ++e; l.addWithoutMerging({ d.getX() + float(x) * dx, d.getY() + float(y) * dy, float(e - x) * dx - (gaps ? dx * 0.08f : 0), dy - (gaps ? dy * 0.08f : 0) }); x = e; }
-    g.setColour(Colour(0xff10180a)); g.fillRectList(l);
+    const auto& px = panel.dots(); const float dx = d.getWidth() / ws::FrontPanel::kW, dy = d.getHeight() / ws::FrontPanel::kH; const bool gaps = dx * scale() * g.getInternalContext().getPhysicalPixelScaleFactor() >= 3; const float grow = gaps ? 0 : 0.09f * dx; RectangleList<float> l; l.ensureStorageAllocated(4096);
+    for (int y = 0; y < ws::FrontPanel::kH; ++y) for (int x = 0; x < ws::FrontPanel::kW;) { if (!px[size_t(y * ws::FrontPanel::kW + x)]) { ++x; continue; } int e = x + 1; if (!gaps) while (e < ws::FrontPanel::kW && px[size_t(y * ws::FrontPanel::kW + e)]) ++e; l.addWithoutMerging({ d.getX() + float(x) * dx - grow, d.getY() + float(y) * dy - grow, float(e - x) * dx + (gaps ? -dx * 0.08f : 2 * grow), dy + (gaps ? -dy * 0.08f : 2 * grow) }); x = e; }
+    g.setColour(Colour(0xff080d04)); g.fillRectList(l);
 }
-static void glass(Graphics& g, R r) { ColourGradient q(Colour(0xffa9c56c), r.getCentre(), Colour(0xff91af57), r.getTopLeft(), true); g.setGradientFill(q); g.fillRect(r); g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.22f), 0, r.getY(), Colours::transparentBlack, 0, r.getY() + 7, false)); g.fillRect(r.withHeight(7)); }
+static void glass(Graphics& g, R r) { ColourGradient q(Colour(0xffb9d67b), r.getCentre(), Colour(0xffa3c266), r.getTopLeft(), true); g.setGradientFill(q); g.fillRect(r); g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.22f), 0, r.getY(), Colours::transparentBlack, 0, r.getY() + 7, false)); g.fillRect(r.withHeight(7)); }
 String Gui::presetText() const { auto& c = p.control; return String(ws::kBankNames[c.bank()]) + "  " + String(c.number()).paddedLeft('0', 2) + "   " + String(ws::getName(c.performance())); }
 void Gui::drawBar(Graphics& g) {
     auto box = [&](R r, bool d) { g.setColour(grey(d ? 38 : 20)); g.fillRoundedRectangle(r, 3); g.setColour(grey(66)); g.drawRoundedRectangle(r, 3, 1); }; const std::pair<R, Id> b[] = { { prev, Prev }, { name, Name }, { next, Next }, { load, Load }, { save, Save }, { map::bank, Bank } }; for (auto& [r, i] : b) box(r, held == i);

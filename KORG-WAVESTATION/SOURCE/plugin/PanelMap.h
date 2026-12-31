@@ -30,14 +30,16 @@ inline const std::vector<Label>& labels() {
         v.push_back({ "VECTOR POSITION", ctr(245, 306, 140, 14), 14, C }); v.push_back({ "MASTER VOLUME", ctr(476, 284, 130, 14), 14, C }); v.push_back({ "CURSOR", ctr(623, 284, 80, 14), 14, C }); v.push_back({ "VALUE", ctr(757, 284, 60, 14), 14, C });
         v.push_back({ "INC", ctr(757, 194, 40, 13), 13.5f, C }); v.push_back({ "DEC", ctr(757, 243, 40, 13), 13.5f, C }); v.push_back({ "COMPARE", ctr(1172, 194, 70, 13), 13.5f, C }); v.push_back({ "EXIT", ctr(1172, 243, 50, 13), 13.5f, C });
         static const char* t[4][3] = { { "7", "8", "9" }, { "4", "5", "6" }, { "1", "2", "3" }, { "\xe2\x80\x93", "0", "ENTER" } };
-        for (int r = 0; r < 4; ++r) for (int c = 0; c < 3; ++c) v.push_back({ t[r][c], ctr(1401.0f + 49 * float(c), 135.5f + 36 * float(r), 46, 13), 13.5f, C });
+        for (int r = 0; r < 4; ++r) for (int c = 0; c < 3; ++c) v.push_back({ t[r][c], ctr(1401.0f + 49 * float(c), 135.0f + 36 * float(r), 48, 14), r == 3 && c == 2 ? 15.0f : 17.5f, C });
+        v.push_back({ "PITCH", ctr(87.5f, 612, 60, 15), 15, C }); v.push_back({ "MODULATION", ctr(172, 612, 100, 15), 15, C });
         v.push_back({ "JUMP", R(1587, 256, 50, 13), 13.5f, L }); v.push_back({ "MARK", R(1587, 270, 50, 13), 13.5f, L });
         v.push_back({ "ADVANCED VECTOR SYNTHESIS", R(1720, 239, 210, 14), 13.6f, Ri }); v.push_back({ "WAVE SEQUENCING", R(1760, 256, 170, 14), 13.6f, Ri }); return v;
     }(); return l;
 }
-inline const R bezel{ 713, 138, 507, 132 }, lcdGlass{ 827, 164, 272, 80 }, lcdDots{ 833, 169, 260, 70 }, slot{ 468, 143, 24, 124 }, led = ctr(1172, 158, 10, 10), keyBed{ 249, 372, 1641, 280 }, lower{ 29, 366, 209, 294 };
+inline const R bezel{ 713, 138, 507, 132 }, lcdGlass{ 820, 156, 293, 92 }, lcdDots{ 827.9f, 162, 277.2f, 80 }, slot{ 468, 143, 24, 124 }, led = ctr(1172, 158, 10, 10), keyBed{ 249, 372, 1641, 280 }, lower{ 29, 366, 209, 294 };
 inline const R wheelL{ 74, 454, 27, 141 }, wheelR{ 155, 454, 27, 141 }, korg{ 1810, 143, 119, 39 }, word{ 1667, 210, 262, 15 };
-inline const P stickC{ 241, 205 }, dialC{ 1290, 202 }; inline constexpr float stickR = 62, dialR = 42;
+inline const P stickC{ 241, 205 }, dialC{ 1290, 202 }; // The dots are as wide as the soft keys are apart (40 dots to a key), so each caption stands over its key.
+inline constexpr float stickR = 62, dialR = 42;
 // top bar
 inline const R bar{ 0, 0, 2000, 40 }, prev{ 762, 6, 24, 27 }, name{ 802, 6, 312, 27 }, next{ 1120, 6, 24, 27 }, load{ 1174, 7, 60, 25 }, save{ 1241, 7, 60, 25 }, bank{ 1309, 7, 62, 25 }, gear{ 1844, 6, 28, 28 };
 // keyboard: 61 keys, C2 to C7

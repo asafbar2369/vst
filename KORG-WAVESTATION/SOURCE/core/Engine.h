@@ -55,7 +55,7 @@ private:
     struct Voice {
         bool on = false; Osc osc, old; float fade = 1, fadeInc = 0;                         // crossfade from old to osc
         bool isSeq = false; int seqBank = 0, seq = 0, step = 0, dir = 1, loops = 0; double stepLeft = 0; bool seqEnd = false, dynamic = false; int oscStep = -1;
-        Env amp, eg; Lfo lfo[2]; float ampOut = 0, ramp = 0; float f[4]{}, fx1 = 0, hp = 0; float busGain[4]{}, busTarget[4]{};
+        Env amp, eg; Lfo lfo[2]; float ampOut = 0, ramp = 0; float f[4]{}, fx1 = 0, hp = 0, pole = 2; float busGain[4]{}, busTarget[4]{};
     };
     struct Group {
         bool on = false, held = false, dying = false, released = false, legato = false; int ch = 0, slotIx = 0, part = 0, note = 60, vel = 100; uint32_t age = 0;
@@ -114,11 +114,12 @@ public:
     Engine engine;
     void prepare(double hostRate, bool vintageDac); void reset();
     int latencySamples() const { return latency; }
+    static float dacWord(float);                                // full scale 1
     // out: 4 channels, in: 2 channels or null. Never allocates. Events sorted by offset.
     // The engine always advances in ticks of 16 samples (0.5 ms), so the result does not depend on the host's block size.
     void process(float* const* out4, const float* const* in2, int n, const MidiEvent* ev, int numEv);
 private:
-    double rate = 44100, step = 31250.0 / 44100, pos = 0, inPos = 0; int latency = 0; Resampler up, down;
+    double rate = 44100, step = 31250.0 / 44100, pos = 0, inPos = 0; int latency = 0; bool dac = true; Resampler up, down;
     void deliver(double time);
     static constexpr int kSlice = 256, kTick = 16, kQueue = 2048; struct Pending { double t; uint8_t s, d1, d2; }; std::array<Pending, size_t(kQueue)> queue; int queued = 0;
     std::array<std::array<float, size_t(kTick)>, 4> block{}; std::array<std::array<float, size_t(kTick)>, 2> inBlock{}; int blockPos = kTick;

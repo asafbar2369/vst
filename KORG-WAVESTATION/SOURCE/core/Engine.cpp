@@ -3,17 +3,19 @@
 #include <cmath>
 namespace ws {
 static constexpr double kPi = 3.14159265358979;
-static constexpr int kTaps = 8, kPhasesI = 256;
+static constexpr int kTaps = 8, kPhasesI = 4096;
 
 Engine::Engine() {
     // Filter: four sections y = k (x + x1) - p y1 with k = (1 + p) / 2, the form Lemus read out of the coefficient ROMs of the
     // Korg M1's VDF chips. The cutoff scale (Calibration) is not known for the DF88.
     for (int i = 0; i <= 4096; ++i) { const double hz = 20 * std::pow(15600.0 / 20, i / 4096.0), t = std::tan(kPi * std::min(hz, 15500.0) / kEngineRate); poleTab[size_t(i)] = float((t - 1) / (t + 1)); }
-    // 8-point windowed-sinc interpolation (the M1's TG II uses an 8-tap ROM kernel; the TG88's own is unknown)
+    // 8 taps and 4096 phases, as in the ROM kernel of the Korg M1's TG II, the only chip of this family that has been read out. The curve is a cosine
+    // series fitted to that kernel's published response: -1.5 dB at 6 kHz, -2.8 at 12.5, -10.5 at 15.6, then steeply down, and zero at both ends. The TG88's own is unknown.
+    static constexpr double series[8] = { 1.83855, 1.76292, 1.65475, 0.59662, -0.03206, 0.02294, -0.02004, 0.01695 };
     interp.resize(size_t((kPhasesI + 1) * kTaps));
     for (int p = 0; p <= kPhasesI; ++p) {
         double sum = 0; const double f = double(p) / kPhasesI;
-        for (int k = 0; k < kTaps; ++k) { const double x = k - 3 - f, w = 0.5 + 0.5 * std::cos(kPi * std::clamp(x / 4.0, -1.0, 1.0)), s = std::abs(x) < 1e-9 ? 1 : std::sin(kPi * x) / (kPi * x); interp[size_t(p * kTaps + k)] = float(s * w); sum += s * w; }
+        for (int k = 0; k < kTaps; ++k) { const double x = (k - 3 - f) / 4; double s = 0; for (int m = 1; m <= 8; ++m) s += series[m - 1] * (std::cos(kPi * m * x) - (m & 1 ? -1 : 1)); interp[size_t(p * kTaps + k)] = float(s); sum += s; }
         for (int k = 0; k < kTaps; ++k) interp[size_t(p * kTaps + k)] /= float(sum);
     }
     for (auto& s : slot) initPerformance(s.perf);
@@ -301,10 +303,12 @@ void Engine::renderVoice(Group& x, int w, const float* const* in, float* const* 
     if (two) { osc(v.old, b); for (int i = 0; i < n; ++i) { v.fade = std::min(1.0f, v.fade + v.fadeInc); a[i] = a[i] * v.fade + b[i] * (1 - v.fade); } if (v.fade >= 1) v.old.done = true; }
     // filter
     const float cu = std::clamp(float(q[wf::Cutoff]) + float(q[wf::KeyFilter]) / 127 * float(x.note - 60) * 0.92f + cal.filterModUnits / 127 * (float(q[wf::S1FilterAmt]) * s[q[wf::S1Filter]] + float(q[wf::S2FilterAmt]) * s[q[wf::S2Filter]]), 0.0f, 99.0f);
-    const float hz = cal.cutoffLowHz * std::exp2(std::log2(cal.cutoffHighHz / cal.cutoffLowHz) * cu / 99); const float ti = std::clamp(std::log2(hz / 20) / std::log2(15600.0f / 20) * 4096, 0.0f, 4095.0f); const int t0 = int(ti); const float p = poleTab[size_t(t0)] + (ti - float(t0)) * (poleTab[size_t(t0 + 1)] - poleTab[size_t(t0)]), k = (1 + p) * 0.5f;
+    const float hz = cal.cutoffLowHz * std::exp2(std::log2(cal.cutoffHighHz / cal.cutoffLowHz) * cu / 99); const float ti = std::clamp(std::log2(hz / 20) / std::log2(15600.0f / 20) * 4096, 0.0f, 4095.0f); const int t0 = int(ti); const float p = poleTab[size_t(t0)] + (ti - float(t0)) * (poleTab[size_t(t0 + 1)] - poleTab[size_t(t0)]);
+    if (v.pole > 1) v.pole = p; float pole = v.pole; const float dp = (p - pole) / float(n); v.pole = p;   // the coefficient moves in a straight line to the value of the new tick
     for (int i = 0; i < n; ++i) {
+        pole += dp; const float k = (1 + pole) * 0.5f;
         float y = a[i] + 1e-20f, px = v.fx1; v.fx1 = y;
-        for (int f = 0; f < 4; ++f) { const float o = k * (y + px) - p * v.f[f]; px = v.f[f]; v.f[f] = o; y = o; }
+        for (int f = 0; f < 4; ++f) { const float o = k * (y + px) - pole * v.f[f]; px = v.f[f]; v.f[f] = o; y = o; }
         a[i] = y;
     }
     if (const float e = float(q[wf::Exciter]) / 99; e > 0) for (int i = 0; i < n; ++i) { v.hp += 0.35f * (a[i] - v.hp); const float h = a[i] - v.hp; a[i] += e * (1.5f * h + 1.5f * h * std::abs(a[i])); }   // treble lift plus even harmonics: a guess at the DF88's exciter
@@ -387,9 +391,15 @@ void Resampler::design(double from, double to, bool hold) {
     std::copy_n(&tab[size_t(kPhases * n)], n, &tab[size_t((kPhases + 1) * n)]);
 }
 
+// One PCM54 for all outputs: a 16-bit mantissa and three gain taps (1, 998/1998, 499/1998) switched by a 4053, so small signals get finer steps.
+// Values of the Korg M1's DAC board (Lemus); the Wavestation has the same parts, and its specification of a "19-bit DAC" fits a ranging converter.
+float Synth::dacWord(float x) {
+    static constexpr float tap[3] = { 1.0f, 998.0f / 1998.0f, 499.0f / 1998.0f }; const float a = std::abs(x); const int range = a < 0.25f ? 2 : a < 0.5f ? 1 : 0;
+    return std::clamp(std::floor(x * float(32768 << range)), -32768.0f, 32767.0f) * (tap[range] / 32768.0f);
+}
 void Synth::prepare(double r, bool vintage) {
-    rate = r; step = kEngineRate / r; up.design(kEngineRate, r, vintage); down.design(r, kEngineRate, false); latency = int(std::lround(up.taps() / 2.0 * r / kEngineRate));
-    const int inner = int(std::ceil(kSlice * step)) + 4; for (auto& h : hist) h.assign(size_t(up.taps() + 1 + inner), 0.0f); inTaps = down.taps();
+    dac = vintage; rate = r; step = kEngineRate / r; up.design(kEngineRate, r, vintage); down.design(r, kEngineRate, false); latency = int(std::lround((up.taps() / 2.0 + (vintage ? 0.625 : 0)) * r / kEngineRate));
+    const int inner = int(std::ceil(kSlice * step)) + 4; for (auto& h : hist) h.assign(size_t(up.taps() + 2 + inner), 0.0f); inTaps = down.taps();
     for (auto& h : inHist) h.assign(size_t(inTaps + 1 + kSlice), 0.0f);
     for (auto& h : inRate) h.assign(size_t(inner + 4), 0.0f);
     pos = inPos = 0; queued = 0; blockPos = kTick;
@@ -399,7 +409,7 @@ void Synth::deliver(double t) { int k = 0; while (k < queued && queue[size_t(k)]
 void Synth::process(float* const* out, const float* const* in, int total, const MidiEvent* ev, int ne) {
     int e = 0;
     for (int off = 0; off < total; off += kSlice) {
-        const int n = std::min(kSlice, total - off), keep = up.taps(); const double endPos = pos + n * step; const int make = int(endPos);  // engine samples that this slice consumes
+        const int n = std::min(kSlice, total - off), keep = up.taps() + 1; const double endPos = pos + n * step; const int make = int(endPos);  // engine samples that this slice consumes
         if (in) {
             for (int c = 0; c < 2; ++c) { auto& h = inHist[size_t(c)]; std::copy_n(in[c] + off, n, h.begin() + inTaps); }
             for (int i = 0; i < make; ++i) { const double hp = std::clamp((i + 1 - pos) / step, 0.0, double(n)); const int j = std::min(int(hp), n - 1); for (int c = 0; c < 2; ++c) inRate[size_t(c)][size_t(i)] = down.read(inHist[size_t(c)].data() + inTaps + j, hp - j > 1 ? 1 : hp - j); }
@@ -408,13 +418,15 @@ void Synth::process(float* const* out, const float* const* in, int total, const 
         for (; e < ne && (ev[e].offset < off + n || off + n >= total); ++e) { if (queued == kQueue) deliver(1e30); queue[size_t(queued++)] = { pos + std::max(0, ev[e].offset - off) * step, ev[e].s, ev[e].d1, ev[e].d2 }; }
         for (int i = 0; i < make; ++i) {
             if (blockPos == kTick) { deliver(double(i)); float* o[4] = { block[0].data(), block[1].data(), block[2].data(), block[3].data() }; const float* i2[2] = { inBlock[0].data(), inBlock[1].data() }; engine.render(o, in ? i2 : nullptr, kTick); blockPos = 0; }
-            for (size_t c = 0; c < 4; ++c) hist[c][size_t(keep + i)] = block[c][size_t(blockPos)];
+            for (size_t c = 0; c < 4; ++c) { const float y = block[c][size_t(blockPos)]; hist[c][size_t(keep + i)] = dac ? dacWord(y) : y; }
             if (in) for (size_t c = 0; c < 2; ++c) inBlock[c][size_t(blockPos)] = inRate[c][size_t(i)];
             ++blockPos;
         }
         for (int i = 0; i < queued; ++i) queue[size_t(i)].t -= make;
         // hist[keep - 1] is the newest sample of the previous slice
-        for (int i = 0; i < n; ++i) { const double p = pos + i * step; const int j = int(p); for (int c = 0; c < 4; ++c) out[c][off + i] = up.read(hist[size_t(c)].data() + keep - 1 + j, p - j); }
+        for (int i = 0; i < n; ++i) { const double p = pos + i * step; if (!dac) { const int j = int(p); for (int c = 0; c < 4; ++c) out[c][off + i] = up.read(hist[size_t(c)].data() + keep - 1 + j, p - j); continue; }
+            // the converter serves output 4 first and output 1 last, a quarter of a sample apart (measured on the M1)
+            for (int c = 0; c < 4; ++c) { const double q = p - 0.25 * (3 - c); const int j = int(std::floor(q)); out[c][off + i] = up.read(hist[size_t(c)].data() + keep - 1 + j, q - j); } }
         for (auto& h : hist) std::move(h.begin() + make, h.begin() + make + keep, h.begin());
         pos = endPos - make;
     }
