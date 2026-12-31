@@ -22,6 +22,10 @@ public:
     // Before that write, catchUp() works out the last kCatchUp samples: the next note starts on what the filters then hold.
     static constexpr int kCatchUp = 960;
     bool asleep(int n) const;
+    // A new routing must get its first sample even before voice() translates it.
+    bool needsInput(int n) const {
+        return connected(n) && (!translates || stale_[n] || !good_[n] || compact_[n].usesInput);
+    }
     void catchUp(int n, const int32_t in[kCatchUp]);
     void stayAwake(int n) { idle_[n] = 0; }
     bool sleeps = true;        // false: finished voices are worked out too, to check that nobody hears the difference

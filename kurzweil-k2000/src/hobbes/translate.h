@@ -21,6 +21,7 @@ struct VoiceProgram {
     uint8_t state[4];                    // where the new state words are
     uint8_t out[2];                      // and the outputs of the second chip's rows
     bool hasOut[2];
+    bool usesInput;  // Calvin feeds an output or a state word
 };
 
 // config: the registers at +4 of the voice's rows. False: too long.

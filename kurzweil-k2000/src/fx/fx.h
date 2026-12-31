@@ -45,6 +45,7 @@ private:
     };
 
     std::vector<uint8_t> rom_;
+    const bool emptySocket_;
     std::array<uint8_t, 0x2000> ram_{};
     Hd6303 cpu_;
     FxDsp dsp_;

@@ -18,7 +18,10 @@ struct Pair {
         slow.write(chip, offset, uint16_t(v));
     }
     bool same(const int32_t in[24]) {
-        fast.sample(in, a);
+        // Match Machine::makeSample, but always feed the independent interpreter.
+        int32_t filtered[24];
+        for (int n = 0; n < 24; ++n) filtered[n] = fast.needsInput(n) ? in[n] : 0;
+        fast.sample(filtered, a);
         slow.sample(in, b);
         return !std::memcmp(a, b, sizeof a);
     }

@@ -9,7 +9,7 @@ FetchContent_MakeAvailable(juce)
 # Fixed for good: a DAW finds the plugin of a saved project by these.
 juce_add_plugin(K2000Unofficial
   PRODUCT_NAME "KURZWEIL K2000"
-  VERSION 2.0.0
+  VERSION 2.0.1
   BUNDLE_ID org.k2000unofficial.emulator
   COMPANY_NAME "K2000 Unofficial Emulator Project"
   DESCRIPTION "Unofficial emulator of the Kurzweil K2000. Not made or endorsed by Kurzweil."
@@ -29,7 +29,7 @@ set_target_properties(k2_fonts k2_artwork PROPERTIES POSITION_INDEPENDENT_CODE O
 
 set(K2_APP_SOURCES source/Processor.cpp source/Drives.cpp source/Panel.cpp source/Settings.cpp source/RomFolder.cpp
   source/Cells.cpp source/Pages.cpp source/Librarian.cpp source/Art.cpp)
-set(K2_APP_DEFS K2_VERSION="2.0.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+set(K2_APP_DEFS K2_VERSION="2.0.1" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_sources(K2000Unofficial PRIVATE ${K2_APP_SOURCES})
 target_compile_definitions(K2000Unofficial PUBLIC ${K2_APP_DEFS})
 target_link_libraries(K2000Unofficial PRIVATE k2_app k2_fonts k2_artwork juce::juce_audio_utils
@@ -43,13 +43,13 @@ if(WIN32 AND EXISTS "${K2_ASIO_SDK_DIR}/common/asio.h")
 endif()
 
 # Names, checks and sorts ROM dumps from the command line.
-juce_add_console_app(k2rom PRODUCT_NAME "k2rom" VERSION 2.0.0)
+juce_add_console_app(k2rom PRODUCT_NAME "k2rom" VERSION 2.0.1)
 target_sources(k2rom PRIVATE source/k2rom.cpp source/RomFolder.cpp)
 target_compile_definitions(k2rom PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(k2rom PRIVATE k2_app juce::juce_core PUBLIC juce::juce_recommended_config_flags)
 
 # Checks without a window; app_vst3_loads loads the built VST3 through JUCE's plugin host, app_au_loads the installed Audio Unit.
-juce_add_console_app(k2_app_tests PRODUCT_NAME "k2_app_tests" VERSION 2.0.0 PLUGINHOST_AU TRUE)
+juce_add_console_app(k2_app_tests PRODUCT_NAME "k2_app_tests" VERSION 2.0.1 PLUGINHOST_AU TRUE)
 target_sources(k2_app_tests PRIVATE tests/app_tests.cpp ${K2_APP_SOURCES})
 target_include_directories(k2_app_tests PRIVATE source ../tests)
 target_compile_definitions(k2_app_tests PRIVATE ${K2_APP_DEFS} JUCE_PLUGINHOST_VST3=1 JucePlugin_Name="KURZWEIL K2000"

@@ -16,7 +16,7 @@ void Hobbes::reset() {
 }
 
 void Hobbes::write(int chip, uint32_t offset, uint16_t v) {
-    const bool changed = words_[chip][offset >> 1] != v;
+    const uint16_t old = words_[chip][offset >> 1];
     words_[chip][offset >> 1] = v;
     if (offset >= 0x400) {
         const uint32_t i = (offset - 0x400) >> 1;
@@ -26,7 +26,10 @@ void Hobbes::write(int chip, uint32_t offset, uint16_t v) {
     } else if (offset < 0x300) {
         Row& r = rows_[chip][offset >> 4];
         idle_[offset >> 5] = 0;
-        if (changed && (offset & 15) >= 4 && (offset & 15) < 8) stale_[offset >> 5] = true;
+        // Pan, attenuation and the output pair are read at mix time. Only connecting or
+        // disconnecting an output changes which operations the translator must keep.
+        if (((offset & 15) == 4 && old != v) || ((offset & 15) == 6 && chip == 1 && (old == 0) != (v == 0)))
+            stale_[offset >> 5] = true;
         switch (offset & 15) {
             case 0: r = {r.code, unwrapCode(v), r.code, 0, r.state}; break;
             case 2: r.from = r.to = r.code = unwrapCode(v); r.step = kRamp; break;
@@ -54,7 +57,7 @@ bool Hobbes::asleep(int n) const {
 void Hobbes::catchUp(int n, const int32_t in[kCatchUp]) {
     int64_t unheard[8] = {};
     if (connected(n))
-        for (int i = 0; i < kCatchUp; ++i) voice(n, in[i], unheard);
+        for (int i = 0; i < kCatchUp; ++i) voice(n, in ? in[i] : 0, unheard);
 }
 
 int Hobbes::interpreted() const {

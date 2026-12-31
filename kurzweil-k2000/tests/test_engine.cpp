@@ -272,3 +272,31 @@ TEST(ram_copy_does_not_grow) {  // for saving while the audio waits at the lock
     e->copyRam(v);
     CHECK(v.data() == at && v == e->ram() && v.size() == k2::Machine::kRamBytes);
 }
+
+TEST(engine_24_voices_resume_sample_input) {
+    auto fast = engine(), reference = engine();
+    reference->machine().hobbes.translates = false;
+    for (auto* e : {fast.get(), reference.get()}) {
+        auto& m = e->machine();
+        for (int n = 0; n < 24; ++n) {
+            TestRom::start(m, n, 0, 4800, n % 4, 14000 + 709 * n);
+            // Keep the output connected, but feed it from an unused bus.
+            m.write16(0x680000 + 32 * n + 20, (1 << 10) | (7 << 4) | (5 << 1));
+        }
+    }
+    CHECK(play(*fast, 1024, 128) == play(*reference, 1024, 128));
+    for (int n = 0; n < 24; ++n) {
+        CHECK(!fast->machine().hobbes.needsInput(n));
+        CHECK(reference->machine().hobbes.needsInput(n));
+        for (auto* e : {fast.get(), reference.get()}) {
+            auto& m = e->machine();
+            m.write16(0x680000 + 32 * n + 22, 0x49);  // pan only
+            CHECK(m.hobbes.needsInput(n) == (e == reference.get()));
+            m.write16(0x680000 + 32 * n + 20, (1 << 10) | (6 << 4) | (5 << 1));
+            CHECK(m.hobbes.needsInput(n));  // first frame after rewiring
+        }
+    }
+    const auto heard = play(*fast, 1024, 128);
+    CHECK(heard == play(*reference, 1024, 128));
+    CHECK(loudest(heard[2]) > .01);  // dry A, independent of the effects volume
+}

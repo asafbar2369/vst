@@ -74,7 +74,9 @@ const FxFilters& FxFilters::get() {
     return filters;
 }
 
-Fx::Fx(std::vector<uint8_t> rom) : rom_(std::move(rom)), filters_(FxFilters::get()) {
+Fx::Fx(std::vector<uint8_t> rom)
+    : rom_(std::move(rom)), emptySocket_(std::all_of(rom_.begin(), rom_.end(), [](uint8_t v) { return v == 0xFF; })),
+      filters_(FxFilters::get()) {
     cpu_.read = [this](uint16_t a) { return a < 0x2000 ? ram_[a] : rom_[a]; };
     cpu_.write = [this](uint16_t a, uint8_t v) {
         if (a < 0x2000) ram_[a] = v;
@@ -145,8 +147,18 @@ void Fx::tick() {
 static constexpr double kFull = Fx::kVoices * 8 / 6;  // the unit's converters reach 8 V
 
 void Fx::sample(const double pairA[2], double out[2]) {
-    heard_[now_ % heard_.size()] = (pairA[0] + pairA[1]) / kFull;
     dry_[now_ % dry_.size()] = {pairA[0], pairA[1]};
+    const auto& dry = dry_[(now_ - kDelay) % dry_.size()];
+    const double d = dryLevel_.next();
+    // emptySockets() supplies erased bytes for a missing effects ROM. Keep the analog
+    // dry path and its latency, without executing a blank CPU and DSP program.
+    if (emptySocket_) {
+        out[0] = d * dry[0];
+        out[1] = d * dry[1];
+        ++now_;
+        return;
+    }
+    heard_[now_ % heard_.size()] = (pairA[0] + pairA[1]) / kFull;
     while (unit_ * 36 / 25 + FxFilters::kInAhead <= now_) tick();
     const uint64_t at = (now_ - kDelay) * 25, first = at / 36 + FxFilters::kOutAhead - (FxFilters::kTaps - 1);
     const auto& row = filters_.out[at % 36];
@@ -155,9 +167,8 @@ void Fx::sample(const double pairA[2], double out[2]) {
         left += row[k] * left_[(first + k) % left_.size()];
         right += row[k] * right_[(first + k) % right_.size()];
     }
-    const auto& dry = dry_[(now_ - kDelay) % dry_.size()];
     // back by kFull * 6/8 (volts), then 20k into the effect's amplifier and 15k behind it: 8/6 * 15/20 = 1
-    const double d = dryLevel_.next(), e = effectLevel_.next();
+    const double e = effectLevel_.next();
     out[0] = d * dry[0] + e * left * kVoices;
     out[1] = d * dry[1] + e * right * kVoices;
     ++now_;

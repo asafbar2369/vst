@@ -4,6 +4,13 @@ Up to 1.3.0 this is the changelog of K2000 Reborn by Anthony C. Bartman. From 1.
 its own that is based on it: another name, another plugin ID and another settings folder, so both can be installed together. From
 2.0.0 on it is called KURZWEIL K2000; it is as unofficial as before.
 
+## 2.0.1
+
+- Reduced work at 24 voices. Oscillators skip unused sample interpolation. Playback positions, pitch ramps and noise still advance.
+- Pan and gain changes reuse the current DSP translation while the same outputs remain connected.
+- With an empty effects ROM socket the mixer keeps the dry level and delay without running the effects processor.
+- Short buffers can still miss deadlines on a busy computer. Try 256 frames if you hear clicks at 128.
+
 ## 2.0.0
 
 Made and checked with the original operating system v3.87C (Calvin). It is now the only one.

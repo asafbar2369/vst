@@ -245,3 +245,22 @@ TEST(fx_speed) {
     std::printf("  %.1f %% of a core\n", took * 10);
     CHECK(took < 5);  // the target is .5; a busy computer must not fail the suite
 }
+
+TEST(fx_empty_socket_preserves_dry_path) {
+    auto empty = std::make_unique<k2::Fx>(std::vector<uint8_t>(0x10000, 0xFF));
+    // An idle processor looping at $E000, with an unprogrammed DSP.
+    std::vector<uint8_t> rom(0x10000);
+    rom[0xFFFE] = 0xE0;
+    rom[0xE000] = 0x20;
+    rom[0xE001] = 0xFE;
+    auto idle = std::make_unique<k2::Fx>(std::move(rom));
+    for (int dry : {127, 50, 0, 100}) {
+        for (auto* fx : {empty.get(), idle.get()}) fx->levels(dry, 127);
+        for (int i = 0; i < 4096; ++i) {
+            Stereo in{double(i % 53) / 53., -double(i % 71) / 71.}, a, b;
+            empty->sample(in.data(), a.data());
+            idle->sample(in.data(), b.data());
+            CHECK(a == b);
+        }
+    }
+}

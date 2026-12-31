@@ -169,6 +169,7 @@ bool translate(const Step program[2][32][8], const uint16_t config[4], const boo
             needed[m.node[i].a] = true;
             if (m.node[i].b >= 0) needed[m.node[i].b] = true;
         }
+    to.usesInput = needed[0];
     uint8_t place[kNodes];
     int places = 0;
     to.count = 0;
