@@ -272,7 +272,7 @@ void Panel::timerCallback() {
             shown_[size_t(i)] = v;
             const auto* named = dynamic_cast<juce::AudioProcessorParameterWithID*>(parameters[i]);
             for (const auto& k : kItems)
-                if (named && shows(k) && named->paramID == k.id) redraw(k.area().expanded(8, 8).withTrimmedRight(isMacro(k) ? -56 : 0));
+                if (named && shows(k) && named->paramID == k.id) redraw(k.area().expanded(8, 8).withTrimmedRight(isMacro(k) ? -56.f : 0.f));
         }
 }
 
