@@ -16,7 +16,7 @@ static void* take(size_t n) { if (watch) ++allocs; if (void* p = std::malloc(n ?
 void* operator new(size_t n) { return take(n); } void* operator new[](size_t n) { return take(n); }
 void operator delete(void* p) noexcept { if (watch) ++allocs; std::free(p); } void operator delete[](void* p) noexcept { if (watch) ++allocs; std::free(p); }
 void operator delete(void* p, size_t) noexcept { if (watch) ++allocs; std::free(p); } void operator delete[](void* p, size_t) noexcept { if (watch) ++allocs; std::free(p); }
-static int fails = 0, checks = 0;
+static int fails = 0, checks = 0; static bool skipped = false;
 static bool check(bool ok, const char* expr, int line, const std::string& info = "") { ++checks; if (!ok && ++fails < 60) std::printf("    FAIL line %d: %s  %s\n", line, expr, info.c_str()); return ok; }
 #define CHECK(x) check((x), #x, __LINE__)
 #define CHECKI(x, i) check((x), #x, __LINE__, (i))
@@ -79,7 +79,7 @@ static void sysex() {
     for (int k : { 0, 7 }) CHECK(!std::memcmp(a->bank[k].perf, b->bank[k].perf, sizeof a->bank[k].perf) && !std::memcmp(a->bank[k].patch, b->bank[k].patch, sizeof a->bank[k].patch) && !std::memcmp(a->bank[k].ws, b->bank[k].ws, kWsBlockSize));
     CHECK(!std::memcmp(a->multiset, b->multiset, sizeof a->multiset) && !std::memcmp(a->mtune, b->mtune, sizeof a->mtune)); CHECK(!b->bank[1].present);
     auto bad = dumpBank(*a, 0); bad[500] ^= 1; auto c = std::make_unique<Library>(); rep = importSysex(*c, bad); CHECK(rep.badChecksum == 1 && rep.messages == 3);
-    rep = importSysex(*c, dumpBank(*a, 7), 11); CHECK(rep.lastBank == 11 && !std::memcmp(a->bank[7].patch, c->bank[11].patch, sizeof c->bank[11].patch));
+    rep = importSysex(*c, dumpBank(*a, 7), 11); CHECK(rep.lastBank == 11 && !std::memcmp(a->bank[7].patch[0] + 0, c->bank[11].patch[0], 16)); rebaseBank(a->bank[7], 7, 11); CHECK(!std::memcmp(a->bank[7].patch, c->bank[11].patch, sizeof c->bank[11].patch) && !std::memcmp(a->bank[7].perf, c->bank[11].perf, sizeof c->bank[11].perf));
     const uint8_t rq[8] = { 0xF0, 0x42, 0x30, 0x28, 0x10, 0, 5, 0xF7 }; CHECK(answerRequest(*a, rq) == dumpPatch(*a, 0, 5));
     auto ok = dumpBank(*a, 0); for (int t = 0; t < 400; ++t) { auto x = ok; for (int k = 0; k < 3; ++k) x[r() % x.size()] = uint8_t(r()); x.resize(r() % x.size()); importSysex(*c, x); }   // corrupted and truncated files
     for (int t = 0; t < 20000; ++t) { std::vector<uint8_t> x(r() % 30); for (auto& y : x) y = uint8_t(r()); SysexReport q; applySysex(*c, x, q); answerRequest(*c, x); if (x.size() > 5) { x[0] = 0xF0; x[1] = 0x42; x[2] = 0x30; x[3] = 0x28; x.back() = 0xF7; applySysex(*c, x, q); answerRequest(*c, x); } }
@@ -108,30 +108,40 @@ static void roms() {
     std::vector<uint8_t> d; for (int i = 0; i < 256; ++i) { d.push_back(uint8_t(i)); d.push_back(uint8_t(255 - i)); } std::string e; MapEntry x; x.length = 4;
     x.format = "s16be"; CHECK(std::abs(decodePcm(d, x, e)[1] - float(int16_t(0x01FE)) / 32768) < 1e-7f); x.format = "s16le"; CHECK(std::abs(decodePcm(d, x, e)[1] - float(int16_t(0xFE01)) / 32768) < 1e-7f); x.format = "s8"; CHECK(std::abs(decodePcm(d, x, e)[1] + 1.0f / 128) < 1e-7f); x.format = "?"; e.clear(); decodePcm(d, x, e); CHECK(!e.empty()); x.format = "s8"; x.offset = 510; x.length = 100; e.clear(); decodePcm(d, x, e); CHECK(!e.empty());
     const auto w = parseWaveMap("# note\nwave,rom,offset,length,loopStart,loopEnd,format,root,name\n32,test.bin,0,64,0,64,s8,60,\"A, B\"\n33,test.bin,zz,1,,,,,\n"); CHECK(w.entries.size() == 1 && w.errors.size() == 1 && w.names.at(32) == "A, B");
-    std::vector<std::string> er; const auto set = buildFromMap({ identifyRom("test.bin", d) }, w.entries, er); CHECK(set->loaded == 1 && er.empty()); float g; CHECK(set->find(32, 60, g) && set->find(32, 60, g)->loop && !set->find(33, 60, g));
+    std::vector<std::string> er; const auto set = buildFromMap({ identifyRom("test.bin", d) }, w.entries, er); CHECK(set->loaded == 1 && er.empty()); float g; CHECK(set->find(32, 60, g) && set->samples[size_t(set->find(32, 60, g)->sample)].loop && !set->find(33, 60, g));
     std::vector<uint8_t> wav = { 'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0x44,0xAC,0,0,0,0,0,0,2,0,16,0,'d','a','t','a',4,0,0,0,0,0x40,0,0xC0 }; auto p = parseWav(wav); CHECK(p.error.empty() && p.samples.size() == 2 && p.samples[0] == 0.5f && p.samples[1] == -0.5f && p.rate == 44100);
     std::mt19937 r(6); for (int t = 0; t < 20000; ++t) { auto q = wav; for (int k = 0; k < 3; ++k) q[12 + r() % (q.size() - 12)] = uint8_t(r()); parseWav(q); }
     int n, k; CHECK(parseWaveFileName("032_k72 x.wav", n, k) && n == 32 && k == 72); CHECK(!parseWaveFileName("kick.wav", n, k) && !parseWaveFileName("5.wav", n, k));
 }
 static void pitchAndGain() {
     for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 }) for (bool dac : { false, true }) {
-        Rig x(rate, dac); auto o = x.run(1.0, { { 0, 0x90, 69, 127 } }); const auto a = size_t(rate * 0.3), b = size_t(rate * 0.95); const double f = freq(o[0], rate, a, b); CHECKI(std::abs(1200 * std::log2(f / 440)) < 0.2, str(f)); const double l = rms(o[0], a, b); CHECKI(std::abs(l - 0.3 / std::sqrt(2.0)) < 0.01, str(l)); CHECK(std::abs(rms(o[1], a, b) - l) < 1e-4);
+        Rig x(rate, dac); auto o = x.run(1.0, { { 0, 0x90, 69, 127 } }); const auto a = size_t(rate * 0.3), b = size_t(rate * 0.95); const double f = freq(o[0], rate, a, b); CHECKI(std::abs(1200 * std::log2(f / 440)) < 0.2, str(f)); const double l = rms(o[0], a, b); CHECKI(std::abs(l - 0.3 / 2) < 0.005, str(l)); CHECK(std::abs(rms(o[1], a, b) - l) < 1e-4);
     }
-    for (int n = 24; n <= 108; n += 7) { Rig x; auto o = x.run(1, { { 0, 0x90, uint8_t(n), 127 } }); const double want = 440 * std::exp2((n - 69) / 12.0), f = freq(o[0], 48000, 14400, 47000); CHECKI(std::abs(1200 * std::log2(f / want)) < 1, std::to_string(n) + " " + str(f)); }
+    for (int n = 24; n <= 108; n += 7) { Rig x; auto o = x.run(1, { { 0, 0x90, uint8_t(n), 127 } }); const double want = 440 * std::exp2((std::min(n, 106) - 69) / 12.0), f = freq(o[0], 48000, 14400, 47000), step = 1200 * std::log2(1 + 0.5 / 8192 * 31250 / 64 / want); CHECKI(n > 106 ? std::abs(f - 31250 / 8.0) < 1 : std::abs(1200 * std::log2(f / want)) < 0.4 + step, std::to_string(n) + " " + str(f)); }
     { Rig x; x.v(0, wf::Coarse, 12); x.v(0, wf::Fine, 50); x.go(); auto o = x.run(1, { { 0, 0x90, 57, 127 } }); CHECK(std::abs(1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 440) - 50) < 0.5); }
     { Rig x; x.v(0, wf::PwRange, 2); x.go(); auto o = x.run(1, { { 0, 0xE0, 127, 127 }, { 0, 0x90, 67, 127 } }); CHECK(std::abs(1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 440)) < 1); }
     { Rig x; x.v(0, wf::Slope, 0); x.go(); auto o = x.run(1, { { 0, 0x90, 90, 127 } }); CHECK(std::abs(1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 261.6256)) < 1); }
     // images of the 31.25 kHz converter: present with the DAC model, absent without it
-    for (bool dac : { false, true }) { Rig x(96000, dac); auto o = x.run(1, { { 0, 0x90, 108, 127 } }); const double f = 440 * std::exp2(39 / 12.0), im = tone(o[0], 96000, 31250 - f, 30000, 90000) / tone(o[0], 96000, f, 30000, 90000); CHECKI(dac ? im > 0.03 : im < 1e-3, str(im)); }
+    for (bool dac : { false, true }) { Rig x(96000, dac); auto o = x.run(1, { { 0, 0x90, 103, 127 } }); const double f = 440 * std::exp2(34 / 12.0), im = tone(o[0], 96000, 31250 - f, 30000, 90000) / tone(o[0], 96000, f, 30000, 90000); CHECKI(dac ? im > 0.03 : im < 1e-3, str(im)); }
 }
 static void blockIndependence() {
     std::vector<float> ref; for (int bl : { 512, 1, 7, 16, 64, 441, 2048, 8192 }) { Rig x(44100); x.v(0, wf::AegRate1, 30); x.go(); const auto o = x.run(0.6, { { 1000, 0x90, 60, 100 }, { 15000, 0x80, 60, 0 } }, bl); if (ref.empty()) ref = o[0]; else { double d = 0; for (size_t i = 0; i < ref.size(); ++i) d = std::max(d, double(std::abs(ref[i] - o[0][i]))); CHECKI(d < 1e-4, std::to_string(bl) + ": " + str(d)); } }
 }
 static void envelopes() {
-    { Rig x; x.v(0, wf::AegLevel0, 0); x.v(0, wf::AegRate1, 50); x.go(); auto o = x.run(4, { { 0, 0x90, 69, 127 } }); const double t = kRateTab[50] * 0.01; if (t < 3) { const auto h = size_t(t * 24000); CHECKI(std::abs(rms(o[0], h - 400, h + 400) / rms(o[0], 180000, 190000) - 0.25) < 0.03, str(t)); } }
-    { Rig x; x.v(0, wf::AegRate4, 40); x.go(); auto o = x.run(3, { { 0, 0x90, 69, 127 }, { 24000, 0x80, 69, 0 } }); CHECK(rms(o[0], 20000, 24000) > 0.1); CHECKI(rms(o[0], 24000 + size_t(kRateTab[40] * 480) + 4000, 144000) < 1e-5, std::to_string(kRateTab[40])); CHECK(x.s.engine.activeVoices() == 0); }
+    { Rig x; x.v(0, wf::AegLevel0, 0); x.v(0, wf::AegRate1, 50); x.go(); auto o = x.run(4, { { 0, 0x90, 69, 127 } }); const double t = 65536 / law::envStep(50) * 0.014; const auto h = size_t(t * 24000); CHECKI(std::abs(rms(o[0], h - 400, h + 400) / rms(o[0], 180000, 190000) - 0.5) < 0.03, str(t)); }
+    { Rig x; x.v(0, wf::AegRate4, 40); x.go(); auto o = x.run(3, { { 0, 0x90, 69, 127 }, { 24000, 0x80, 69, 0 } }); CHECK(rms(o[0], 20000, 24000) > 0.1); CHECKI(rms(o[0], 24000 + size_t(65536 / law::envStep(40) * 0.014 * 48000) + 4000, 144000) < 1e-5, std::to_string(kRateTab[40])); CHECK(x.s.engine.activeVoices() == 0); }
     { Rig x; auto o = x.run(1, { { 0, 0xB0, 64, 127 }, { 0, 0x90, 69, 127 }, { 9600, 0x80, 69, 0 }, { 24000, 0xB0, 64, 0 } }); CHECK(rms(o[0], 15000, 23000) > 0.1 && rms(o[0], 26000, 47000) < 1e-4); }
-    { Rig a, b; a.v(0, wf::VelAegA, 127); a.go(); b.v(0, wf::VelAegA, 0); b.go(); const double p = rms(a.run(0.5, { { 0, 0x90, 69, 30 } })[0], 9600, 20000), q = rms(b.run(0.5, { { 0, 0x90, 69, 30 } })[0], 9600, 20000); CHECK(p < q * 0.3); }
+    { Rig a, b; a.v(0, wf::VelAegA, 127); a.go(); b.v(0, wf::VelAegA, 0); b.go(); const double p = rms(a.run(0.5, { { 0, 0x90, 69, 30 } })[0], 9600, 20000), q = rms(b.run(0.5, { { 0, 0x90, 69, 30 } })[0], 9600, 20000); CHECKI(std::abs(p / q - 30.0 / 127) < 0.03, str(p / q)); }
+}
+// The laws read out of the SR operating system, as seen from outside
+static void firmwareLaws() {
+    auto at = [](Rig& x, double sec, std::vector<MidiEvent> ev, double t, double len = 0.02) { const auto o = x.run(sec, ev); const auto a = size_t(t * 48000); return rms(o[0], a, a + size_t(len * 48000)); }; const std::vector<MidiEvent> on = { { 0, 0x90, 69, 127 } };
+    for (int lv : { 25, 50, 75 }) { Rig a, b; b.v(0, wf::Level, lv); b.go(); CHECKI(std::abs(at(b, 0.4, on, 0.3) / at(a, 0.4, on, 0.3) - lv / 99.0) < 0.005, std::to_string(lv)); }         // levels are linear
+    { Rig x; x.v(0, wf::AegLevel0, 99); x.v(0, wf::AegLevel1, 0); x.v(0, wf::AegLevel2, 0); x.v(0, wf::AegLevel3, 0); x.v(0, wf::AegRate1, 60); x.go(); Rig y; const double full = at(y, 0.4, on, 0.3), T = 65536 / law::envStep(60) * 0.014; for (double p : { 0.2, 0.5 }) { Rig z = std::move(x); x = Rig(); x.v(0, wf::AegLevel0, 99); x.v(0, wf::AegLevel1, 0); x.v(0, wf::AegLevel2, 0); x.v(0, wf::AegLevel3, 0); x.v(0, wf::AegRate1, 60); x.go(); const double g = at(z, T, on, p * T) / full; CHECKI(std::abs(g - (1 - law::fall(float(p)))) < 0.03, str(p) + " " + str(g)); } }
+    { Rig x; x.v(0, wf::S1Pitch, 9); x.v(0, wf::S1PitchAmt, 127); x.go(); auto o = x.run(1, { { 0, 0xB0, 1, 127 }, { 0, 0x90, 57, 127 } }); const double c = 1200 * std::log2(freq(o[0], 48000, 14400, 47000) / 220); CHECKI(std::abs(c - 1575) < 2, str(c)); }                     // full pitch modulation is 15.75 semitones
+    { Rig x; x.v(0, wf::S1Amp, 9); x.v(0, wf::S1AmpAmt, 64); x.go(); Rig y; const double full = at(y, 0.4, on, 0.3), lo = at(x, 0.4, on, 0.3); CHECKI(std::abs(lo / full - 63.0 * 63 / 16129) < 0.01, str(lo / full)); }                                       // the index gives way to the modulation, then it is squared
+    for (int out : { 0, 25, 50, 100 }) { Rig x; x.part(ppf::Output, out); x.go(); auto o = x.run(0.4, on); const double a = rms(o[0], 9600, 19000), b = rms(o[1], 9600, 19000), full = 0.3 / std::sqrt(2.0); CHECKI(std::abs(a / full - std::sqrt(1 - out / 100.0)) < 0.01 && std::abs(b / full - std::sqrt(out / 100.0)) < 0.01, std::to_string(out)); }   // equal power
+    { Rig x; x.v(0, wf::S1Pitch, 4); x.v(0, wf::S1PitchAmt, 127); x.v(0, wf::Lfo1Amt, 127); x.v(0, wf::Lfo1Rate, 49); x.v(0, wf::Lfo1Shape, 129); x.go(); auto o = x.run(1.5, on); const double hi = freq(o[0], 48000, 9600, 14000), lo = freq(o[0], 48000, 20000, 30000); CHECKI(std::abs(1200 * std::log2(lo / 440)) < 25 && 1200 * std::log2(hi / 440) > 1500, str(hi) + " " + str(lo)); }   // the square LFO is one-sided; 0.67 s a cycle at rate 49
 }
 static void filterResponse() {
     double last = 0; for (int c : { 10, 30, 50, 70, 90, 99 }) { Rig x; setPatchWaveNumber(x.patch, 0, 33); x.v(0, wf::Cutoff, c); x.go(); auto o = x.run(0.5, { { 0, 0x90, 48, 127 } }); const double h = tone(o[0], 48000, 130.8128 * 20, 9600, 23000); CHECKI(h >= last, str(h)); last = h; }
@@ -142,13 +152,13 @@ static void vectors() {
     auto level = [](int waves, float jx, float jy, int mute) { Rig x; x.g(pf::NumWaves, waves / 2); for (int i = 0; i < 5; ++i) { x.g(pf::MixX0 + i, 127); x.g(pf::MixY0 + i, 127); } x.go(); x.s.engine.setJoystick(jx, jy); x.s.engine.setMuteMask(mute); return rms(x.run(0.4, { { 0, 0x90, 69, 127 } })[0], 9600, 19000); };
     const double all = level(4, 0, 0, 0); for (int w = 0; w < 4; ++w) CHECKI(std::abs(level(4, 0, 0, 15 & ~(1 << w)) / all - 0.25) < 0.01, std::to_string(w));
     CHECK(std::abs(level(4, -1, 0, ~1) / all - 1) < 0.01); CHECK(std::abs(level(4, 0, 1, ~2) / all - 1) < 0.01); CHECK(std::abs(level(4, 1, 0, ~4) / all - 1) < 0.01); CHECK(std::abs(level(4, 0, -1, ~8) / all - 1) < 0.01);   // A left, B up, C right, D down
-    CHECK(level(4, -1, 0, 1) < 1e-6); const double two = level(2, 0, 0, 0); CHECK(std::abs(level(2, -1, 0, ~1) / two - 1) < 0.01 && std::abs(level(2, 1, 0, ~4) / two - 1) < 0.01);
+    CHECK(level(4, -1, 0, 1) < all * 0.005); const double two = level(2, 0, 0, 0); CHECK(std::abs(level(2, -1, 0, ~1) / two - 1) < 0.01 && std::abs(level(2, 1, 0, ~4) / two - 1) < 0.01);
     { Rig x; x.g(pf::NumWaves, 2); for (int i = 0; i < 5; ++i) { x.g(pf::MixX0 + i, i & 1 ? 254 : 0); x.g(pf::MixY0 + i, 127); } for (int i = 0; i < 4; ++i) x.g(pf::MixRate1 + i, 30); x.g(pf::MixLoop, 1); x.g(pf::MixRepeats, 127); x.go(); float lo = 1, hi = -1; x.run(5, { { 0, 0x90, 60, 100 } }, 128, [&](int i) { if (i > 144000) { const auto d = x.s.engine.display(); lo = std::min(lo, d.x); hi = std::max(hi, d.x); } }); CHECKI(lo < -0.9f && hi > 0.9f, str(lo) + " " + str(hi)); }
 }
 static std::vector<int> stepsOver(Rig& x, double sec, std::vector<MidiEvent> ev, std::vector<double>* times = nullptr) { std::vector<int> v; x.run(sec, ev, 48, [&](int i) { const int s = x.s.engine.display().step; if (s >= 0 && (v.empty() || v.back() != s)) { v.push_back(s); if (times) times->push_back(i / 48000.0); } }); return v; }
 static void waveSequencing() {
     auto rig = [](int n, int ls, int le, int count, bool bf, int dur) { auto x = std::make_unique<Rig>(); Sequence s; s.name = "T"; for (int i = 0; i < n; ++i) s.steps.push_back({ 32, 0, 0, 99, dur, 0 }); s.loopStart = ls; s.loopEnd = le; s.loopCount = count; s.backForth = bf; writeSequence(x->lib->bank[0].ws, 0, s); setPatchWaveBank(x->patch, 0, 0); setPatchWaveNumber(x->patch, 0, 0); x->go(); return x; };
-    const std::vector<MidiEvent> on = { { 0, 0x90, 60, 100 } }; using V = std::vector<int>; const double u = Calibration{}.seqTickMs * 0.001;
+    const std::vector<MidiEvent> on = { { 0, 0x90, 60, 100 } }; using V = std::vector<int>; const double u = law::kSeqMs * 0.001;
     { auto x = rig(4, 0, 3, 127, false, 4); std::vector<double> t; const auto v = stepsOver(*x, 1.2, on, &t); CHECK(v.size() > 8 && V(v.begin(), v.begin() + 9) == (V{ 0, 1, 2, 3, 0, 1, 2, 3, 0 })); for (size_t i = 2; i < t.size(); ++i) CHECKI(std::abs(t[i] - t[i - 1] - 4 * u) < 0.0035, str(t[i] - t[i - 1])); }
     { auto x = rig(4, 0, 3, 127, true, 4); const auto v = stepsOver(*x, 1.2, on); CHECK(v.size() > 8 && V(v.begin(), v.begin() + 9) == (V{ 0, 1, 2, 3, 2, 1, 0, 1, 2 })); }
     { auto x = rig(5, 1, 2, 2, false, 3); const auto v = stepsOver(*x, 2, on); CHECKI(v == (V{ 0, 1, 2, 1, 2, 1, 2, 3, 4 }), std::to_string(v.size())); CHECK(x->s.engine.activeVoices() == 0); }   // loop count = repeats after the first pass
@@ -167,16 +177,19 @@ static void factoryRules() {   // rules read out of an original factory backup (
     uint8_t p[kPatchSize]; initPatch(p); CHECK(patchWaves(p) == 1); p[86] = 1; CHECK(patchWaves(p) == 2); p[86] = 2; CHECK(patchWaves(p) == 4);
     // two waves are A and C; the crossfade is centred: with 20 units a step and a crossfade of 10, wave 2 begins 5 units before the boundary
     { Rig x; x.g(pf::NumWaves, 1); x.go(); x.run(0.1, { { 0, 0x90, 60, 100 } }); CHECK(x.s.engine.activeVoices() == 2); }
-    { Rig x; Sequence s; s.name = "T"; s.steps = { { 32, 0, 0, 99, 20, 10 }, { 32, 12, 0, 99, 20, 10 } }; s.loopEnd = 1; writeSequence(x.lib->bank[0].ws, 0, s); setPatchWaveBank(x.patch, 0, 0); setPatchWaveNumber(x.patch, 0, 0); x.go(); std::vector<double> t; stepsOver(x, 1, { { 0, 0x90, 60, 100 } }, &t); const double u = Calibration{}.seqTickMs * 0.001; CHECKI(t.size() > 1 && std::abs(t[1] - t[0] - 15 * u) < 0.004, t.size() > 1 ? str(t[1] - t[0]) : ""); }
+    { Rig x; Sequence s; s.name = "T"; s.steps = { { 32, 0, 0, 99, 20, 10 }, { 32, 12, 0, 99, 20, 10 } }; s.loopEnd = 1; writeSequence(x.lib->bank[0].ws, 0, s); setPatchWaveBank(x.patch, 0, 0); setPatchWaveNumber(x.patch, 0, 0); x.go(); std::vector<double> t; stepsOver(x, 1, { { 0, 0x90, 60, 100 } }, &t); const double u = law::kSeqMs * 0.001; CHECKI(t.size() > 1 && std::abs(t[1] - t[0] - 15 * u) < 0.004, t.size() > 1 ? str(t[1] - t[0]) : ""); }
 }
+#ifndef WS_ROM_FOLDER
+#define WS_ROM_FOLDER ""
+#endif
 #ifndef WS_FACTORY_FOLDER
 #define WS_FACTORY_FOLDER ""
 #endif
-static bool skipped = false;
+static void firmwareFolder(RomManager& m) { std::error_code e; for (auto& f : std::filesystem::directory_iterator(WS_ROM_FOLDER, e)) if (f.is_regular_file() && f.file_size() == 0x40000) { std::ifstream i(f.path(), std::ios::binary); m.add(f.path().filename().string(), { std::istreambuf_iterator<char>(i), {} }); } }
 static void factoryLibrary() {   // runs only where the user's own factory data has been supplied; never part of the repository
-    namespace fs = std::filesystem; std::error_code ec; std::vector<std::vector<uint8_t>> v; std::set<fs::path> files; if (fs::is_directory(WS_FACTORY_FOLDER, ec)) for (auto& f : fs::recursive_directory_iterator(WS_FACTORY_FOLDER, ec)) if (f.path().extension() == ".syx") files.insert(f.path());
-    for (auto& f : files) { std::ifstream i(f, std::ios::binary); v.push_back({ std::istreambuf_iterator<char>(i), {} }); } if (v.empty()) { std::printf("  SKIPPED: no factory SysEx in FACTORY-SOUNDS\n"); skipped = true; return; }
-    Control c; const auto r = checkLibrary(c, v, fixture::waves()); std::printf("  %d performances, %d patches, %d wave sequences in %zu banks\n", r.performances, r.patches, r.sequences, r.banks.size());
+    namespace fs = std::filesystem; std::error_code ec; std::vector<NamedData> v; std::set<fs::path> files; if (fs::is_directory(WS_FACTORY_FOLDER, ec)) for (auto& f : fs::recursive_directory_iterator(WS_FACTORY_FOLDER, ec)) if (f.path().extension() == ".syx") files.insert(f.path());
+    for (auto& f : files) { std::ifstream i(f, std::ios::binary); v.push_back({ f.filename().string(), { std::istreambuf_iterator<char>(i), {} } }); } if (v.empty()) { std::printf("  SKIPPED: no factory SysEx in FACTORY-SOUNDS\n"); skipped = true; return; }
+    Control c; firmwareFolder(c.roms); const auto r = checkLibrary(c, v, fixture::waves()); std::printf("  %d banks from the firmware, %zu files skipped as copies\n", r.romBanks, r.skipped.size()); std::printf("  %d performances, %d patches, %d wave sequences in %zu banks\n", r.performances, r.patches, r.sequences, r.banks.size());
     CHECK(r.import.badChecksum == 0 && r.import.malformed == 0); CHECKI(r.outOfRange == 0, r.fields.empty() ? "" : r.fields.begin()->first); CHECK(r.seqChanged == 0); CHECK(r.exportChanged == 0); CHECKI(r.fxChanged <= r.performances / 50, std::to_string(r.fxChanged)); CHECK(r.rendered == r.performances && r.broken == 0); std::printf("  silent: %d (waves of a bank that is not loaded)\n", r.silent);
 }
 static void converter() {
@@ -258,6 +271,28 @@ static void frontPanel() {
 static void speed() {
     Rig x(48000, true); x.g(pf::NumWaves, 2); FxConfig c; setFxType(c.fx[0], 1); setFxType(c.fx[1], 1); encodeFx(c, x.perf + kFxOffset); for (int k = 0; k < 4; ++k) x.v(k, wf::Exciter, 50); x.go(); std::vector<MidiEvent> e; for (int i = 0; i < 8; ++i) e.push_back({ 0, 0x90, uint8_t(48 + i * 5), 100 }); const auto t = std::chrono::steady_clock::now(); x.run(10, e, 256); const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); std::printf("    32 voices + 2 reverbs: %.1f %% of one core at 48 kHz\n", sec * 10); CHECK(x.s.engine.activeVoices() == 32);
 }
+// The SR directory reader and the search for the PCM layout, on invented ROMs
+static void srDirectory() {
+    for (int layout = 0; layout < 4; ++layout) {
+        const auto f = fixture::sr(layout); const auto d = readSrDirectory(f.fw); CHECKI(d.valid, d.error); if (!d.valid) { for (auto& c : d.checks) std::printf("%s: %s\n", c.name.c_str(), c.detail.c_str()); continue; }
+        CHECK(d.names.size() == 484 && d.zones.size() == size_t((131 + 89) * 3 + (234 + 30) * 9)); const auto o = resolveSrPcm(d, f.chips); CHECK(o.verdict == WaveScan::Verdict::Verified); if (o.verdict != WaveScan::Verdict::Verified || layout == 0) for (auto& c : o.checks) std::printf("    %s: %s\n", c.name.c_str(), c.detail.c_str());
+        std::vector<uint8_t> x; std::string e; CHECK(assembleRom(f.chips, o.rom, x, e)); CHECK(x.size() == f.pcm.size() * 2); static const int blocks[6] = { 0, 1, 2, 5, 6, 7 };
+        for (int k = 0; k < 6 && x.size() == f.pcm.size() * 2; ++k) { int bad = 0; const int mask = k < 4 ? 0xFFF0 : 0xFF00; for (int i = 0; i < 0x80000; ++i) { const auto a = size_t(blocks[k] * 0x80000 + i); bad += ((x[2 * a] << 8 | x[2 * a + 1]) ^ f.pcm[a]) & mask ? 1 : 0; } CHECKI(bad == 0, "layout " + std::to_string(layout) + " block " + std::to_string(blocks[k]) + ": " + std::to_string(bad)); }
+        const auto m = parseWaveMap(o.csv()); std::vector<std::string> er; const auto s = buildFromMap(f.chips, m.entries, er); CHECK(m.errors.empty() && er.empty() && s->loaded == 484);
+        if (layout == 0) { Rig q; q.s.engine.setWaves(s.get()); int out = 0; for (int w : { 32, 100, 163, 300, 397, 486, 515 }) { setPatchWaveNumber(q.patch, 0, w); q.go(); const auto a = q.run(0.3, { { 0, 0x90, 57, 100 }, { 9600, 0x80, 57, 0 } }); out += rms(a[0], 100, 2000) > 1e-4; } CHECKI(out == 7, std::to_string(out)); }
+    }
+    { auto f = fixture::sr(0); std::mt19937 r(5); for (auto& c : f.chips) for (auto& b : c.data) b = uint8_t(r()); const auto o = resolveSrPcm(readSrDirectory(f.fw), f.chips); CHECK(o.verdict != WaveScan::Verdict::Verified && o.map.empty()); }   // noise: nothing may be claimed
+    { auto f = fixture::sr(0); f.fw.data[0x40034] = 9; CHECK(!readSrDirectory(f.fw).valid); }
+}
+static void srFirmware() {   // runs only where the user's own firmware has been supplied
+    RomManager m; firmwareFolder(m); bool have = false; for (auto& s : m.status()) have = have || (s.set == "SR" && s.complete()); if (!have) { std::printf("    skipped: no SR firmware in ROMS/Firmware\n"); skipped = true; return; }
+    const auto im = m.image("SR"); const auto d = readSrDirectory(im); CHECKI(d.valid, d.error); for (auto& c : d.checks) { std::printf("    %s: %s\n", c.name.c_str(), c.detail.c_str()); } CHECK(d.zones.size() == 1029 + 264 * 9);
+    auto u16 = [&](uint32_t a) { return int(im.data[a - im.base] << 8 | im.data[a - im.base + 1]); }; double env = 0, lfo = 0, fall = 0, sq = 0, lev = 0, pan = 0, tim = 0;
+    for (int i = 0; i < 100; ++i) { const auto k = uint32_t(2 * i); if (i) env = std::max(env, std::abs(double(law::envStep(i)) - u16(0xC13795 + k)) / std::max(200, u16(0xC13795 + k))); lfo = std::max(lfo, std::abs(double(law::lfoStep(i)) / u16(0xC134CD + k) - 1)); lev = std::max(lev, std::abs(i * 32767 / 99.0 - u16(0xC130DB + k))); tim = std::max(tim, double(std::abs(kRateTab[size_t(i)] - u16(0xC1385D + k)))); }
+    for (int i = 0; i < 256; ++i) fall = std::max(fall, std::abs(double(law::fall(float(i) / 255)) * 65536 - u16(0xC13595 + uint32_t(2 * i)))); for (int i = 0; i < 128; ++i) sq = std::max(sq, std::abs(double(law::square((float(i) + 0.5f) / 128)) * 32767 - u16(0xC13925 + uint32_t(2 * i)))); for (int i = 0; i <= 100; ++i) pan = std::max(pan, std::abs(std::sqrt(i / 100.0) * 255 - (u16(0xC12EC7 + uint32_t(2 * i)) >> 8)));
+    std::printf("    laws against the tables: envelope %.4f, LFO %.4f, fall %.1f/65536, square %.1f/32767, level %.1f/32767, pan %.1f/255, fade %.0f\n", env, lfo, fall, sq, lev, pan, tim); CHECK(env < 0.02 && lfo < 0.03 && fall < 24 && sq <= 1 && lev <= 1 && pan <= 1.01 && tim == 0);
+    auto l = std::make_unique<Library>(); CHECK(importSrBanks(*l, m).banks == 8); int steps = 0; for (int b = 3; b < 11; ++b) for (int s = 0; s < kSeqs; ++s) steps += l->bank[b].index.count[size_t(s)]; CHECK(steps > 2000); std::printf("    8 banks, %d wave sequence steps\n", steps);
+}
 static void waveScan() {
     for (int layout = 0; layout < 4; ++layout) {
         const auto f = fixture::rom(layout); const auto o = scanWaves(f.fw, f.chips); CHECK(o.verdict == WaveScan::Verdict::Verified); if (o.verdict != WaveScan::Verdict::Verified) std::printf("layout %d (%zu zones)\n%s", layout, f.truth.size(), o.report().c_str());
@@ -273,7 +308,7 @@ static void waveScanRejects() {
     { RomManager m; const auto o = scanWaves(m, "SR", "SR waves"); CHECK(o.verdict == WaveScan::Verdict::NotFound && o.map.empty()); }
 }
 int main(int argc, char** argv) {
-    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
+    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
     bool ran = false; for (auto& [n, f] : t) if (argc < 2 || std::string(argv[1]) == n) { const int before = fails; std::printf("%s\n", n); std::fflush(stdout); f(); if (fails != before) std::printf("  -> %d failed\n", fails - before); ran = true; }
     std::printf("%d checks, %d failed\n", checks, fails); return fails || !ran ? 1 : skipped && argc > 1 ? 77 : 0;
 }

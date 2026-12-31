@@ -14,16 +14,16 @@ struct Sample {
     // Unrolls short loops and appends the guard so that an 8-point interpolator can wrap without a discontinuity.
     void finish(int start, int end, bool looped, bool alternating = false);
 };
-struct Zone { int hiKey = 127; int sample = 0; };
+struct Zone { int hiKey = 127; int sample = 0; bool fixed = false; float level = 0, cutoff = 0; };   // fixed: the key does not change the pitch; offsets in 1/127 of the amplitude index and 1/32767 of the cutoff
 struct Wave { std::vector<Zone> zones; float gain = 1; };
 struct WaveSet {
     std::vector<Sample> samples; std::vector<Wave> waves;    // index: wave number (0..31 unused)
     std::string label; bool testFixture = false; int loaded = 0;
-    const Sample* find(int wave, int note, float& gain) const {
+    const Zone* find(int wave, int note, float& gain) const {
         if (wave < 0 || wave >= int(waves.size())) return nullptr;
         const auto& w = waves[size_t(wave)]; gain = w.gain;
-        for (const auto& z : w.zones) if (note <= z.hiKey) return &samples[size_t(z.sample)];
-        return w.zones.empty() ? nullptr : &samples[size_t(w.zones.back().sample)];
+        for (const auto& z : w.zones) if (note <= z.hiKey) return &z;
+        return w.zones.empty() ? nullptr : &w.zones.back();
     }
 };
 // ---- ROMs. Identification is by content (size, CRC-32, SHA-1), never by file name. Hashes: MAME korgws.cpp (BSD-3-Clause).
@@ -38,7 +38,7 @@ struct RomFile { std::string name, sha1, sha256; uint32_t crc = 0; const RomInfo
 RomFile identifyRom(std::string name, std::vector<uint8_t> data);
 
 // The location of the multisample directory inside the ROMs is not public, so decoding needs a wave map (docs/WAVE_MAP.md).
-struct MapEntry { int wave = 32; std::string rom; int offset = 0, length = 0, loopStart = -1, loopEnd = -1; std::string format = "s16be"; double rate = kEngineRate, root = 60; int hiKey = 127; bool alternating = false; float gain = 1; };
+struct MapEntry { int wave = 32; std::string rom; int offset = 0, length = 0, loopStart = -1, loopEnd = -1; std::string format = "s16be"; double rate = kEngineRate, root = 60; int hiKey = 127; bool alternating = false; float gain = 1; bool fixed = false; float level = 0, cutoff = 0; };   // the last three: see Zone
 std::vector<float> decodePcm(const std::vector<uint8_t>& rom, const MapEntry&, std::string& error);
 std::shared_ptr<const WaveSet> buildFromMap(const std::vector<RomFile>&, const std::vector<MapEntry>&, std::vector<std::string>& errors);
 }

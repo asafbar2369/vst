@@ -3,7 +3,7 @@
 #include "Control.h"
 namespace ws {
 struct LibraryCheck {
-    SysexReport import; int performances = 0, patches = 0, sequences = 0, steps = 0;          // in the banks that are present
+    int romBanks = 0; std::set<std::string> skipped; SysexReport import; int performances = 0, patches = 0, sequences = 0, steps = 0;          // in the banks that are present
     int outOfRange = 0; std::map<std::string, int> fields;                                     // documented field -> values outside its documented range
     int fxChanged = 0, seqChanged = 0, derivedChanged = 0; std::map<int, int> derivedAt;       // after decoding and encoding again: performances, sequences, patches; byte -> patches
     int exportChanged = -1;                                                                   // bytes that differ when the banks are dumped again, -1: not compared
@@ -11,6 +11,6 @@ struct LibraryCheck {
     int rendered = 0, silent = 0, broken = 0;                                                 // performances played with the given waves
     std::vector<std::string> banks; std::string report(bool names, const Control&) const;
 };
-// waves may be null: then nothing is rendered.
-LibraryCheck checkLibrary(Control&, const std::vector<std::vector<uint8_t>>& sysex, std::shared_ptr<const WaveSet> waves);
+// Factory banks of a firmware in the control's ROM manager are imported first. waves may be null: then nothing is rendered.
+LibraryCheck checkLibrary(Control&, std::vector<NamedData> sysex, std::shared_ptr<const WaveSet> waves);
 }

@@ -2,7 +2,7 @@
 // Nothing here is Korg data, nothing here is linked into the plug-in.
 #pragma once
 #include "../SOURCE/core/FrontPanel.h"
-#include "../SOURCE/core/WaveScan.h"
+#include "../SOURCE/core/SrFirmware.h"
 #include <cmath>
 #include <random>
 namespace fixture {
@@ -72,6 +72,39 @@ inline RomFixture rom(int layout, unsigned seed = 7, bool damaged = false) {
     for (int w = 0; w < waves; ++w) { const std::string name = ws::waveName(ws::kFirstWave + w); const size_t at = W + size_t(w) * 20; for (size_t k = 0; k < 14; ++k) d[at + k] = k < name.size() ? uint8_t(name[k]) : uint8_t(' ');
         if (layout == 0) put(at + 16, 0xC00000 + uint32_t(T) + uint32_t(firstZone[size_t(w)] * 16), 4); else if (layout == 1) put(at + 16, uint32_t(firstZone[size_t(w)]), 2); else if (layout == 2) put(at + 17, 0xC00000 + uint32_t(Z) + uint32_t(firstZone[size_t(w)] * 4), 3); else put(at + 14, uint32_t(firstZone[size_t(w)] * 3), 2); }
     if (damaged) for (size_t i = T; i < T + size_t(n * st[layout]); i += 1 + r() % 40) d[i] ^= uint8_t(1 + r() % 255);
+    return f;
+}
+
+// An invented SR set: an empty firmware image that has tables of the known layout at the known addresses, filled with made-up entries, and four chips
+// with mathematical tones, cut into pieces in one of several made-up ways.
+struct SrFixture { ws::MemoryRegion fw; std::vector<ws::RomFile> chips; std::vector<int16_t> pcm; std::string spec; };
+inline SrFixture sr(int layout, unsigned seed = 11) {
+    constexpr int N = 0x80000; std::mt19937 r(seed); SrFixture f; f.fw.name = "SR"; f.fw.base = 0xC00000; auto& d = f.fw.data; d.assign(0x80000, 0); f.pcm.assign(size_t(8 * N), 0);
+    auto put = [&](uint32_t a, uint32_t v, int w) { for (int k = 0; k < w; ++k) d[a - 0xC00000 + uint32_t(k)] = uint8_t(v >> 8 * (w - 1 - k)); };
+    put(0xC40034, 365, 2); put(0xC40038, 484, 2); put(0xC40036, 131, 2); put(0xC40030, 89, 2); put(0xC40032, 119, 2);
+    auto tone = [&](int start, int attack, int cycle, int loops, bool looped) {   // returns the end address; the two samples after it repeat the loop start
+        double a[6], ph[6]; for (int h = 0; h < 6; ++h) { a[h] = double(200 + r() % 800) / 1000 / (h * h + 1); ph[h] = double(r() % 628) / 100; } const int end = start + attack + loops * cycle; double z = 0;
+        for (int i = 0; i < end - start + 2; ++i) { double y = 0; for (int h = 0; h < 6 && (h + 1) * 3 < cycle; ++h) y += a[h] * std::sin(6.283185307179586 * (h + 1) * i / cycle + ph[h]); y *= 0.35; if (!looped) { z = 0.8 * z + 0.2 * (double(r() % 2001) / 1000 - 1); y = (0.5 * y + z) * std::exp(-i / 900.0); }
+            f.pcm[size_t(start + i)] = int16_t(int(std::lround(std::clamp(y, -0.99, 0.99) * 2047)) * 16); }
+        return end; };
+    struct G { uint32_t w, z, s; int first, count, cycles; uint32_t at; int from, room; }; const G g[2] = { { 0xC007AE, 0xC01BAE, 0xC0366E, 0, 365, 131, 0, 0x8AA6E, 2520 }, { 0xC05BEE, 0xC06270, 0xC06FE0, 365, 119, 89, 0x300000, 0x280000, 5400 } };
+    static constexpr int hi[9] = { 49, 54, 61, 66, 73, 78, 87, 99, 113 }, root[9] = { 35, 41, 35, 41, 47, 53, 59, 71, 83 }, at[9] = { 0, 514, 878, 1392, 1756, 2014, 2197, 2327, 2393 }, len[9] = { 512, 362, 512, 362, 256, 181, 128, 64, 32 };
+    for (int k = 0; k < 9; ++k) { const uint32_t q = 0xC13A25 + 14 * uint32_t(k); put(q + 2, uint32_t(hi[k]), 1); put(q + 4, 20, 1); put(q + 5, uint32_t(root[k]), 1); put(q + 10, uint32_t(at[k]), 2); put(q + 12, uint32_t(len[k]), 2); }
+    for (const auto& q : g) {
+        int zone = 0, pos = q.from; for (int w = 0; w < q.count; ++w) {
+            const uint32_t rec = q.w + 14 * uint32_t(w); const std::string n = ws::waveName(ws::kFirstWave + q.first + w); for (uint32_t k = 0; k < 10; ++k) put(rec + 4 + k, k < n.size() ? uint8_t(n[k]) : 32u, 1);
+            if (w >= q.cycles) { put(rec + 2, 0x100, 2); for (int k = 0; k < 9; ++k) tone(int(q.at) + (w - q.cycles) * 2427 + at[k], 0, len[k], 1, true); continue; }
+            put(rec, uint32_t(zone), 2); put(rec + 3, 3, 1);
+            for (int k = 0; k < 3; ++k, ++zone) {
+                const bool looped = r() % 9 != 0; const int cycle = 40 + int(r() % 200), attack = int(r() % 700), loops = looped ? 1 + int(r() % 3) : 4; int end = pos + attack + loops * cycle; if (pos / N != (end + 2) / N) { pos = (pos / N + 1) * N; if (pos == 0x300000) pos = 0x311C6A; end = pos + attack + loops * cycle; }
+                tone(pos, attack, cycle, loops, looped); const double key = 69 + 12 * std::log2(ws::kEngineRate / cycle / 440); const int note = int(std::lround(key)), fine = int(r() % 9) - 4, off = int(std::lround((note - key) * 128)) - int(std::floor(fine * 1.28 + 0.5));
+                const uint32_t z = q.z + 10 * uint32_t(zone), s = q.s + 14 * uint32_t(zone); put(z, uint32_t(zone), 2); put(z + 2, k == 2 ? 127u : 40u + uint32_t(k) * 24, 1); put(z + 3, 5, 1); put(z + 4, uint32_t(fine) & 255, 1); put(z + 5, uint32_t(note), 1); put(z + 6, uint32_t(-int(r() % 3)) & 255, 1);
+                put(s, uint32_t(off) & 0xFFFF, 2); put(s + 2, uint32_t(pos), 4); put(s + 6, uint32_t(looped ? pos + attack : pos) | (looped ? 0x4000000u : 0u), 4); put(s + 10, uint32_t(end), 4); pos += std::max(end - pos + 2, q.room - 100 + int(r() % 100)); } } }
+    std::vector<uint8_t> c[4]; for (auto& v : c) v.assign(size_t(2 * N), 0); static constexpr int blocks[6] = { 0, 1, 2, 5, 6, 7 };
+    auto place = [&](int slice, int i, uint8_t v, uint8_t mask) { const int chip = slice / 2, half = slice % 2; auto& t = c[chip][size_t(layout % 2 ? 2 * i + half : half * N + i)]; t = uint8_t((t & ~mask) | (v & mask)); };
+    std::vector<int> order{ 0, 1, 2, 3, 4, 5, 6, 7 }; std::shuffle(order.begin(), order.end(), r);
+    for (int k = 0; k < 6; ++k) for (int i = 0; i < N; ++i) { const int v = f.pcm[size_t(blocks[k] * N + i)]; place(order[size_t(k)], i, uint8_t((v >> 8) ^ (layout >= 2 ? 0x80 : 0)), 255); if (k < 4) place(order[size_t(6 + k / 2)], i, k % 2 ? uint8_t(v >> 4 & 15) : uint8_t(v & 0xF0), k % 2 ? 15 : 0xF0); }
+    static const char* const part[4] = { "814.ic1", "815.ic2", "816.ic3", "817.ic4" }; for (int i = 0; i < 4; ++i) { ws::RomFile x; x.name = part[i]; x.data = std::move(c[i]); f.chips.push_back(std::move(x)); }
     return f;
 }
 }

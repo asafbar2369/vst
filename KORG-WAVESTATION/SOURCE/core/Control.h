@@ -67,7 +67,7 @@ public:
     Globals globals; void globalsChanged(); Calibration calibration; void calibrationChanged();
     bool protectInternal = false, protectCard = false; bool writable(int bank) const;
     // ---- data exchange
-    SysexReport importSysex(std::span<const uint8_t>, int targetBank = -1); std::vector<uint8_t> exportBank(int bank) const;
+    SysexReport importSysex(std::span<const uint8_t>, int targetBank = -1); std::vector<FileReport> importLibrary(std::vector<NamedData>); int importRomBanks(bool onlyMissing); std::vector<uint8_t> exportBank(int bank) const;   // ROM banks: from the verified SR firmware
     bool handleIncomingSysex(std::span<const uint8_t> msg, std::vector<uint8_t>& reply);   // live MIDI
     RomManager roms; void loadWaveMap(const std::string& csv, std::vector<std::string>& errors); void setWaveSet(std::shared_ptr<const WaveSet>); std::shared_ptr<const WaveSet> waveSet() const { return waves; }
     std::map<int, std::string> waveNames; std::string nameOfWave(int number) const;

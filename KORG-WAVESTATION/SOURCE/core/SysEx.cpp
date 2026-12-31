@@ -1,5 +1,8 @@
 #include "SysEx.h"
 #include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <memory>
 namespace ws {
 int wireBankToSlot(int w) { static const int t[12] = { 0, 1, 10, 11, 2, 3, 4, 5, 6, 7, 8, 9 }; return w >= 0 && w < 12 ? t[w] : -1; }
 int slotToWireBank(int s) { for (int w = 0; w < 12; ++w) if (wireBankToSlot(w) == s) return w; return 0; }
@@ -57,7 +60,29 @@ SysexReport importSysex(Library& lib, std::span<const uint8_t> f, int target) {
         if (e < f.size() && f[e] == 0xF7) { applySysex(lib, f.subspan(i, e - i + 1), r, target); i = e + 1; }
         else { ++r.malformed; r.log.push_back("unterminated message at byte " + std::to_string(i)); i = e; }
     }
+    if (const int from = target >= 0 && target < kNumBanks && !r.badChecksum && !r.malformed ? completeBank(f) : -1; from >= 0 && from != target) { r.rebased = rebaseBank(lib.bank[target], from, target); if (r.rebased) r.log.push_back(std::to_string(r.rebased) + " references to its own bank now say " + kBankNames[target]); }
     return r;
+}
+int completeBank(std::span<const uint8_t> f) {
+    int slot = -1, types = 0; for (size_t i = 0; i + 6 < f.size(); ++i) { if (f[i] != 0xF0 || f[i + 1] != 0x42 || f[i + 3] != 0x28) continue; const int t = f[i + 4] == 0x4C ? 1 : f[i + 4] == 0x4D ? 2 : f[i + 4] == 0x54 ? 4 : 0; if (!t) continue; const int s = wireBankToSlot(f[i + 5]); if (s < 0 || (slot >= 0 && s != slot)) return -1; slot = s; types |= t; }
+    return types == 7 ? slot : -1;
+}
+int rebaseBank(Bank& b, int from, int to) {
+    int n = 0; for (auto& p : b.perf) for (int q = 0; q < 8; ++q) if (auto* k = partBlock(p, q); partUsed(k) && partBank(k) == from) { setPartPatch(k, to, k[1]); ++n; }
+    for (auto& p : b.patch) for (int w = 0; w < 4; ++w) if (patchWaveBank(p, w) == from) { setPatchWaveBank(p, w, to); const int nw = patchWaves(p); n += patchWaveNumber(p, w) < kFirstWave && (nw == 2 ? w == 0 || w == 2 : w < nw); }
+    return n;
+}
+std::vector<FileReport> importLibrary(Library& lib, std::vector<NamedData> files) {
+    std::vector<FileReport> out; std::vector<int> from; for (auto& f : files) from.push_back(completeBank(f.data));
+    for (int pass = 0; pass < 2; ++pass) for (size_t i = 0; i < files.size(); ++i) {
+        if ((from[i] >= 3) != (pass == 0)) continue;
+        FileReport r{ files[i].name, {} }; std::string up = r.name; for (auto& c : up) c = char(std::toupper(uint8_t(c))); const int target = from[i] >= 0 && from[i] < 2 && up.find("RAM3") != std::string::npos ? 2 : -1; bool copy = false;
+        if (from[i] >= 0 && from[i] < 3) { auto t = std::make_unique<Library>(); importSysex(*t, files[i].data); auto& k = t->bank[from[i]]; int at = from[i];
+            for (int b = 3; b < kCardBank && !copy; ++b) if (auto& x = lib.bank[b]; x.present) { rebaseBank(k, at, b); at = b; copy = !std::memcmp(k.perf, x.perf, sizeof x.perf) && !std::memcmp(k.patch, x.patch, sizeof x.patch) && !std::memcmp(k.ws, x.ws, sizeof x.ws); if (copy) { r.report.skipped = true; r.report.log.push_back(std::string("the same bank as ") + kBankNames[b] + ", which is loaded already; skipped"); } } }
+        if (!copy) r.report = importSysex(lib, files[i].data, target);
+        out.push_back(std::move(r));
+    }
+    return out;
 }
 std::vector<uint8_t> dumpPatch(const Library& l, int b, int n, int ch) { return wrap(ch, 0x40, { slotToWireBank(b), n }, l.bank[b].patch[n]); }
 std::vector<uint8_t> dumpPerformance(const Library& l, int b, int n, int ch) { return wrap(ch, 0x49, { slotToWireBank(b), n }, l.bank[b].perf[n]); }

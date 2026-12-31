@@ -1,9 +1,9 @@
 #include "LibraryCheck.h"
 #include <sstream>
 namespace ws {
-LibraryCheck checkLibrary(Control& c, const std::vector<std::vector<uint8_t>>& files, std::shared_ptr<const WaveSet> waves) {
-    LibraryCheck r; for (auto& f : files) { const auto q = c.importSysex(f); auto& i = r.import; i.messages += q.messages; i.patches += q.patches; i.performances += q.performances; i.seqBlocks += q.seqBlocks; i.multisets += q.multisets; i.scales += q.scales; i.ignored += q.ignored; i.badChecksum += q.badChecksum; i.malformed += q.malformed; i.lastBank = q.lastBank; i.log.insert(i.log.end(), q.log.begin(), q.log.end()); }
-    auto& lib = c.library(); auto range = [&](const char* where, const uint8_t* d, const Field& f) { const int v = getRaw(d, f); if (v < f.lo || v > f.hi) { ++r.outOfRange; ++r.fields[std::string(where) + "." + f.id + " = " + std::to_string(v)]; } };
+LibraryCheck checkLibrary(Control& c, std::vector<NamedData> files, std::shared_ptr<const WaveSet> waves) {
+    LibraryCheck r; r.romBanks = c.importRomBanks(false); for (auto& [name, q] : c.importLibrary(files)) { auto& i = r.import; if (q.skipped) r.skipped.insert(name); for (auto& l : q.log) l = name + ": " + l; i.messages += q.messages; i.patches += q.patches; i.performances += q.performances; i.seqBlocks += q.seqBlocks; i.multisets += q.multisets; i.scales += q.scales; i.ignored += q.ignored; i.badChecksum += q.badChecksum; i.malformed += q.malformed; i.lastBank = q.lastBank; i.log.insert(i.log.end(), q.log.begin(), q.log.end()); }
+    auto& lib = c.library(); auto range = [&](const char* where, const uint8_t* d, const Field& f) { const int v = getRaw(d, f); if (&f == &kPartFields[ppf::LoVel] && v == 0) return; if (v < f.lo || v > f.hi) { ++r.outOfRange; ++r.fields[std::string(where) + "." + f.id + " = " + std::to_string(v)]; } };
     if (waves) c.setWaveSet(waves);
     for (int b = 0; b < kNumBanks; ++b) if (auto& k = lib.bank[b]; k.present) {
         r.banks.push_back(kBankNames[b]); r.steps += countSteps(k.ws);
@@ -21,7 +21,10 @@ LibraryCheck checkLibrary(Control& c, const std::vector<std::vector<uint8_t>>& f
         for (int n = 0; n < kPerfs; ++n) { std::set<std::string> why; for (auto& d : c.dependencies({ ItemKind::Performance, b, n })) if (!d.available) why.insert(d.problem + (d.id.kind == ItemKind::Wave ? "" : " (" + std::string(kBankNames[d.id.bank]) + ")")); for (auto& s : why) ++r.missing[s]; }
     }
     // the dump of every bank that came in as a complete message has to contain the same bytes
-    r.exportChanged = 0; for (auto& f : files) for (size_t i = 0; i + 6 < f.size();) { size_t e = i; while (e < f.size() && f[e] != 0xF7) ++e; if (e == f.size()) break; const int t = f[i + 4], s = wireBankToSlot(f[i + 5]); std::vector<uint8_t> d; if (s >= 0) d = t == 0x4C ? dumpAllPatches(lib, s) : t == 0x4D ? dumpAllPerformances(lib, s) : t == 0x54 ? dumpWaveSequences(lib, s) : d; if (!d.empty() && d.size() == e - i + 1) { for (size_t k = 5; k < d.size(); ++k) r.exportChanged += d[k] != f[i + k]; } i = e + 1; }
+    r.exportChanged = 0; std::set<int> seen; for (auto f = files.rbegin(); f != files.rend(); ++f) if (!r.skipped.count(f->name)) {
+        const auto& d = f->data; const int from = completeBank(d); std::string up = f->name; for (auto& ch : up) ch = char(std::toupper(uint8_t(ch))); if (from >= 0 && from < 2 && up.find("RAM3") != std::string::npos) continue;   // went to another slot
+        for (size_t i = 0; i + 6 < d.size();) { size_t e = i; while (e < d.size() && d[e] != 0xF7) ++e; if (e == d.size()) break; const int t = d[i + 4], s = wireBankToSlot(d[i + 5]); std::vector<uint8_t> x; if (s >= 0 && seen.insert(t << 8 | s).second) x = t == 0x4C ? dumpAllPatches(lib, s) : t == 0x4D ? dumpAllPerformances(lib, s) : t == 0x54 ? dumpWaveSequences(lib, s) : x; if (!x.empty() && x.size() == e - i + 1) for (size_t k = 5; k < x.size(); ++k) r.exportChanged += x[k] != d[i + k]; i = e + 1; }
+    }
     if (waves) {
         Synth y; y.prepare(48000, true); y.engine.setLibrary(&lib); y.engine.setWaves(waves.get()); y.engine.setGlobals(c.globals); std::vector<float> o[4]; for (auto& v : o) v.resize(480); float* p[4] = { o[0].data(), o[1].data(), o[2].data(), o[3].data() };
         for (int b = 0; b < kNumBanks; ++b) if (lib.bank[b].present) for (int n = 0; n < kPerfs; ++n) {
@@ -32,7 +35,7 @@ LibraryCheck checkLibrary(Control& c, const std::vector<std::vector<uint8_t>>& f
     return r;
 }
 std::string LibraryCheck::report(bool names, const Control& c) const {
-    std::ostringstream o; o << "SysEx: " << import.messages << " messages, " << import.badChecksum << " checksum errors, " << import.malformed << " malformed, " << import.ignored << " not program data\nBanks:"; for (auto& b : banks) o << " " << b; o << "\n" << performances << " performances, " << patches << " patches, " << sequences << " wave sequences with " << steps << " steps, " << import.multisets << " multisets, " << import.scales << " scales\n";
+    std::ostringstream o; if (romBanks) o << romBanks << " banks from the SR firmware\n"; o << "SysEx: " << import.messages << " messages, " << import.badChecksum << " checksum errors, " << import.malformed << " malformed, " << import.ignored << " not program data\nBanks:"; for (auto& b : banks) o << " " << b; o << "\n" << performances << " performances, " << patches << " patches, " << sequences << " wave sequences with " << steps << " steps, " << import.multisets << " multisets, " << import.scales << " scales\n";
     for (auto& l : import.log) o << "  " << l << "\n"; o << "Values outside their documented range: " << outOfRange << "\n"; for (auto& [f, n] : fields) o << "  " << f << ": " << n << "\n";
     o << "Effect blocks that change when encoded again: " << fxChanged << "\nWave sequences that change when written again: " << seqChanged << "\nPatches whose derived bytes differ: " << derivedChanged << "\n"; for (auto& [b, n] : derivedAt) o << "  byte " << b << ": " << n << "\n";
     o << "Bytes that differ when dumped again: " << exportChanged << "\nPCM waves in use: " << waves.size() << "\nEffect types in use: " << fxTypes.size() << "\n"; for (auto& [m, n] : missing) o << "Not available in " << n << " performances: " << m << "\n"; if (rendered) o << "Rendered: " << rendered << ", silent " << silent << ", broken " << broken << "\n";

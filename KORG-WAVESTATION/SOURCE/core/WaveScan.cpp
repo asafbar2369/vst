@@ -1,4 +1,5 @@
 #include "WaveScan.h"
+#include "SrFirmware.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -11,6 +12,7 @@ static double median(std::vector<double> v) { if (v.empty()) return 0; const aut
 
 // ---------------------------------------------------------------------------------------------- encoding
 bool assembleRom(const std::vector<RomFile>& files, const std::string& spec, Bytes& out, std::string& error) {
+    if (spec.rfind("blocks ", 0) == 0) return assembleBlocks(files, spec, out, error);
     auto join = [&](const std::string& s, Bytes& d) {
         for (size_t p = 0; p <= s.size();) { const size_t q = std::min(s.find('+', p), s.size()); const auto n = s.substr(p, q - p); const RomFile* r = nullptr; for (auto& f : files) if (f.name == n || (f.info && n == f.info->part) || f.sha1 == n) r = &f;
             if (!r) { error = "ROM " + n + " not loaded"; return false; } d.insert(d.end(), r->data.begin(), r->data.end()); p = q + 1; }
@@ -263,15 +265,17 @@ WaveScan scanWaves(const MemoryRegion& fw, const std::vector<RomFile>& chips, in
 WaveScan scanWaves(const RomManager& m, const std::string& sys, const std::string& set, const std::atomic<bool>* stop) {
     std::vector<RomFile> chips; for (const auto& k : kKnownRoms) if (set == k.set) for (const auto& f : m.loaded()) if (f.info == &k) { chips.push_back(f); chips.back().name = k.part; break; }
     WaveScan o; for (const auto& s : m.status()) if ((s.set == sys || s.set == set) && !s.complete()) { std::string t = s.set + " incomplete, missing"; for (auto& p : s.missing) t += " " + p; o.checks.push_back({ "input", false, t }); }
-    if (!o.checks.empty()) return o; o = scanWaves(m.image(sys), chips, kFirstWave, kInput1Wave - kFirstWave, stop); for (auto& f : m.loaded()) if (f.info && (sys == f.info->set || set == f.info->set)) o.layout.push_back(std::string("source: ") + f.info->part + " sha1 " + f.sha1); return o;
+    if (!o.checks.empty()) return o;
+    if (sys == "SR") { const auto dir = readSrDirectory(m.image(sys)); if (dir.valid) { o = resolveSrPcm(dir, chips, stop); if (o.verdict == WaveScan::Verdict::Verified || (stop && *stop)) return o; const auto known = o; o = scanWaves(m.image(sys), chips, kFirstWave, kInput1Wave - kFirstWave, stop); if (o.verdict != WaveScan::Verdict::Verified) o = known; return o; } }
+    o = scanWaves(m.image(sys), chips, kFirstWave, kInput1Wave - kFirstWave, stop); for (auto& f : m.loaded()) if (f.info && (sys == f.info->set || set == f.info->set)) o.layout.push_back(std::string("source: ") + f.info->part + " sha1 " + f.sha1); return o;
 }
 std::string scanKey(const RomManager& m) {
-    std::string s = "scan 1"; for (const char* set : { "SR", "SR waves" }) { bool ok = false; for (const auto& q : m.status()) ok = ok || (q.set == set && q.complete()); if (!ok) return {}; for (const auto& k : kKnownRoms) if (std::string(set) == k.set) s += std::string(" ") + std::string(k.sha1).substr(0, 12); } return s;
+    std::string s = "scan 2"; for (const char* set : { "SR", "SR waves" }) { bool ok = false; for (const auto& q : m.status()) ok = ok || (q.set == set && q.complete()); if (!ok) return {}; for (const auto& k : kKnownRoms) if (std::string(set) == k.set) s += std::string(" ") + std::string(k.sha1).substr(0, 12); } return s;
 }
 std::string WaveScan::csv() const {
     std::string s = "# KORG WAVESTATION wave map, made automatically from the user's ROMs. " + std::string(verdict == Verdict::Verified ? "All checks passed.\n" : "NOT VERIFIED: do not use as an original map.\n"); for (auto& c : checks) s += "# " + std::string(c.ok ? "ok    " : "FAILED ") + c.name + ": " + c.detail + "\n"; for (auto& l : layout) s += "# " + l + "\n";
-    s += "wave,rom,offset,length,loopStart,loopEnd,format,rate,root,hiKey,rootSource,name\n"; static const char* const src[] = { "unknown", "measured", "directory" };
-    for (size_t i = 0; i < map.size(); ++i) { const auto& e = map[i]; const auto n = names.find(e.wave); s += text("%d,", e.wave) + e.rom + text(",%d,%d,%d,%d,", e.offset, e.length, e.loopStart, e.loopEnd) + e.format + text(",%.0f,%.4f,%d,%s,\"", e.rate, e.root, e.hiKey, src[rootSource[i]]) + (n == names.end() ? std::string() : n->second) + "\"\n"; }
+    s += "wave,rom,offset,length,loopStart,loopEnd,format,rate,root,hiKey,rootSource,fixed,level,cutoff,name\n"; static const char* const src[] = { "unknown", "measured", "directory" };
+    for (size_t i = 0; i < map.size(); ++i) { const auto& e = map[i]; const auto n = names.find(e.wave); s += text("%d,", e.wave) + e.rom + text(",%d,%d,%d,%d,", e.offset, e.length, e.loopStart, e.loopEnd) + e.format + text(",%.0f,%.4f,%d,%s,%d,%.0f,%.0f,\"", e.rate, e.root, e.hiKey, src[rootSource[i]], int(e.fixed), double(e.level), double(e.cutoff)) + (n == names.end() ? std::string() : n->second) + "\"\n"; }
     return s;
 }
 std::string WaveScan::report() const {

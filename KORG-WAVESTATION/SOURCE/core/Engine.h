@@ -1,6 +1,7 @@
 // Voices, performances and MIDI. Runs at the hardware's 31.25 kHz; Synth resamples to the host rate.
 #pragma once
 #include "Calibration.h"
+#include "Laws.h"
 #include "Effects.h"
 #include "Waves.h"
 namespace ws {
@@ -49,18 +50,20 @@ private:
     struct Params { std::array<int16_t, pf::Count> g; std::array<std::array<int16_t, wf::Count>, 4> w; std::array<int16_t, 4> num, bank; };
     struct Channel { float wheel = 0, at = 0, bend = 0, volume = 1, pedal = 0, midi1 = 0, midi2 = 0, jx = 0, jy = 0; bool sustain = false; int bankLsb = 0; std::array<uint8_t, 128> held{}; std::array<float, 128> poly{}; std::array<uint32_t, 128> order{}; };
     struct Slot { uint8_t perf[kPerfSize]{}; int bank = 0, num = 0; bool on = true; float level = 1; };
-    struct Env { int stage = 0; float level = 0, from = 0, pos = 0; };
-    struct Lfo { double phase = 0; float delay = 0, fade = 0, value = 0, rnd = 0; };
-    struct Osc { const Sample* s = nullptr; double pos = 0; double inc = 0; float gain = 1, semis = 0; int input = 0; bool done = true; };
+    struct Env { int stage = 0; float level = 0, from = 0, to = 0, phase = 0, step = 0; float rate[5]{}; };   // stages 0..2, 3 sustain, 4 release, 5 done
+    struct Lfo { float phase = 0, depth = 0, value = 0, rnd = 0; int delay = 0, fade = 0, fadeLen = 1; };
+    struct Osc { const Sample* s = nullptr; double pos = 0; double inc = 0; float gain = 1, semis = 0; int input = 0; bool done = true, fixed = false; float level = 0, cutoff = 0; };
     struct Voice {
         bool on = false; Osc osc, old; float fade = 1, fadeInc = 0;                         // crossfade from old to osc
         bool isSeq = false; int seqBank = 0, seq = 0, step = 0, dir = 1, loops = 0; double stepLeft = 0; bool seqEnd = false, dynamic = false; int oscStep = -1;
-        Env amp, eg; Lfo lfo[2]; float ampOut = 0, ramp = 0; float f[4]{}, fx1 = 0, hp = 0, pole = 2; float busGain[4]{}, busTarget[4]{};
+        Env amp, eg; Lfo lfo[2]; float ramp = 0, rampStep = 0, rampAmt = 0, slope = 0; float gain = 0, gainFrom = 0, gainTo = 0, pitch = 60, pitchFrom = 60, pitchTo = 60;   // stepped from slow tick to slow tick
+        float ampOut = 0, ampTarget = 0, ampStep = 0, cut = 1, cutTarget = 1, cutStep = 0;                                        // the chip's ramps
+        float f[4]{}, fx1 = 0, hp = 0, pole = 2; float busGain[4]{}, busTarget[4]{};
     };
     struct Group {
         bool on = false, held = false, dying = false, released = false, legato = false; int ch = 0, slotIx = 0, part = 0, note = 60, vel = 100; uint32_t age = 0;
         float delay = 0, offDelay = -1, kill = 1, detune = 0; Params p; int patchBank = 0, patchNum = 0;
-        int mixStage = 0, mixDir = 1, mixLoops = 0; float mixPos = 0, mx = 0, my = 0, fx = 0, fy = 0; float mixGain[4]{}; Voice v[4]; int waves = 1;
+        bool fresh = true; int mixSeg = 0, mixCount = 0, mixLoops = 0; float mx = 0.5f, my = 0.5f, dx = 0, dy = 0, fx = 0.5f, fy = 0.5f; float mixGain[4] = { 1, 0, 0, 0 }; Voice v[4]; int waves = 1;   // mixSeg: 0..2 forward, 3..5 back, 6 release, -1 at rest
     };
     const uint8_t* patchData(int bank, int num) const;
     void decode(const uint8_t* patch, Params&) const;
@@ -73,13 +76,14 @@ private:
     void releaseGroup(Group&); void killGroup(Group&); void freeVoices(int needed);
     void monoRelease(int slotIx, int ch, int note);
     int  pickHeld(const uint8_t* part, int ch) const;
-    void tickMix(Group&, float dt); void updateGroup(Group&, int n);
-    float tickEnv(Env&, const std::array<int16_t, wf::Count>&, bool amp, const Group&, float dt);
-    void tickLfo(Lfo&, const std::array<int16_t, wf::Count>&, int which, const float* src, float dt);
+    void begin(Group&); void fastTick(Group&, int w, bool start); void slowTick(Group&, int steps, bool start);
+    void mixSegment(Group&, int seg); void tickMix(Group&);
+    void startEnv(Env&, const std::array<int16_t, wf::Count>&, bool amp, const Group&); void nextStage(Env&, const std::array<int16_t, wf::Count>&, bool amp); void tickEnv(Env&, const std::array<int16_t, wf::Count>&, bool amp);
+    void tickLfo(Lfo&, const std::array<int16_t, wf::Count>&, int which, const float* src, int steps);
     int seqStepFromMod(const Voice&, const float* src) const;
     void sources(const Group&, const Voice&, float* s) const;
-    void renderVoice(Group&, int w, const float* const* in, float* const* bus, int n, float* sync, bool master, bool slave, float ampTarget);
-    float keySemis(const Group&, int w) const; float ticks(int index) const { return float(kRateTab[size_t(std::clamp(index, 0, 99))]); }
+    void renderVoice(Group&, int w, const float* const* in, float* const* bus, int n, float* sync, bool master, bool slave, float gainNow);
+    float slopePitch(const Group&, int w) const; float basePitch(const Group&, int w) const; static int ticks(int index) { return kRateTab[size_t(std::clamp(index, 0, 99))]; }
     const Channel& chan(int ch) const { return channel[size_t(ch)]; }
     int route(int ch) const;
     void loadFx(); void loadMultiset();
@@ -87,7 +91,7 @@ private:
 
     Library* lib = nullptr; const WaveSet* waves = nullptr; Globals g; Calibration cal; std::array<Channel, 16> channel; std::array<Slot, 16> slot; std::array<Group, 48> group;
     uint8_t editPatch[kPatchSize]{}; int editBank = -1, editNum = -1; EffectsUnit fx; int fxChannel = 0;
-    uint32_t clock = 0, rng = 22222; int voiceCount = 0, muteMask = 0, soloPart = -1, soloStep = -1; float lastVel = 0, lastKey = 0; int pcCount = 0; float bpm = 120, volume = 1; bool fxSwitch = false, fxToggle = false; double lfoClock = 0; Display disp;
+    uint32_t clock = 0, rng = 22222; int voiceCount = 0, muteMask = 0, soloPart = -1, soloStep = -1; float lastVel = 0, lastKey = 0; int pcCount = 0; float bpm = 120, volume = 1; bool fxSwitch = false, fxToggle = false; double lfoClock = 0; float fastAt = 0, seqAt = 0; int fastCount = 0; bool busy = false; Display disp;
     float smoothVol = 1; std::array<float, 4097> poleTab; std::vector<float> interp;
 };
 

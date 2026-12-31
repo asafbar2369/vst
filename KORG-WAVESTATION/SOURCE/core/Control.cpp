@@ -1,4 +1,5 @@
 #include "Control.h"
+#include "SrFirmware.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -76,6 +77,11 @@ void Control::globalsChanged() { std::lock_guard g(lock); link.send({ Command::S
 void Control::calibrationChanged() { std::lock_guard g(lock); link.send({ Command::Calibrate, 0, 0, 0, new PayloadOf<Calibration>(calibration) }); }
 
 SysexReport Control::importSysex(std::span<const uint8_t> d, int target) { std::lock_guard g(lock); auto r = ws::importSysex(*lib, d, target); if (r.changed()) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return r; }
+std::vector<FileReport> Control::importLibrary(std::vector<NamedData> f) { std::lock_guard g(lock); auto r = ws::importLibrary(*lib, std::move(f)); if (std::any_of(r.begin(), r.end(), [](auto& x) { return x.report.changed(); })) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return r; }
+int Control::importRomBanks(bool onlyMissing) {
+    std::lock_guard g(lock); auto t = std::make_unique<Library>(); if (importSrBanks(*t, roms).banks != 8) return 0; int n = 0; for (int b = 3; b < kCardBank; ++b) if (!onlyMissing || !lib->bank[b].present) { lib->bank[b] = t->bank[b]; ++n; }
+    if (n) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return n;
+}
 std::vector<uint8_t> Control::exportBank(int b) const { std::lock_guard g(lock); return dumpBank(*lib, b, globals.basicChannel); }
 bool Control::handleIncomingSysex(std::span<const uint8_t> m, std::vector<uint8_t>& reply) { std::lock_guard g(lock); reply = answerRequest(*lib, m, globals.basicChannel); if (!reply.empty()) return true; if (protectInternal) return false; return importSysex(m).changed(); }
 void Control::setWaveSet(std::shared_ptr<const WaveSet> w) { std::lock_guard g(lock); waves = std::move(w); link.send({ Command::SetWaves, 0, 0, 0, new WavePayload(waves) }); }

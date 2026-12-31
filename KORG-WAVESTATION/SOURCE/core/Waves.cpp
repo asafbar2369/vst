@@ -109,7 +109,7 @@ std::shared_ptr<const WaveSet> buildFromMap(const std::vector<RomFile>& roms, co
         Sample s; s.d = decodePcm(it->second, e, err); if (!err.empty()) { errors.push_back(err); continue; }
         s.rate = e.rate; s.root = e.root; s.finish(e.loopStart, e.loopEnd < 0 ? e.length : e.loopEnd, e.loopStart >= 0, e.alternating);
         auto& w = set->waves[size_t(e.wave)]; if (w.zones.empty()) ++set->loaded;
-        w.gain = e.gain; set->samples.push_back(std::move(s)); w.zones.push_back({ e.hiKey, int(set->samples.size()) - 1 });
+        w.gain = e.gain; set->samples.push_back(std::move(s)); w.zones.push_back({ e.hiKey, int(set->samples.size()) - 1, e.fixed, e.level, e.cutoff });
     }
     for (auto& w : set->waves) std::sort(w.zones.begin(), w.zones.end(), [](auto& a, auto& b) { return a.hiKey < b.hiKey; });
     return set;

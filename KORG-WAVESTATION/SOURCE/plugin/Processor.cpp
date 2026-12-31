@@ -95,14 +95,18 @@ template <class F> static void eachFile(const File& f, int64 limit, F&& fn) {
     if (f.isDirectory()) { auto v = f.findChildFiles(File::findFiles, false); v.sort(); for (auto& x : v) one(x); } else one(f);
 }
 String WsProcessor::importSysexFile(const File& f, int target) {
-    String r; bool any = false; eachFile(f, 16 << 20, [&](const String& name, std::vector<uint8_t> d) {
-        if (std::find(d.begin(), d.end(), uint8_t(0xF0)) == d.end()) return;
-        any = true; const auto q = control.importSysex(d, target); r << name << ": " << q.performances << " performances, " << q.patches << " patches, " << q.seqBlocks << " wave sequence banks" << (q.multisets ? ", multisets" : "") << (q.scales ? ", scales" : "") << (q.lastBank >= 0 ? String(" -> ") + ws::kBankNames[q.lastBank] : String()); if (q.badChecksum + q.malformed + q.ignored) r << "  [" << q.badChecksum << " checksum errors, " << q.malformed << " malformed, " << q.ignored << " not Wavestation]"; r << "\n"; for (auto& l : q.log) r << "    " << l << "\n"; });
-    return any ? r : f.getFileName() + ": no SysEx data found\n";
+    std::vector<ws::NamedData> v; eachFile(f, 16 << 20, [&](const String& name, std::vector<uint8_t> d) { if (std::find(d.begin(), d.end(), uint8_t(0xF0)) != d.end()) v.push_back({ name.toStdString(), std::move(d) }); }); if (v.empty()) return f.getFileName() + ": no SysEx data found\n";
+    std::vector<ws::FileReport> all; if (target >= 0) for (auto& x : v) all.push_back({ x.name, control.importSysex(x.data, target) }); else all = control.importLibrary(std::move(v));   // one file or a whole folder: each bank to its own place
+    String r; for (auto& [name, q] : all) {
+        r << String(name) << ": "; if (q.skipped) { r << q.log.front() << "\n"; continue; }
+        r << q.performances << " performances, " << q.patches << " patches, " << q.seqBlocks << " wave sequence banks" << (q.multisets ? ", multisets" : "") << (q.scales ? ", scales" : "") << (q.lastBank >= 0 ? String(" -> ") + ws::kBankNames[q.lastBank] : String()); if (q.badChecksum + q.malformed + q.ignored) r << "  [" << q.badChecksum << " checksum errors, " << q.malformed << " malformed, " << q.ignored << " not Wavestation]"; r << "\n"; for (auto& l : q.log) r << "    " << l << "\n";
+    }
+    return r;
 }
 String WsProcessor::exportSysexBank(const File& f, int b) { const auto d = control.exportBank(b); return f.replaceWithData(d.data(), d.size()) ? f.getFileName() + ": " + ws::kBankNames[b] + " written, " + String(d.size()) + " bytes\n" : f.getFileName() + ": cannot write\n"; }
 String WsProcessor::loadRomFolder(const File& f) {
     std::lock_guard g(scanLock); stopScan(); scanNote.clear(); String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
+    if (const int n = control.importRomBanks(false)) r << n << " factory banks (ROM4-ROM11) read from the SR firmware\n";
     romPath = f.getFullPathName(); if (r.isEmpty()) r = "No ROM files found\n"; const auto map = (f.isDirectory() ? f : f.getParentDirectory()).getChildFile("wavemap.csv"); if (map.existsAsFile()) r << loadWaveMapFile(map); else if (const auto key = String(ws::scanKey(control.roms)); key.isNotEmpty()) {
         scanFolder = map.getParentDirectory(); scanKey = key; const auto old = scanFolder.getChildFile("wavemap-report.txt").loadFileAsString();
         if (old.contains(key)) scanNote = old + "This result is from an earlier analysis of the same ROMs. Delete wavemap-report.txt to repeat it.\n";
@@ -157,6 +161,7 @@ void WsProcessor::setStateInformation(const void* data, int size) {
     if (m.isNotEmpty() && m != mapPath && File::isAbsolutePath(m) && File(m).existsAsFile()) loadWaveMapFile(File(m));
     if (w.isNotEmpty() && w != wavePath && File::isAbsolutePath(w) && File(w).exists()) loadWaveFolder(File(w));
     if (const auto* b = t["control"].getBinaryData()) control.load({ static_cast<const uint8_t*>(b->getData()), b->getSize() });
+    control.importRomBanks(true);                              // projects saved before the firmware was there
     syncGlobals();
 }
 #if ! WS_PLUGIN_TEST
