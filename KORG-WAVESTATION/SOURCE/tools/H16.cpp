@@ -19,8 +19,8 @@ void H16::store(uint32_t a, uint32_t v, int s) { a &= kA; v &= mask(s); write(a,
 
 // Global register banks lie in the internal RAM, bank 0 at the top; the bank mode sets how many bits of the bank number count.
 uint32_t H16::regAddress(int n) const { const int bits = bmr & 16 ? 3 : (bmr & 3) + 1, g = gbnr & ((1 << bits) - 1); return rbr + 4u * uint32_t(0xF0 - (g << 4) + n); }
-uint32_t H16::reg(int n) const { return n == 15 ? (sr & S ? ssp : usp) : read(regAddress(n), 4); }
-void H16::setReg(int n, uint32_t v) { if (n == 15) (sr & S ? ssp : usp) = v; else write(regAddress(n), v, 4); }
+uint32_t H16::reg(int n) const { return n == 15 && sr & S ? ssp : read(regAddress(n), 4); }   // the user stack pointer is R15 of the global bank
+void H16::setReg(int n, uint32_t v) { if (n == 15 && sr & S) ssp = v; else write(regAddress(n), v, 4); }
 
 H16::Ea H16::ea(uint8_t b, int size) {
     b &= 0x7F; Ea e; auto disp = [&](int k) { return k == 0 ? 0u : sx(fetch(k == 3 ? 4 : k), k == 3 ? 4 : k); }; const int n = b & 15; e.n = n; const uint32_t inc = uint32_t(n == 15 && size == 1 ? 2 : size);
@@ -69,7 +69,7 @@ H16::Stop H16::run(uint64_t n) { for (uint64_t i = 0; i < n; ++i) if (const Stop
 H16::Stop H16::step() {
     if (pending >= 0 && (pendingLevel > ((sr >> 8) & 7) || pendingLevel == 7)) { trap(pending); sr = uint16_t((sr & 0xF8FF) | (pendingLevel << 8)); pending = -1; }
     instruction = pc; ++steps; lastPc = pc; const uint8_t op = uint8_t(fetch(1)); const int k = op & 3, s = 1 << k; auto bad = [&] { return fail(Stop::Illegal, "illegal or unknown instruction"); }; auto no = [&](const char* w) { return fail(Stop::Unsupported, w); };
-    auto pair = [&](int ss, int sd, Ea& a, uint32_t& v, Ea& d) { const uint8_t b = uint8_t(fetch(1)); a = ea(b, ss); if (a.kind == 3) return false; v = get(a, ss); d = ea(b & 0x80 ? 0x40 : uint8_t(fetch(1)), sd); return d.kind != 3 && d.kind != 2; };
+    auto pair = [&](int ss, int sd, Ea& a, uint32_t& v, Ea& d, bool compare = false) { const uint8_t b = uint8_t(fetch(1)); a = ea(b, ss); if (a.kind == 3) return false; v = get(a, ss); d = ea(b & 0x80 ? 0x40 : uint8_t(fetch(1)), sd); return d.kind != 3 && (d.kind != 2 || compare); };
     auto one = [&](int sz, Ea& d) { d = ea(uint8_t(fetch(1)), sz); return d.kind != 3; }; Ea a, d; uint32_t v = 0;
     auto basic = [&](int o, uint32_t q, const Ea& to, int sz) { if (o == 3) { nz(q, sz); put(to, q, sz); return; } const uint32_t r = alu(o, get(to, sz), q, sz); if (o != 2) put(to, r, sz); };
     auto list = [&](const Ea&, uint8_t mode, uint16_t regs, bool toMemory, int sz) {
@@ -78,12 +78,12 @@ H16::Stop H16::step() {
         if (dec || inc) setReg(n, p); return true; };
     const int group = op >> 4;
     if (group <= 7 && k == 3) return bad();
-    if (group == 0) { if (!pair(s, s, a, v, d)) return bad(); basic((op >> 2) & 3, v, d, s); return Stop::None; }
+    if (group == 0) { if (!pair(s, s, a, v, d, (op & 12) == 8)) return bad(); basic((op >> 2) & 3, v, d, s); return Stop::None; }
     if (group == 1) { const int o = (op >> 2) & 3; if (o == 1) { if (!one(s, d)) return bad(); put(d, 0, s); sr = uint16_t((sr & ~(N | V | C)) | Z); return Stop::None; } v = sx(fetch(1), 1); if (!one(s, d)) return bad(); basic(o, v, d, s); return Stop::None; }
     if (group == 2) { const uint8_t b = uint8_t(fetch(1)); basic((op >> 2) & 3, reg(b >> 4) & mask(s), { 1, b & 15, 0 }, s); return Stop::None; }
     if (group == 3) { const uint8_t b = uint8_t(fetch(1)); const int o = (op >> 2) & 3; basic(o, o >= 2 && b & 8 ? uint32_t((b & 15) - 16) : b & 15u, { 1, b >> 4, 0 }, s); return Stop::None; }
     if (group == 4) {                                                                            // the source is extended to 32 bits; only CMPS sets flags
-        if (!pair(s, 4, a, v, d)) return bad(); v = sx(v, s); const int o = (op >> 2) & 3; const uint16_t keep = sr; if (o == 3) put(d, v, 4); else { const uint32_t r = alu(o, get(d, 4), v, 4); if (o != 2) { put(d, r, 4); sr = keep; } } return Stop::None; }
+        if (!pair(s, 4, a, v, d, (op & 12) == 8)) return bad(); v = sx(v, s); const int o = (op >> 2) & 3; const uint16_t keep = sr; if (o == 3) put(d, v, 4); else { const uint32_t r = alu(o, get(d, 4), v, 4); if (o != 2) { put(d, r, 4); sr = keep; } } return Stop::None; }
     if (group == 5) {
         if (op < 0x58) { if (!pair(s, s, a, v, d)) return bad(); put(d, alu(op & 4 ? 1 : 0, get(d, s), v, s, true), s); return Stop::None; }
         if (!one(s, d)) return bad(); if (op < 0x5C) nz(get(d, s), s); else { nz(reg(0), s); put(d, reg(0), s); } return Stop::None; }
@@ -120,12 +120,15 @@ H16::Stop H16::step() {
         case 0xD3: { const int n = int(fetch(1)) & 15; setReg(15, reg(n)); v = pop(4); setReg(n, v); break; }
         case 0xD4: {                                                                             // BFEXT: bits are counted from the most significant one
             const uint8_t b = uint8_t(fetch(1)); const int at = int(reg(b >> 4) & 31); int n = int(reg(b & 15) & 15); if (!n) n = 16; if (!pair(4, 2, a, v, d)) return bad(); if (at + n > 32) return no("a bit field that leaves its long word is not supported"); v = v << at >> (32 - n); sr = uint16_t((sr & ~(N | Z | V | C)) | (v >> (n - 1) & 1 ? N : 0) | (v ? 0 : Z)); put(d, v, 2); break; }
-        case 0xD5: case 0xD6: case 0xD7: return no("this bit field instruction is not supported");
+        case 0xD5: {                                                                             // BFINS: a right-aligned word goes into the field
+            const uint8_t b = uint8_t(fetch(1)); const int at = int(reg(b >> 4) & 31); int n = int(reg(b & 15) & 15); if (!n) n = 16; if (!pair(2, 4, a, v, d)) return bad(); if (at + n > 32) return no("a bit field that leaves its long word is not supported");
+            const uint32_t field = ((1u << n) - 1) << (32 - at - n), x = v << (32 - at - n) & field; sr = uint16_t((sr & ~(N | Z | V | C)) | (v >> (n - 1) & 1 ? N : 0) | (x ? 0 : Z)); put(d, (get(d, 4) & ~field) | x, 4); break; }
+        case 0xD6: case 0xD7: return no("this bit field instruction is not supported");
         case 0xE0: case 0xE1: { const int sz = op & 1 ? 4 : 2; if (!pair(sz, sz, a, v, d) || d.kind != 0) return bad(); for (int i = 0; i < sz; ++i) store(d.a + uint32_t(2 * i), v >> 8 * (sz - 1 - i), 1); break; }
         case 0xE2: case 0xE3: { const int sz = op & 1 ? 4 : 2; const uint8_t b = uint8_t(fetch(1)); a = ea(b, sz); if (a.kind != 0) return bad(); v = 0; for (int i = 0; i < sz; ++i) v = v << 8 | load(a.a + uint32_t(2 * i), 1); d = ea(b & 0x80 ? 0x40 : uint8_t(fetch(1)), sz); if (d.kind > 1) return bad(); put(d, v, sz); break; }
         case 0xE4: case 0xE5: case 0xE6: case 0xE7: case 0xE8: case 0xE9: {
-            uint8_t to = 0; if (op < 0xE8) { v = fetch(1); to = uint8_t(op & 2 ? v : reg(int(v) & 15)); } const uint16_t regs = op & 1 ? uint16_t(fetch(2)) : uint16_t(0); uint32_t r[16]; for (int i = 0; i < 15; ++i) r[i] = reg(i);
-            if (op < 0xE8) { setReg(15, reg(15) - 2); store(reg(15), gbnr, 1); gbnr = to; } else { gbnr = uint8_t(load(reg(15), 1)); setReg(15, reg(15) + 2); } for (int i = 0; i < 15; ++i) if ((regs >> i) & 1) setReg(i, r[i]); break; }
+            uint8_t to = 0; if (op < 0xE8) { v = fetch(1); to = uint8_t(op & 2 ? v : reg(int(v) & 15)); } const uint16_t regs = op & 1 ? uint16_t(fetch(2)) : uint16_t(0); uint32_t r[16]; for (int i = 0; i < 16; ++i) r[i] = read(regAddress(i), 4);
+            if (op < 0xE8) { setReg(15, reg(15) - 2); store(reg(15), gbnr, 1); gbnr = to; } else { gbnr = uint8_t(load(reg(15), 1)); setReg(15, reg(15) + 2); } for (int i = 0; i < 16; ++i) if ((regs >> i) & 1) write(regAddress(i), r[i], 4); break; }
         case 0xEA: case 0xEB: { const int sz = op & 1 ? 4 : 2; if (!one(sz, d)) return bad(); v = get(d, sz); v = (v << 4 * sz | v >> 4 * sz) & mask(sz); nz(v, sz); put(d, v, sz); break; }
         case 0xEC: if (!one(1, d)) return bad(); v = get(d, 1); nz(v, 1); put(d, v | 0x80, 1); break;
         case 0xEE: case 0xEF: {
@@ -141,10 +144,10 @@ H16::Stop H16::step() {
         case 0xF5: if (pending < 0) { message = "SLEEP"; return Stop::Sleep; } break;
         case 0xF8: case 0xF9: case 0xFA: case 0xFB: case 0xFC: {
             const int c = int(fetch(1)), sz = c == 0x01 || c == 0x80 || c == 0x81 ? 1 : c == 0x20 || c == 0xA0 ? 2 : 4; const int word = c == 0x20 ? 1 : sz; if (!one(word, d)) return bad();
-            auto value = [&]() -> uint32_t { switch (c) { case 0x01: return vbnr; case 0x20: return sr & 0xFF; case 0x40: return cbnr; case 0x41: return bsp; case 0x80: return bmr; case 0x81: return gbnr; case 0xA0: return sr; case 0xC0: return ebr; case 0xC1: return rbr; case 0xC2: return usp; case 0xC3: return ibr; default: return 0; } };
+            auto value = [&]() -> uint32_t { switch (c) { case 0x01: return vbnr; case 0x20: return sr & 0xFF; case 0x40: return cbnr; case 0x41: return bsp; case 0x80: return bmr; case 0x81: return gbnr; case 0xA0: return sr; case 0xC0: return ebr; case 0xC1: return rbr; case 0xC2: return read(regAddress(15), 4); case 0xC3: return ibr; default: return 0; } };
             if (op == 0xFC) { put(d, value(), word); break; } v = get(d, word); if (op != 0xFB) { const uint32_t w = value(); v = op == 0xF8 ? w & v : op == 0xF9 ? w | v : w ^ v; }
             switch (c) { case 0x01: vbnr = uint8_t(v); break; case 0x20: sr = uint16_t((sr & 0xFF00) | (v & 0xFF)); break; case 0x40: cbnr = v; break; case 0x41: bsp = v; break; case 0x80: bmr = uint8_t(v); break; case 0x81: gbnr = uint8_t(v); break; case 0xA0: sr = uint16_t(v); break;
-                case 0xC0: ebr = v & kA; break; case 0xC1: rbr = v & kA; break; case 0xC2: usp = v; break; case 0xC3: ibr = v & kA; break; default: return bad(); }
+                case 0xC0: ebr = v & kA; break; case 0xC1: rbr = v & kA; break; case 0xC2: write(regAddress(15), v, 4); break; case 0xC3: ibr = v & kA; break; default: return bad(); }
             break; }
         case 0xFD: case 0xFE: return no("ring register banks are not supported");
         default: return bad();

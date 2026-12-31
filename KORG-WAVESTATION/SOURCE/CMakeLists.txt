@@ -11,7 +11,7 @@ endif()
 option(WS_PLUGIN "Build the VST3 (downloads JUCE)" ON)
 option(WS_SANITIZE "Address and undefined behaviour sanitizers (tests)" OFF)
 
-add_library(wscore STATIC core/Generated.cpp core/Model.cpp core/SysEx.cpp core/Waves.cpp core/Roms.cpp core/WaveScan.cpp core/SrFirmware.cpp core/Effects.cpp core/Engine.cpp core/Control.cpp core/FrontPanel.cpp)
+add_library(wscore STATIC core/Generated.cpp core/Model.cpp core/SysEx.cpp core/Waves.cpp core/Roms.cpp core/WaveScan.cpp core/SrFirmware.cpp core/ParamChange.cpp core/Effects.cpp core/Engine.cpp core/Control.cpp core/FrontPanel.cpp)
 target_include_directories(wscore PUBLIC core)
 if(MSVC)
     target_compile_options(wscore PRIVATE /W3 /fp:fast /utf-8)
@@ -25,7 +25,7 @@ if(WS_SANITIZE)
 endif()
 
 enable_testing()
-set(WS_TESTS hashes fields effects-codec sequences sysex roms pitch-and-gain block-independence envelopes filter vector wave-sequencing voices converter analog-inputs all-effects robustness silent-without-pcm firmware-tools sr-directory sr-firmware firmware-laws wave-scan wave-scan-rejects factory-rules factory-library control-layer front-panel speed)
+set(WS_TESTS hashes processor expansion-roms ram3-files fields effects-codec sequences sysex roms pitch-and-gain block-independence envelopes filter vector wave-sequencing voices converter analog-inputs all-effects robustness silent-without-pcm firmware-tools parameter-changes sr-directory sr-firmware firmware-laws wave-scan wave-scan-rejects factory-rules factory-library control-layer front-panel speed)
 add_library(wstools STATIC tools/FirmwareAnalysis.cpp tools/LibraryCheck.cpp tools/H16.cpp third_party/mame/h16dasm.cpp)   # development only, not in the plug-in
 target_include_directories(wstools PUBLIC tools PRIVATE third_party/mame)
 target_link_libraries(wstools PUBLIC wscore)

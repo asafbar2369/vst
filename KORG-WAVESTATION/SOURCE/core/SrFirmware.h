@@ -24,6 +24,13 @@ WaveScan resolveSrPcm(const SrDirectory&, const std::vector<RomFile>& chips, con
 // "blocks 0=814.ic1.lo+817.ic4.lo.h|1=..." -> 16 bit big-endian samples, addressed like the TG88
 bool assembleBlocks(const std::vector<RomFile>&, const std::string& spec, std::vector<uint8_t>& out, std::string& error);
 
+// The expansion waves of the EX (ws3p7, ws3p8, ws3p9 / ws4p0: waves 397..515) describe themselves: ws3p7 and ws3p8 are 8 bit blocks, ws4p0 / ws3p9 are
+// the high and low bytes of a 16 bit block that begins with a header and ends with the wave, zone and sample tables, the same tables as in the SR
+// firmware but in little-endian words. The key zones of the single-cycle waves come from a system ROM (EX v3.19 or SR v1.15). The result is only
+// Verified if the loops of the directory close in the samples, and close less well one sample to either side.
+WaveScan scanExpansion(const RomManager&);
+bool assembleCard(const std::vector<RomFile>&, std::vector<uint8_t>& out, std::string& error);
+
 struct SrBanks { int banks = 0; std::string error; };
 // Copies ROM4..ROM11 out of the two verified chips.
 SrBanks importSrBanks(Library&, const RomManager&);

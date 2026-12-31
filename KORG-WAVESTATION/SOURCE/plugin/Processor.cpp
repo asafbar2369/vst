@@ -105,14 +105,18 @@ String WsProcessor::importSysexFile(const File& f, int target) {
 }
 String WsProcessor::exportSysexBank(const File& f, int b) { const auto d = control.exportBank(b); return f.replaceWithData(d.data(), d.size()) ? f.getFileName() + ": " + ws::kBankNames[b] + " written, " + String(d.size()) + " bytes\n" : f.getFileName() + ": cannot write\n"; }
 String WsProcessor::loadRomFolder(const File& f) {
-    std::lock_guard g(scanLock); stopScan(); scanNote.clear(); String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
+    std::lock_guard g(scanLock); stopScan(); scanNote.clear(); scanKey.clear(); String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
     if (const int n = control.importRomBanks(false)) r << n << " factory banks (ROM4-ROM11) read from the SR firmware\n";
     romPath = f.getFullPathName(); if (r.isEmpty()) r = "No ROM files found\n"; const auto map = (f.isDirectory() ? f : f.getParentDirectory()).getChildFile("wavemap.csv"); if (map.existsAsFile()) r << loadWaveMapFile(map); else if (const auto key = String(ws::scanKey(control.roms)); key.isNotEmpty()) {
         scanFolder = map.getParentDirectory(); scanKey = key; const auto old = scanFolder.getChildFile("wavemap-report.txt").loadFileAsString();
         if (old.contains(key)) scanNote = old + "This result is from an earlier analysis of the same ROMs. Delete wavemap-report.txt to repeat it.\n";
         else { scanNote = "Working out the wave directory from the ROMs...\n"; scanner = std::thread([this, roms = control.roms] { scanResult = ws::scanWaves(roms, "SR", "SR waves", &scanStop); if (!scanStop) scanDone = true; }); }
         r << scanNote;
-    } else if (!control.roms.loaded().empty()) r << "The wave map is worked out automatically once the two SR firmware ROMs and the four SR wave ROMs are all present. Until then there is no sound from ROMs.\n";
+    }
+    if (!map.existsAsFile()) if (const auto o = control.loadExpansion(); o.verdict == ws::WaveScan::Verdict::Verified) {     // also while the complete set is being analysed: it takes over when it is ready
+        scanNote << "EX expansion ROMs: " << control.waveSet()->loaded << " waves (" << ws::kFirstWave + 365 << " to " << ws::kInput1Wave - 1 << ") from their own directory.\n" << String(o.report()) << "\n"; r << scanNote << "The 365 basic waves are in other ROMs; what needs them stays silent.\n"; return r;
+    }
+    if (scanKey.isEmpty() && !map.existsAsFile() && !control.roms.loaded().empty()) r << "The wave map is worked out automatically once the two SR firmware ROMs and the four SR wave ROMs are all present. Until then there is no sound from ROMs.\n";
     return r;
 }
 void WsProcessor::finishScan(const ws::WaveScan& o, const File& folder, const String& key) {

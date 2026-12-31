@@ -1,5 +1,6 @@
 // Core tests. No Korg data is involved; every signal and program comes from Fixtures.h.
 #include "LibraryCheck.h"
+#include "H16.h"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -201,7 +202,34 @@ static void converter() {
     Rig x(48000, true); const auto o = x.run(1, { { 0, 0x90, 93, 100 } }); double a[2][2]{}; const double f = freq(o[0], 48000, 12000, 44000); for (size_t i = 12000; i < 44000; ++i) for (size_t c = 0; c < 2; ++c) { a[c][0] += o[c][i] * std::cos(6.283185307179586 * f * double(i) / 48000); a[c][1] += o[c][i] * std::sin(6.283185307179586 * f * double(i) / 48000); }
     const double lag = std::remainder(std::atan2(a[0][1], a[0][0]) - std::atan2(a[1][1], a[1][0]), 6.283185307179586) / 6.283185307179586 / f; CHECKI(std::abs(lag - 0.25 / 31250) < 2e-7, str(lag * 1e6));
 }
+// Short hand-assembled programs for the processor of the analysis tool; the encodings and results are from Hitachi's manual.
+static void processor() {
+    auto cpu = [](std::vector<uint8_t> code) { MemoryRegion m; m.name = "test"; m.base = 0xC00000; m.data.assign(4096, 0); const uint8_t v[] = { 0, 0, 0x30, 0, 0, 0xC0, 1, 0 }; std::copy(std::begin(v), std::end(v), m.data.begin()); std::copy(code.begin(), code.end(), m.data.begin() + 256); return std::make_unique<H16>(m); };
+    { auto c = cpu({ 0x3E, 0x17, 0x3E, 0x2B, 0xEE, 0x00, 0x41, 0x42, 0x0C, 0x42, 0x77, 0, 0, 0x10, 0 });          // MOV.L #7,R1  MOV.L #-5,R2  MULXS.B R1,R2  MOV.B R2,@1000
+      CHECK(c->pc == 0xC00100); CHECK(c->run(4) == H16::Stop::Steps); CHECK((c->reg(2) & 0xFFFF) == 0xFFDD); CHECK(c->read(0x1000, 1) == 0xDD); }
+    { auto c = cpu({ 0x3E, 0x04, 0x3E, 0x34, 0x3E, 0x55, 0x3E, 0x6F, 0xD5, 0x03, 0x45, 0x46 }); c->run(5); CHECKI(c->reg(6) == 0xF5FFFFFFu, std::to_string(c->reg(6))); }   // BFINS: 4 bits from bit 4 become 5
+    { auto c = cpu({ 0xF8, 0xA0, 0x72, 0xDF, 0xFF, 0x3E, 0x17, 0xE7, 0x03, 0x80, 0x02, 0x3E, 0x11, 0x0E, 0x41, 0x6F, 0x0E, 0x5F, 0x44, 0xE8 });          // user mode: every global bank has its own stack pointer
+      c->run(1); c->setReg(15, 0x2000); c->run(2); CHECK(c->gbnr == 3); const uint32_t sp = c->reg(15); CHECK(c->reg(1) == 7); c->run(2); CHECK(c->reg(15) == sp - 4); CHECK(c->read(sp - 4, 4) == 1);
+      c->run(1); CHECK(c->reg(4) == 1 && c->reg(15) == sp); c->run(1); CHECK(c->gbnr == 0); CHECK(c->reg(1) == 7); CHECK(c->reg(15) == 0x2000); }
+}
+namespace ws { struct EngineProbe {
+    static std::vector<int> notes(const Engine& e) { std::vector<int> v; for (auto& c : e.chip) if (c.group >= 0) v.push_back(e.group[size_t(c.group)].note); std::sort(v.begin(), v.end()); return v; }
+    static int random(Engine& e) { return e.nextRandom(); }
+    static float rampAmount(const Engine& e) { for (auto& x : e.group) if (x.on) return x.v[0].rampAmt; return 0; }
+}; }
 static void voices() {
+    // 32 voices in two queues: a new note takes the voice released longest ago, then the oldest one that only the pedal holds, then the oldest
+    { Rig x; x.v(0, wf::AegRate4, 90); x.go(); auto ev = [&](int st, int a, int b) { x.s.engine.midi(uint8_t(st), uint8_t(a), uint8_t(b)); }; auto has = [&](int n) { const auto v = EngineProbe::notes(x.s.engine); return std::find(v.begin(), v.end(), n) != v.end(); };
+      for (int i = 0; i < 32; ++i) { ev(0x90, 40 + i, 100); x.run(0.004); } CHECK(x.s.engine.activeVoices() == 32); ev(0x80, 50, 0); x.run(0.004); ev(0x80, 45, 0); x.run(0.004); CHECK(x.s.engine.activeVoices() == 32);
+      ev(0x90, 90, 100); x.run(0.004); CHECK(!has(50) && has(45) && has(40)); ev(0x90, 91, 100); x.run(0.004); CHECK(!has(45) && has(40));
+      ev(0xB0, 64, 127); ev(0x80, 60, 0); x.run(0.004); CHECK(has(60)); ev(0x90, 92, 100); x.run(0.004); CHECK(!has(60) && has(40)); ev(0x90, 93, 100); x.run(0.004); CHECK(!has(40) && has(41)); CHECK(x.s.engine.activeVoices() == 32); }
+    // on the bus PATCH a wave without an output takes no voice
+    { Rig x; x.g(pf::NumWaves, 2); x.part(ppf::Output, 105); for (int k = 0; k < 4; ++k) x.v(k, wf::Output, k == 1 || k == 3 ? 0 : 1); x.go(); x.run(0.02, { { 0, 0x90, 60, 100 } }); CHECKI(x.s.engine.activeVoices() == 3, std::to_string(x.s.engine.activeVoices()));
+      x.part(ppf::Output, 50); x.go(); x.s.engine.allNotesOff(true); x.run(0.05); x.run(0.02, { { 0, 0x90, 60, 100 } }); CHECK(x.s.engine.activeVoices() == 4); }
+    // the random source comes back after 64897 draws (the period of that register from its start value), without a preferred sign
+    { Rig x; const int first = EngineProbe::random(x.s.engine); CHECKI(first == int8_t(0xAA), std::to_string(first)); std::vector<int> v; for (int i = 0; i < 129794; ++i) v.push_back(EngineProbe::random(x.s.engine)); CHECK(std::equal(v.begin(), v.begin() + 64897, v.begin() + 64897)); double m = 0; for (int i = 0; i < 64897; ++i) m += v[size_t(i)]; CHECK(std::abs(m / 64897) < 1); CHECK(!std::equal(v.begin(), v.begin() + 1000, v.begin() + 21632)); }
+    // stored LFO slopes survive an edit of something else and are renewed when their own values change
+    { uint8_t a[kPatchSize], b[kPatchSize]; initPatch(a); auto* w = waveBlock(a, 0); w[74] = 1; w[75] = 2; w[76] = 3; w[77] = 4; std::copy_n(a, kPatchSize, b); refreshDerived(b, a); CHECK(std::equal(a, a + kPatchSize, b)); waveBlock(b, 0)[7] ^= 5; refreshDerived(b, a); CHECK(waveBlock(b, 0)[75] != 2 || waveBlock(b, 0)[76] != 3); }
     { Rig x; x.g(pf::NumWaves, 2); x.go(); std::vector<MidiEvent> e; for (int i = 0; i < 20; ++i) e.push_back({ i * 200, 0x90, uint8_t(40 + i), 100 }); int hi = 0; x.run(0.5, e, 64, [&](int) { hi = std::max(hi, x.s.engine.activeVoices()); }); CHECKI(hi == 32, std::to_string(hi)); x.s.engine.allNotesOff(true); x.run(0.1); CHECK(x.s.engine.activeVoices() == 0); }
     { Rig x; setPartModes(partBlock(x.perf, 0), 3, 1, 2); x.go(); auto o = x.run(1.5, { { 0, 0x90, 69, 100 }, { 24000, 0x90, 81, 100 }, { 48000, 0x80, 81, 0 } }); CHECK(x.s.engine.activeVoices() == 1); CHECK(std::abs(freq(o[0], 48000, 30000, 47000) / 880 - 1) < 0.001); CHECK(std::abs(freq(o[0], 48000, 52000, 71000) / 440 - 1) < 0.001); }   // unison falls back to the held key
     { Rig x; x.part(ppf::LoKey, 60); x.part(ppf::HiVel, 100); x.go(); CHECK(rms(x.run(0.2, { { 0, 0x90, 59, 90 } })[0], 0, 9600) == 0); CHECK(rms(x.run(0.2, { { 0, 0x90, 60, 101 } })[0], 0, 9600) == 0); CHECK(rms(x.run(0.2, { { 0, 0x90, 60, 100 } })[0], 4800, 9600) > 0.01); }
@@ -284,6 +312,18 @@ static void srDirectory() {
     { auto f = fixture::sr(0); std::mt19937 r(5); for (auto& c : f.chips) for (auto& b : c.data) b = uint8_t(r()); const auto o = resolveSrPcm(readSrDirectory(f.fw), f.chips); CHECK(o.verdict != WaveScan::Verdict::Verified && o.map.empty()); }   // noise: nothing may be claimed
     { auto f = fixture::sr(0); f.fw.data[0x40034] = 9; CHECK(!readSrDirectory(f.fw).valid); }
 }
+static void parameterChanges() {
+    Control c; std::vector<uint8_t> reply; int accepted = 0; auto send = [&](int n, const std::string& v) { std::vector<uint8_t> m = { 0xF0, 0x42, 0x30, 0x28, uint8_t(n < 380 ? 0x41 : n < 407 ? 0x42 : 0x43), uint8_t(n & 127), uint8_t(n >> 7) }; for (char ch : v) m.push_back(uint8_t(ch)); m.push_back(0); m.push_back(0xF7); return c.handleIncomingSysex(m, reply); };
+    auto w = [&](int k, int f) { return getRaw(waveBlock(c.patch(), k), kWaveFields[size_t(f)]); }; auto g = [&](int f) { return getRaw(c.patch(), kPatchFields[size_t(f)]); }; auto part = [&](int k, int f) { return getRaw(partBlock(c.performance(), k), kPartFields[size_t(f)]); };
+    CHECK(send(3, "Test\x7FName") && getName(c.performance()) == "Test Name" && send(59, "A PATCH") && getName(c.patch()) == "A PATCH");
+    CHECK(send(56, "3") && send(57, "10") && send(58, "7") && send(61, "88") && send(68, "-20") && send(70, "1500") && partBank(partBlock(c.performance(), 2)) == wireBankToSlot(10) && partBlock(c.performance(), 2)[1] == 7 && part(2, ppf::Level) == 88 && part(2, ppf::Detune) == -20 && part(2, ppf::Delay) == 1500);
+    CHECK(send(79, "2") && send(93, "61") && send(127, "3") && send(128, "1") && send(133, "7") && send(144, "-33") && send(124, "12") && w(2, wf::Cutoff) == 61 && w(2, wf::Lfo1Shape) == 0x83 && w(2, wf::Lfo1RateSrc) == 7 && w(2, wf::Lfo2RateAmt) == -33 && w(2, wf::KeyAegR) == 12);
+    CHECK(send(162, "403") && send(164, "55") && send(167, "100") && send(373, "1") && patchWaveNumber(c.patch(), 2) == 403 && w(2, wf::Level) == 55 && w(2, wf::Slope) == 50 && (w(2, wf::Output) & 8)); CHECK(send(411, "500") && patchWaveNumber(c.patch(), 2) == 500);
+    CHECK(send(193, "4") && send(195, "254") && send(196, "0") && send(194, "50") && g(pf::MixX4) == 254 && g(pf::MixY4) == 0 && g(pf::MixRate4) == 50 && formatValue(Disp::MixY, 0) == "+127"); CHECK(send(77, "4") && patchWaves(c.patch()) == 4 && send(77, "2") && patchWaves(c.patch()) == 2);
+    CHECK(send(258, "12") && send(260, "5") && c.effects().fx[0].type == 12 && c.effects().mix3 == 5 && send(42, "-10") && c.globals.masterTuneCents == -10); CHECK(!send(93, "xx") && !send(500, "1") && !send(451, "1") && !send(58, "99"));
+    std::mt19937 r(3); for (int n = 0; n < 600; ++n) for (int k = 0; k < 4; ++k) accepted += send(n, std::to_string(int(r() % 700) - 200)); std::vector<uint8_t> z = { 0xF0, 0x42, 0x30, 0x28, 0x41, 5, 0xF7 }; c.handleIncomingSysex(z, reply); CHECK(accepted > 400);   // nothing out of range gets in
+    for (int k = 0; k < 4; ++k) for (auto& f : kWaveFields) { const int v = getRaw(waveBlock(c.patch(), k), f); CHECKI(v >= f.lo && v <= f.hi, f.id); }
+}
 static void srFirmware() {   // runs only where the user's own firmware has been supplied
     RomManager m; firmwareFolder(m); bool have = false; for (auto& s : m.status()) have = have || (s.set == "SR" && s.complete()); if (!have) { std::printf("    skipped: no SR firmware in ROMS/Firmware\n"); skipped = true; return; }
     const auto im = m.image("SR"); const auto d = readSrDirectory(im); CHECKI(d.valid, d.error); for (auto& c : d.checks) { std::printf("    %s: %s\n", c.name.c_str(), c.detail.c_str()); } CHECK(d.zones.size() == 1029 + 264 * 9);
@@ -307,8 +347,38 @@ static void waveScanRejects() {
     { auto f = fixture::rom(3); std::mt19937 r(5); for (auto& c : f.chips) for (auto& b : c.data) b = uint8_t(r()); const auto o = scanWaves(f.fw, f.chips); CHECK(o.verdict == WaveScan::Verdict::NotFound); }
     { RomManager m; const auto o = scanWaves(m, "SR", "SR waves"); CHECK(o.verdict == WaveScan::Verdict::NotFound && o.map.empty()); }
 }
+// Four made-up expansion ROMs with the header, tables and block layout of the real ones; the signals are sums of two sines.
+static std::array<std::vector<uint8_t>, 4> cardFixture() {
+    constexpr int N = 0x80000; std::vector<int> x(size_t(3 * N), 0); std::vector<std::array<int, 3>> smp; std::vector<int> offsets; std::mt19937 r(11); int at[3] = { 40, 40, 200 };
+    for (int w = 0; w < 100; ++w) { const int b = w % 3, period = 40 + int(r() % 160), lead = 100 + int(r() % 900), n = period * 3, st = b * N + at[b]; for (int i = 0; i < lead + n + 2; ++i) x[size_t(st + i)] = int(12000 * std::sin(6.283185307179586 * (i % period) / period) + 6000 * std::sin(6.283185307179586 * 3 * (i % period) / period + 1)); smp.push_back({ st, st + lead, st + lead + n }); at[b] += lead + n + 60; offsets.push_back(period); }
+    auto put = [&](int a, int v) { x[size_t(2 * N + a)] = int16_t(v); }; auto put32 = [&](int a, uint32_t v) { put(a, int(v & 0xFFFF)); put(a + 1, int(v >> 16)); }; auto bytes = [&](int a, int lo, int hi) { put(a, (lo & 255) | hi << 8); };
+    const int waves = 0x70000, zones = waves + 119 * 7, samples = zones + 100 * 5; bytes(0, 'K', 'O'); bytes(1, 'R', 'G'); put32(8, uint32_t(2 * N + waves)); put(10, 119); put(11, 89); put32(16, uint32_t(2 * N + zones)); put(18, 100); put32(20, uint32_t(2 * N + samples));
+    for (int w = 0; w < 119; ++w) { const int a = waves + 7 * w; put(a, w < 89 ? w : 0); bytes(a + 1, w >= 89, w < 88 ? 1 : 12); if (w >= 89) bytes(a + 1, 1, 0); for (int k = 0; k < 5; ++k) bytes(a + 2 + k, k ? ' ' : 'T', k ? ' ' : 'A' + w % 26); }
+    for (int z = 0; z < 100; ++z) { const double root = 69 + 12 * std::log2(31250.0 / offsets[size_t(z)] / 440); const int key = int(std::ceil(root)), off = int(std::lround((key - root) * 128)); put(zones + 5 * z, z); bytes(zones + 5 * z + 1, z < 88 ? 127 : 20 + z, 5); bytes(zones + 5 * z + 2, 0, key); put(zones + 5 * z + 3, 0); put(zones + 5 * z + 4, 0);
+        const int a = samples + 7 * z; bytes(a, off >> 8, off & 255); put32(a + 1, uint32_t(smp[size_t(z)][0])); put32(a + 3, uint32_t(smp[size_t(z)][1]) | 1u << 26); put32(a + 5, uint32_t(smp[size_t(z)][2])); }
+    std::array<std::vector<uint8_t>, 4> o; for (auto& v : o) v.resize(N); for (int i = 0; i < N; ++i) { o[0][size_t(i)] = uint8_t(x[size_t(i)] >> 8); o[1][size_t(i)] = uint8_t(x[size_t(N + i)] >> 8); o[2][size_t(i)] = uint8_t(x[size_t(2 * N + i)]); o[3][size_t(i)] = uint8_t(x[size_t(2 * N + i)] >> 8); }
+    return o;
+}
+static void expansionRoms() {
+    const char* names[4] = { "ws3p7.bin", "ws3p8.bin", "ws3p9.bin", "ws4p0.bin" }; const auto good = cardFixture(); auto scan = [&](const std::array<std::vector<uint8_t>, 4>& c, int skip = -1) { RomManager m; for (int k = 0; k < 4; ++k) if (k != skip) m.add(names[k], c[size_t(k)]); return std::pair(scanExpansion(m), m); };
+    { const auto [o, m] = scan(good); CHECKI(o.verdict == WaveScan::Verdict::Verified, o.report()); CHECK(o.map.size() == 100); std::vector<std::string> e; const auto parsed = parseWaveMap(o.csv()); const auto w = buildFromMap(m.loaded(), parsed.entries, e); CHECKI(w->loaded == 89 && e.empty(), std::to_string(w->loaded)); CHECK(w->waves[396].zones.empty() && w->waves[397].zones.size() == 1 && w->waves[485].zones.size() == 12);
+      bool noCycles = false; for (auto& c : o.checks) noCycles = noCycles || (c.name == "single cycles" && !c.ok); CHECK(noCycles);
+      for (int n : { 397, 398, 399, 420 }) { const auto& q = w->samples[size_t(w->waves[size_t(n)].zones[0].sample)]; const double p = 31250 / (440 * std::exp2((q.root - 69) / 12)); CHECKI(std::abs((q.loopEnd - q.loopStart) / p - 3) < 0.003, str((q.loopEnd - q.loopStart) / p)); } }
+    for (int k = 0; k < 4; ++k) CHECK(scan(good, k).first.verdict == WaveScan::Verdict::NotFound);
+    { auto c = good; std::swap(c[0], c[1]); CHECK(scan(c).first.verdict != WaveScan::Verdict::Verified); }                       // the two 8 bit chips exchanged
+    { auto c = good; std::swap(c[2], c[3]); CHECK(scan(c).first.verdict != WaveScan::Verdict::Verified); }                       // the bytes of the 16 bit block exchanged
+    { auto c = good; for (int k = 0; k < 2; ++k) std::rotate(c[size_t(k)].begin(), c[size_t(k)].begin() + 1, c[size_t(k)].end()); CHECK(scan(c).first.verdict != WaveScan::Verdict::Verified); }   // one sample off
+    { std::mt19937 r(3); for (int t = 0; t < 12; ++t) { auto c = good; for (int k = 0; k < 4000; ++k) c[size_t(2 + r() % 2)][0x70000 + r() % 2100] = uint8_t(r()); CHECK(scan(c).first.verdict != WaveScan::Verdict::Verified); } }         // garbage in the tables
+}
+// Several files for RAM3: one gets the slot, the next goes to the card slot, no more; nothing is overwritten.
+static void ram3Files() {
+    std::mt19937 r(21); std::vector<NamedData> f; auto bank = [&](const char* name) { auto l = std::make_unique<Library>(); fixture::randomBank(r, *l, 0); for (auto& p : l->bank[0].perf) setPartPatch(partBlock(p, 0), 0, 3); auto a = dumpAllPatches(*l, 0), b = dumpAllPerformances(*l, 0), c = dumpWaveSequences(*l, 0); a.insert(a.end(), b.begin(), b.end()); a.insert(a.end(), c.begin(), c.end()); f.push_back({ name, a }); return l; };
+    const auto ex = bank("FACTORY3.SYX"), ad = bank("WSADRAM3.SYX"), sr = bank("RAM3_SR.syx"), one = bank("ram1.syx"); auto lib = std::make_unique<Library>(); const auto rep = importLibrary(*lib, f); CHECK(rep.size() == 4);
+    auto name = [](const Bank& b) { return std::string(reinterpret_cast<const char*>(b.perf[7]), 16); }; CHECK(name(lib->bank[0]) == name(one->bank[0])); CHECK(!lib->bank[1].present); CHECK(name(lib->bank[2]) == name(sr->bank[0])); CHECK(name(lib->bank[kCardBank]) == name(ex->bank[0])); CHECK(partBank(partBlock(lib->bank[2].perf[0], 0)) == 2 && partBank(partBlock(lib->bank[kCardBank].perf[0], 0)) == kCardBank);
+    int skipped = 0; for (auto& x : rep) skipped += x.report.skipped; CHECK(skipped == 1);
+}
 int main(int argc, char** argv) {
-    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
+    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "parameter-changes", parameterChanges }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "processor", processor }, { "expansion-roms", expansionRoms }, { "ram3-files", ram3Files }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
     bool ran = false; for (auto& [n, f] : t) if (argc < 2 || std::string(argv[1]) == n) { const int before = fails; std::printf("%s\n", n); std::fflush(stdout); f(); if (fails != before) std::printf("  -> %d failed\n", fails - before); ran = true; }
     std::printf("%d checks, %d failed\n", checks, fails); return fails || !ran ? 1 : skipped && argc > 1 ? 77 : 0;
 }

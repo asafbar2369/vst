@@ -25,6 +25,6 @@ private:
     Ea ea(uint8_t byte, int size); uint32_t get(const Ea&, int size); void put(const Ea&, uint32_t v, int size); bool cond(int c) const;
     uint32_t alu(int op, uint32_t d, uint32_t s, int size, bool x = false); void nz(uint32_t v, int size); uint32_t shift(int type, uint32_t v, int count, int size);
     void push(uint32_t v, int size), trap(int vector); uint32_t pop(int size); Stop step(); Stop fail(Stop, const std::string&); uint32_t branch(int size);
-    std::vector<uint8_t> mem; uint32_t romBase = 0, romEnd = 0, ssp = 0, usp = 0, instruction = 0; int pending = -1, pendingLevel = 0;
+    std::vector<uint8_t> mem; uint32_t romBase = 0, romEnd = 0, ssp = 0, instruction = 0; int pending = -1, pendingLevel = 0;
 };
 }

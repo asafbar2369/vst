@@ -77,6 +77,12 @@ double seamOf(const float* x, int l, int e) {
     return (d3(-3) + d3(-2) + d3(-1)) / 3 / (in + 20 + a * 1e-4);        // 20: rounding to 8 bits
 }
 }
+static void addZones(WaveScan& o, const SrDirectory& dir) {
+    for (auto& z : dir.zones) {
+        MapEntry m; m.wave = z.wave; m.rom = o.rom; m.offset = 2 * z.start; m.length = z.end - z.start + (z.loop ? 0 : 1); if (z.loop) { m.loopStart = z.loopStart - z.start; m.loopEnd = m.length; }
+        m.root = z.root; m.hiKey = z.hiKey; m.fixed = z.fixed; m.level = z.level; m.cutoff = z.cutoff; o.map.push_back(m); o.rootSource.push_back(2);
+    }
+}
 WaveScan resolveSrPcm(const SrDirectory& dir, const std::vector<RomFile>& chips, const std::atomic<bool>* stop) {
     WaveScan o; o.checks = dir.checks; o.names = dir.names; if (!dir.valid) { o.checks.push_back({ "directory", false, dir.error }); return o; }
     if (chips.size() != 4 || std::any_of(chips.begin(), chips.end(), [](auto& c) { return c.data.size() != size_t(2 * N); })) { o.checks.push_back({ "chips", false, "four wave ROMs of 1 MB are needed" }); return o; }
@@ -137,11 +143,77 @@ WaveScan resolveSrPcm(const SrDirectory& dir, const std::vector<RomFile>& chips,
     o.checks.push_back({ "low bits", true, text("found for %d of 6 blocks (share of quiet passages made smoother, %s)%s", extended, low.c_str(), extended < 2 ? "; the rest of the ROM is not understood, so these waves have 8 bits" : "") });
     o.rom = spec; o.format = "s16be"; o.layout.push_back(spec);
     std::vector<uint8_t> d; std::string e; if (!assembleBlocks(chips, spec, d, e)) { o.checks.push_back({ "assembly", false, e }); return o; }
-    for (auto& z : dir.zones) {
-        MapEntry m; m.wave = z.wave; m.rom = spec; m.offset = 2 * z.start; m.length = z.end - z.start + (z.loop ? 0 : 1); if (z.loop) { m.loopStart = z.loopStart - z.start; m.loopEnd = m.length; }
-        m.root = z.root; m.hiKey = z.hiKey; m.fixed = z.fixed; m.level = z.level; m.cutoff = z.cutoff; o.map.push_back(m); o.rootSource.push_back(2);
-    }
+    addZones(o, dir);
     o.verdict = WaveScan::Verdict::Verified; return o;
+}
+
+// ---------------------------------------------------------------------------------------------- expansion waves of the EX
+static constexpr const char* kCardChip[4] = { "ws3p7.bin", "ws3p8.bin", "ws3p9.bin", "ws4p0.bin" };
+static constexpr int kCardBlock[3] = { 6, 5, 7 };                      // block of the card -> block of the SR's address space
+static const RomFile* cardChip(const std::vector<RomFile>& files, int k) { for (auto& f : files) if (f.info ? std::string(f.info->part) == kCardChip[k] : f.name == kCardChip[k]) if (f.data.size() == size_t(N)) return &f; return nullptr; }
+bool assembleCard(const std::vector<RomFile>& files, std::vector<uint8_t>& out, std::string& error) {
+    const RomFile* c[4]; for (int k = 0; k < 4; ++k) if (!(c[k] = cardChip(files, k))) { error = std::string("ROM ") + kCardChip[k] + " not loaded"; return false; }
+    out.assign(size_t(16 * N), 0);
+    for (int i = 0; i < N; ++i) { for (int b = 0; b < 2; ++b) out[size_t(2 * (kCardBlock[b] * N + i))] = c[b]->data[size_t(i)]; uint8_t* p = &out[size_t(2 * (kCardBlock[2] * N + i))]; p[0] = c[3]->data[size_t(i)]; p[1] = c[2]->data[size_t(i)]; }
+    return true;
+}
+// Nine records of 14 bytes in a system ROM: highest key, root, place and length of the nine octave steps of a single-cycle wave. Found by its own structure.
+static int findCycleTable(const MemoryRegion& m) {
+    auto u16 = [&](size_t a) { return m.data[a] << 8 | m.data[a + 1]; };
+    for (size_t a = 0; a + size_t(14 * kCycleCount) <= m.data.size(); a += 1) {
+        if (u16(a + 12) != 512 || u16(a + 10) != 0) continue; bool ok = true;
+        for (size_t k = 1; k < size_t(kCycleCount) && ok; ++k) { const size_t q = a + 14 * k; ok = u16(q + 10) > u16(q - 4) + u16(q - 2) && u16(q + 10) <= u16(q - 4) + u16(q - 2) + 2 && m.data[q + 2] > m.data[q - 12] && u16(q + 12) >= 16; }
+        if (ok) return int(a);
+    }
+    return -1;
+}
+WaveScan scanExpansion(const RomManager& roms) {
+    WaveScan o; o.rom = "card"; o.format = "s16be"; std::vector<uint8_t> pcm; std::string error; auto check = [&](const char* name, bool ok, const std::string& t) { o.checks.push_back({ name, ok, t }); return ok; };
+    if (!assembleCard(roms.loaded(), pcm, error)) { check("chips", false, error); return o; }
+    const size_t base = size_t(2 * kCardBlock[2] * N); auto word = [&](int a) { return a >= 0 && a < N ? pcm[base + size_t(2 * a)] << 8 | pcm[base + size_t(2 * a) + 1] : 0; }; auto byte = [&](int a, int i) { const int w = word(a + i / 2); return i & 1 ? w >> 8 : w & 255; };
+    auto pointer = [&](int a) { const int64_t p = int64_t(word(a)) | int64_t(word(a + 1)) << 16; return p >= 2 * N && p < 3 * N ? int(p - 2 * N) : -1; };
+    const int waves = pointer(8), count = word(10), cycles = word(11), zones = pointer(16), numZones = word(18), samples = pointer(20);
+    if (!check("header", byte(0, 0) == 'K' && byte(0, 1) == 'O' && byte(0, 2) == 'R' && byte(0, 3) == 'G' && waves >= 0 && zones >= waves + 7 * count && samples >= zones + 5 * numZones && cycles <= count && count == kInput1Wave - kFirstWave - 365, text("%d waves, %d of them single cycles, %d zones", count, count - cycles, numZones))) return o;
+    // the generated waves have no zones of their own
+    MemoryRegion sys; int table = -1; for (const char* set : { "SR", "EX v3.19" }) if (table < 0) for (const auto& q : roms.status()) if (q.set == set && q.complete()) { sys = roms.image(set); table = findCycleTable(sys); }
+    SrDirectory d; int bad = 0; double cents = 0; int tuned = 0;
+    for (int w = 0; w < count; ++w) {
+        const int r = waves + 7 * w, wave = kFirstWave + 365 + w, kind = byte(r, 2); std::string n; for (int k = 4; k < 14; ++k) { const int c = byte(r, k); n += c >= 32 && c < 127 ? char(c) : ' '; } while (!n.empty() && n.back() == ' ') n.pop_back(); d.names[wave] = n; if ((kind == 1) != (w >= cycles)) ++bad;
+        for (int k = 0; k < (w >= cycles ? table >= 0 ? kCycleCount : 0 : byte(r, 3)); ++k) {
+            SrZone z; z.wave = wave; int fine, root, offset = 0;
+            if (w >= cycles) { const uint8_t* q = &sys.data[size_t(table + 14 * k)]; z.cycle = z.loop = true; z.start = z.loopStart = (w - cycles) * kCycleStride + (q[10] << 8 | q[11]); z.end = z.start + (q[12] << 8 | q[13]); z.hiKey = q[2]; fine = int8_t(q[4]); root = q[5]; z.level = float(centsTo128(int8_t(q[6]))); z.cutoff = float(centsTo128(int8_t(q[7])) * 256); }
+            else {
+                const int zi = word(r) + k, q = zones + 5 * zi, s = samples + 7 * word(q); if (zi >= numZones || s + 7 > N) { ++bad; continue; } offset = int16_t(byte(s, 0) << 8 | byte(s, 1)); auto at = [&](int i) { return int(word(s + i) | word(s + i + 1) << 16); };
+                z.start = at(1); z.loop = at(3) >> 26 & 1; z.loopStart = at(3) & 0x3FFFFFF; z.end = at(5); z.hiKey = byte(q, 2); fine = int8_t(byte(q, 4)); root = byte(q, 5); z.level = float(centsTo128(int8_t(byte(q, 6)))); z.cutoff = float(centsTo128(int8_t(byte(q, 7))) * 256);
+            }
+            const int b = z.start / N; if (z.start < 0 || b > 2 || z.end <= z.start || z.end > (b + 1) * N || (z.loop && (z.loopStart < z.start || z.loopStart >= z.end))) { ++bad; continue; }
+            const int move = (kCardBlock[b] - b) * N; z.start += move; z.loopStart += move; z.end += move; z.fixed = root & 128; z.root = (z.fixed ? 60 : root) - (centsTo128(fine) + offset) / 128.0;
+            if (z.loop && !z.fixed) { const double p = kEngineRate / (440 * std::exp2((z.root - 69) / 12)), n2 = (z.end - z.loopStart) / p; if (n2 > 0.5 && n2 < 6) { ++tuned; cents += 1200 * std::abs(std::log2(n2 / std::max(1.0, std::round(n2)))); } }
+            d.zones.push_back(z);
+        }
+    }
+    check("directory", !bad, text("%zu zones, %d outside the ROMs", d.zones.size(), bad));
+    check("tuning", tuned > 20 && cents / std::max(1, tuned) < 5, text("%d loops of one to five cycles agree with their root notes within %.2f cents on average", tuned, tuned ? cents / tuned : 0));
+    if (table < 0) check("single cycles", false, "the key zones of the single-cycle waves are in the system ROMs (EX v3.19 or SR v1.15), which are not loaded");
+    // the samples: what precedes the loop start has to be what precedes the loop end
+    auto at = [&](int i) { return double(int16_t(pcm[size_t(2 * i)] << 8 | pcm[size_t(2 * i) + 1])); }; std::vector<double> fit[3]; int closed = 0, loops = 0, exact = 0, whole = 0, records = 0, words = 0; std::vector<int> seen;
+    for (auto& z : d.zones) if (z.loop && std::find(seen.begin(), seen.end(), z.loopStart) == seen.end()) {
+        seen.push_back(z.loopStart); if (z.cycle) { ++loops; closed += at(z.end) == at(z.loopStart); continue; }
+        if (z.end + 1 < 8 * N) { ++records; const bool e = at(z.end) == at(z.loopStart) && at(z.end + 1) == at(z.loopStart + 1); exact += e; words += e && z.start / N == kCardBlock[2]; whole += !e && z.loopStart == z.start; }
+        const int n = std::min({ 24, z.loopStart - z.start, z.end - z.loopStart }); if (n < 12) continue; double c[3]; bool ok = true;
+        for (int k = 0; k < 3; ++k) { double a = 0, b = 0, aa = 0, bb = 0, ab = 0; for (int i = 1; i <= n; ++i) { const double u = at(z.loopStart - i), v = at(std::min(8 * N - 1, z.end + k - 1 - i)); a += u; b += v; aa += u * u; bb += v * v; ab += u * v; } const double q = (aa - a * a / n) * (bb - b * b / n); if (q <= 0) { ok = false; break; } c[k] = (ab - a * b / n) / std::sqrt(q); }
+        if (ok) for (int k = 0; k < 3; ++k) fit[k].push_back(c[k]);
+    }
+    double med[3]{}; for (int k = 0; k < 3; ++k) if (!fit[k].empty()) { std::nth_element(fit[k].begin(), fit[k].begin() + long(fit[k].size() / 2), fit[k].end()); med[k] = fit[k][fit[k].size() / 2]; }
+    check("loops", fit[1].size() > 50 && med[1] > 0.98 && med[1] > med[0] + 0.01 && med[1] > med[2] + 0.01, text("%zu sample loops: correlation before start and end %.4f (one sample earlier %.4f, later %.4f)", fit[1].size(), med[1], med[0], med[2]));
+    check("loop ends", records > 50 && exact * 10 >= records * 9, text("%d of %d loops go on after their end with exactly the two samples of their start, %d of them in all 16 bits; of the others %d repeat a whole sample", exact, records, words, whole));
+    if (table >= 0) check("cycles", loops > 200 && closed * 100 >= loops * 95, text("%d of %d single cycles return to their first sample", closed, loops));
+    if (const auto sr = readSrDirectory(roms.image("SR")); sr.valid) {
+        size_t n = 0, same = 0; auto key = [](const SrZone& z) { return std::tuple(z.wave, z.hiKey, z.start, z.loopStart, z.end, z.loop, z.fixed, z.root, z.level, z.cutoff); }; std::vector<decltype(key(SrZone{}))> mine; for (auto& z : d.zones) mine.push_back(key(z)); std::sort(mine.begin(), mine.end());
+        for (auto& z : sr.zones) if (z.wave >= kFirstWave + 365) { ++n; same += std::binary_search(mine.begin(), mine.end(), key(z)); } check("SR firmware", n == same && n == mine.size(), text("%zu of %zu zones are the same in the tables of the SR", same, n));
+    }
+    o.names = d.names; o.layout.push_back("card: ws3p7 = 8 bit block at 300000, ws3p8 = 8 bit block at 280000, ws4p0 / ws3p9 = high / low bytes of the 16 bit block at 380000 (sample addresses of the SR)"); addZones(o, d);
+    bool pass = true, cyclesOnly = true; for (auto& c : o.checks) if (!c.ok) { pass = false; cyclesOnly = cyclesOnly && c.name == "single cycles"; } o.verdict = pass || cyclesOnly ? WaveScan::Verdict::Verified : WaveScan::Verdict::Partial; return o;
 }
 
 // ---------------------------------------------------------------------------------------------- factory banks

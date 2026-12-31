@@ -13,6 +13,7 @@ static double median(std::vector<double> v) { if (v.empty()) return 0; const aut
 // ---------------------------------------------------------------------------------------------- encoding
 bool assembleRom(const std::vector<RomFile>& files, const std::string& spec, Bytes& out, std::string& error) {
     if (spec.rfind("blocks ", 0) == 0) return assembleBlocks(files, spec, out, error);
+    if (spec == "card") return assembleCard(files, out, error);
     auto join = [&](const std::string& s, Bytes& d) {
         for (size_t p = 0; p <= s.size();) { const size_t q = std::min(s.find('+', p), s.size()); const auto n = s.substr(p, q - p); const RomFile* r = nullptr; for (auto& f : files) if (f.name == n || (f.info && n == f.info->part) || f.sha1 == n) r = &f;
             if (!r) { error = "ROM " + n + " not loaded"; return false; } d.insert(d.end(), r->data.begin(), r->data.end()); p = q + 1; }

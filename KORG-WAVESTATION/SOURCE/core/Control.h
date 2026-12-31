@@ -3,6 +3,7 @@
 #pragma once
 #include "Engine.h"
 #include "Roms.h"
+#include "WaveScan.h"
 #include "SysEx.h"
 #include <atomic>
 #include <deque>
@@ -68,8 +69,10 @@ public:
     bool protectInternal = false, protectCard = false; bool writable(int bank) const;
     // ---- data exchange
     SysexReport importSysex(std::span<const uint8_t>, int targetBank = -1); std::vector<FileReport> importLibrary(std::vector<NamedData>); int importRomBanks(bool onlyMissing); std::vector<uint8_t> exportBank(int bank) const;   // ROM banks: from the verified SR firmware
+    bool parameterChange(int number, const std::string& value);   // functions 41h to 43h
     bool handleIncomingSysex(std::span<const uint8_t> msg, std::vector<uint8_t>& reply);   // live MIDI
-    RomManager roms; void loadWaveMap(const std::string& csv, std::vector<std::string>& errors); void setWaveSet(std::shared_ptr<const WaveSet>); std::shared_ptr<const WaveSet> waveSet() const { return waves; }
+    RomManager roms; WaveScan loadExpansion();                                             // the expansion waves of the EX, if their four ROMs are loaded and pass every check
+    void loadWaveMap(const std::string& csv, std::vector<std::string>& errors); void setWaveSet(std::shared_ptr<const WaveSet>); std::shared_ptr<const WaveSet> waveSet() const { return waves; }
     std::map<int, std::string> waveNames; std::string nameOfWave(int number) const;
     // ---- library services
     std::vector<Item> list(ItemKind, int bank = -1) const; std::vector<Item> search(const std::string& text, std::optional<ItemKind> = {}, bool favouritesOnly = false, const std::string& category = {}) const;
@@ -82,7 +85,7 @@ public:
     mutable std::recursive_mutex lock;                       // control side only; the audio thread never takes it
 private:
     void sendPerf(); void sendPatch(); void sendLibrary(); void touchPatch();
-    std::unique_ptr<Library> lib; std::array<uint8_t, kPerfSize> perf{}; std::array<uint8_t, kPatchSize> patchBuf{}; int curBank = 0, curNum = 0, pBank = 0, pNum = 0; bool perfDirty = false, patchDirty = false, cmp = false; int seenSelects = 0;
+    std::unique_ptr<Library> lib; std::array<uint8_t, kPerfSize> perf{}; std::array<uint8_t, kPatchSize> patchBuf{}; int pcPart = 0, pcWave = 0, pcPoint = 0; int curBank = 0, curNum = 0, pBank = 0, pNum = 0; bool perfDirty = false, patchDirty = false, cmp = false; int seenSelects = 0;
     std::shared_ptr<const WaveSet> waves; std::set<ItemId> favourites; std::map<ItemId, std::string> category;
 };
 }

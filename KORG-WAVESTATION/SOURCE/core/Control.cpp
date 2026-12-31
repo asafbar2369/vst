@@ -56,7 +56,7 @@ void Control::setPart(int p, int b, int n) { std::lock_guard g(lock); setPartPat
 void Control::setPartModes(int p, int a, int b, int c) { std::lock_guard g(lock); ws::setPartModes(partBlock(perf.data(), p), a, b, c); perfDirty = true; sendPerf(); }
 FxConfig Control::effects() const { std::lock_guard g(lock); FxConfig c; decodeFx(perf.data() + kFxOffset, c); return c; }
 void Control::setEffects(const FxConfig& c) { std::lock_guard g(lock); encodeFx(c, perf.data() + kFxOffset); perfDirty = true; sendPerf(); }
-void Control::touchPatch() { refreshDerived(patchBuf.data()); patchDirty = true; sendPatch(); }
+void Control::touchPatch() { refreshDerived(patchBuf.data(), lib->bank[pBank].patch[pNum]); patchDirty = true; sendPatch(); }
 void Control::setPatchField(int f, int v) { std::lock_guard g(lock); setRaw(patchBuf.data(), kPatchFields[size_t(f)], v); touchPatch(); }
 void Control::setWaveField(int w, int f, int v) { std::lock_guard g(lock); setRaw(waveBlock(patchBuf.data(), w), kWaveFields[size_t(f)], v); touchPatch(); }
 void Control::setWaveNumber(int w, int n) { std::lock_guard g(lock); setPatchWaveNumber(patchBuf.data(), w, n); touchPatch(); }
@@ -83,9 +83,12 @@ int Control::importRomBanks(bool onlyMissing) {
     if (n) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return n;
 }
 std::vector<uint8_t> Control::exportBank(int b) const { std::lock_guard g(lock); return dumpBank(*lib, b, globals.basicChannel); }
-bool Control::handleIncomingSysex(std::span<const uint8_t> m, std::vector<uint8_t>& reply) { std::lock_guard g(lock); reply = answerRequest(*lib, m, globals.basicChannel); if (!reply.empty()) return true; if (protectInternal) return false; return importSysex(m).changed(); }
+bool Control::handleIncomingSysex(std::span<const uint8_t> m, std::vector<uint8_t>& reply) { std::lock_guard g(lock); reply = answerRequest(*lib, m, globals.basicChannel); if (!reply.empty()) return true;
+    if (m.size() >= 8 && m[0] == 0xF0 && m[1] == 0x42 && (m[2] & 0xF0) == 0x30 && m[3] == 0x28 && m[4] >= 0x41 && m[4] <= 0x43) { std::string v; for (size_t i = 7; i < m.size() && v.size() < 16 && m[i] && m[i] != 0xF7; ++i) v += char(m[i]); return parameterChange(m[5] | m[6] << 7, v); }
+    if (protectInternal) return false; return importSysex(m).changed(); }
 void Control::setWaveSet(std::shared_ptr<const WaveSet> w) { std::lock_guard g(lock); waves = std::move(w); link.send({ Command::SetWaves, 0, 0, 0, new WavePayload(waves) }); }
 void Control::loadWaveMap(const std::string& csv, std::vector<std::string>& errors) { auto m = parseWaveMap(csv); errors = m.errors; auto s = buildFromMap(roms.loaded(), m.entries, errors); if (s->loaded) { std::lock_guard g(lock); waveNames = m.names; setWaveSet(s); } else errors.push_back("no wave was decoded; the current wave memory is unchanged"); }
+WaveScan Control::loadExpansion() { auto o = scanExpansion(roms); if (o.verdict == WaveScan::Verdict::Verified) { std::vector<std::string> e; loadWaveMap(o.csv(), e); for (auto& t : e) o.checks.push_back({ "loading", false, t }); } return o; }
 std::string Control::nameOfWave(int n) const { const auto it = waveNames.find(n); return it != waveNames.end() ? it->second : waveName(n); }
 void Control::poll() { std::lock_guard g(lock); link.collect(); const int s = link.selects.load(); if (s != seenSelects) { seenSelects = s; const int b = link.bank.load(), n = link.number.load(); if (b != curBank || n != curNum) { curBank = b; curNum = n; std::copy_n(lib->bank[b].perf[n], kPerfSize, perf.begin()); perfDirty = cmp = false; } } }
 

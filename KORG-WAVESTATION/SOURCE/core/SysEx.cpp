@@ -72,14 +72,24 @@ int rebaseBank(Bank& b, int from, int to) {
     for (auto& p : b.patch) for (int w = 0; w < 4; ++w) if (patchWaveBank(p, w) == from) { setPatchWaveBank(p, w, to); const int nw = patchWaves(p); n += patchWaveNumber(p, w) < kFirstWave && (nw == 2 ? w == 0 || w == 2 : w < nw); }
     return n;
 }
+// 0: not a file for RAM3; else the order in which several of them get the slot. The SR came with a bank of its own, the EX with FACTORY3, the A/D with WSADRAM3.
+static int ram3Rank(std::string name, int from) {
+    if (from < 0 || from > 1) return 0; for (auto& c : name) c = char(std::toupper(uint8_t(c))); const bool ex = name.find("FACTORY3") != std::string::npos; if (!ex && name.find("RAM3") == std::string::npos) return 0;
+    return ex ? 2 : name.find("WSAD") != std::string::npos ? 3 : 1;
+}
 std::vector<FileReport> importLibrary(Library& lib, std::vector<NamedData> files) {
-    std::vector<FileReport> out; std::vector<int> from; for (auto& f : files) from.push_back(completeBank(f.data));
-    for (int pass = 0; pass < 2; ++pass) for (size_t i = 0; i < files.size(); ++i) {
-        if ((from[i] >= 3) != (pass == 0)) continue;
-        FileReport r{ files[i].name, {} }; std::string up = r.name; for (auto& c : up) c = char(std::toupper(uint8_t(c))); const int target = from[i] >= 0 && from[i] < 2 && up.find("RAM3") != std::string::npos ? 2 : -1; bool copy = false;
-        if (from[i] >= 0 && from[i] < 3) { auto t = std::make_unique<Library>(); importSysex(*t, files[i].data); auto& k = t->bank[from[i]]; int at = from[i];
-            for (int b = 3; b < kCardBank && !copy; ++b) if (auto& x = lib.bank[b]; x.present) { rebaseBank(k, at, b); at = b; copy = !std::memcmp(k.perf, x.perf, sizeof x.perf) && !std::memcmp(k.patch, x.patch, sizeof x.patch) && !std::memcmp(k.ws, x.ws, sizeof x.ws); if (copy) { r.report.skipped = true; r.report.log.push_back(std::string("the same bank as ") + kBankNames[b] + ", which is loaded already; skipped"); } } }
-        if (!copy) r.report = importSysex(lib, files[i].data, target);
+    struct Job { size_t i; int from, rank; }; std::vector<Job> jobs; std::vector<FileReport> out; std::string holder;
+    for (size_t i = 0; i < files.size(); ++i) { const int from = completeBank(files[i].data); jobs.push_back({ i, from, from >= 3 ? -1 : ram3Rank(files[i].name, from) }); }
+    std::stable_sort(jobs.begin(), jobs.end(), [](auto& a, auto& b) { return a.rank < b.rank; });                                // the ROM banks first, then RAM1 and RAM2, then RAM3
+    for (auto& [i, from, rank] : jobs) {
+        FileReport r{ files[i].name, {} }; int target = rank > 0 ? 2 : -1; bool skip = false;
+        if (from >= 0 && from < 3) { auto t = std::make_unique<Library>(); importSysex(*t, files[i].data); auto& k = t->bank[from]; int at = from;
+            for (int b = 3; b < kCardBank && !skip; ++b) if (auto& x = lib.bank[b]; x.present) { rebaseBank(k, at, b); at = b; skip = !std::memcmp(k.perf, x.perf, sizeof x.perf) && !std::memcmp(k.patch, x.patch, sizeof x.patch) && !std::memcmp(k.ws, x.ws, sizeof x.ws); if (skip) { r.report.skipped = true; r.report.log.push_back(std::string("the same bank as ") + kBankNames[b] + ", which is loaded already; skipped"); } } }
+        if (!skip && rank > 0 && !holder.empty()) {                                                                                // a second bank for RAM3: into the card slot if that is free, never over the first
+            if (lib.bank[kCardBank].present) { skip = r.report.skipped = true; r.report.log.push_back("RAM3 holds " + holder + " and the CARD bank is in use; not imported. Import this file alone to choose its bank"); }
+            else { target = kCardBank; r.report = importSysex(lib, files[i].data, target); r.report.rebased += rebaseBank(lib.bank[kCardBank], 2, kCardBank); r.report.log.push_back("RAM3 holds " + holder + "; this bank went to the CARD slot"); out.push_back(std::move(r)); continue; }
+        }
+        if (!skip) { r.report = importSysex(lib, files[i].data, target); if (rank > 0) holder = files[i].name; }
         out.push_back(std::move(r));
     }
     return out;

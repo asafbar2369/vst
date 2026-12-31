@@ -1,4 +1,9 @@
-// ws_firmware <folder with ROM files> [set] [start address, hex] [lines]
+// ws_firmware <folder with ROM files> [set] [start address, hex] [lines]      identification, wave names, disassembly
+// ws_firmware <folder with ROM files> [set] --run [steps] [address=value ...]    executes the firmware from reset on the H16 interpreter and lists what
+//     it touches outside ROM; address=value (hex) makes reads of a missing chip's status register give that value
+#include "H16.h"
+#include <algorithm>
+#include <cstring>
 #include "FirmwareAnalysis.h"
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +23,14 @@ int main(int argc, char** argv) {
     }
     const auto fw = m.inspectFirmware(set); for (auto& n : fw.notes) std::printf("%s: %s\n", set.c_str(), n.c_str()); if (!fw.valid) return 1;
     const auto image = m.image(set); std::printf("\n%s: SSP %08x, PC %08x\n", set.c_str(), fw.initialSp, fw.initialPc);
+    if (argc > 3 && !std::strcmp(argv[3], "--run")) {
+        ws::H16 cpu(image); cpu.reset(); const uint64_t n = argc > 4 ? std::strtoull(argv[4], nullptr, 10) : 1000000; for (int i = 5; i < argc; ++i) if (const char* q = std::strchr(argv[i], '=')) cpu.force[uint32_t(std::strtoul(argv[i], nullptr, 16))] = uint32_t(std::strtoul(q + 1, nullptr, 16));
+        const auto r = cpu.run(n); static const char* const why[] = { "running", "step limit", "sleep", "illegal instruction", "instruction not covered", "endless loop" };
+        std::printf("%llu instructions, stopped at %06X: %s %s\n", static_cast<unsigned long long>(cpu.steps), cpu.pc, why[int(r)], cpu.message.c_str());
+        // neighbouring addresses with the same kind of use are one line; RAM shows up as long runs that are written and read
+        uint32_t from = 0, last = 0, rd = 0, wr = 0, pc = 0; bool open = false; auto flush = [&] { if (open) std::printf("%06X-%06X  %8u reads %8u writes  first from %06X\n", from, last, rd, wr, pc); open = false; };
+        for (auto& [at, x] : cpu.io) { if (open && at > last + 16) flush(); if (!open) { from = at; rd = wr = 0; pc = x.firstPc; open = true; } last = at + uint32_t(std::max(x.size, 1)) - 1; rd += x.reads; wr += x.writes; } flush(); return 0;
+    }
     const auto code = ws::disassemble(image, argc > 3 ? uint32_t(std::strtoul(argv[3], nullptr, 16)) : fw.initialPc & 0xFFFFFF, argc > 4 ? std::atoi(argv[4]) : 200);
     for (auto& l : code) std::printf("%06X  %s\n", l.address, l.text.c_str());
     std::printf("\nAddresses used outside the ROM\n"); for (auto& [a, n] : ws::outsideReferences(image, code)) std::printf("%06X  %d\n", a, n);

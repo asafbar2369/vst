@@ -43,28 +43,32 @@ public:
     void render(float* const* out4, const float* const* in2, int n);
     float bend() const { return channel[size_t(uiChannel())].bend; } float wheel() const { return channel[size_t(uiChannel())].wheel; } int uiChannel() const { return g.midiMode >= MidiMode::Multi ? g.basicChannel : 0; }
     uint32_t heldKeys(int word) const { uint32_t m = 0; for (const auto& c : channel) for (int i = 0; i < 32; ++i) if (c.held[size_t(word * 32 + i)]) m |= 1u << i; return m; }
-    int activeVoices() const { return voiceCount; }
+    int activeVoices() const;
     struct Display { float x = 0, y = 0; int step = -1; };
     Display display() const { return disp; }
 private:
-    struct Params { std::array<int16_t, pf::Count> g; std::array<std::array<int16_t, wf::Count>, 4> w; std::array<int16_t, 4> num, bank; };
+    struct Params { std::array<int16_t, pf::Count> g; std::array<std::array<int16_t, wf::Count>, 4> w; std::array<int16_t, 4> num, bank; std::array<uint16_t, 7> mixTicks; std::array<std::array<float, 2>, 4> mixStep, lfoStep; };
     struct Channel { float wheel = 0, at = 0, bend = 0, volume = 1, pedal = 0, midi1 = 0, midi2 = 0, jx = 0, jy = 0; bool sustain = false; int bankLsb = 0; std::array<uint8_t, 128> held{}; std::array<float, 128> poly{}; std::array<uint32_t, 128> order{}; };
     struct Slot { uint8_t perf[kPerfSize]{}; int bank = 0, num = 0; bool on = true; float level = 1; };
     struct Env { int stage = 0; float level = 0, from = 0, to = 0, phase = 0, step = 0; float rate[5]{}; };   // stages 0..2, 3 sustain, 4 release, 5 done
-    struct Lfo { float phase = 0, depth = 0, value = 0, rnd = 0; int delay = 0, fade = 0, fadeLen = 1; };
+    struct Lfo { float inc = 0, phase = 0, depth = 0, value = 0, rnd = 0; int delay = 0, fade = 0; };
     struct Osc { const Sample* s = nullptr; double pos = 0; double inc = 0; float gain = 1, semis = 0; int input = 0; bool done = true, fixed = false; float level = 0, cutoff = 0; };
     struct Voice {
-        bool on = false; Osc osc, old; float fade = 1, fadeInc = 0;                         // crossfade from old to osc
+        bool on = false, stolen = false; int hw = 0; float kill = 1; Osc osc, old; float fade = 1, fadeInc = 0;                         // crossfade from old to osc
         bool isSeq = false; int seqBank = 0, seq = 0, step = 0, dir = 1, loops = 0; double stepLeft = 0; bool seqEnd = false, dynamic = false; int oscStep = -1;
         Env amp, eg; Lfo lfo[2]; float ramp = 0, rampStep = 0, rampAmt = 0, slope = 0; float gain = 0, gainFrom = 0, gainTo = 0, pitch = 60, pitchFrom = 60, pitchTo = 60;   // stepped from slow tick to slow tick
-        float ampOut = 0, ampTarget = 0, ampStep = 0, cut = 1, cutTarget = 1, cutStep = 0;                                        // the chip's ramps
+        float detune = 0, ampOut = 0, ampTarget = 0, ampStep = 0, cut = 1, cutTarget = 1, cutStep = 0;                                        // the chip's ramps
         float f[4]{}, fx1 = 0, hp = 0, pole = 2; float busGain[4]{}, busTarget[4]{};
     };
+    struct Chip { uint32_t stamp = 0; int group = -1, wave = 0; bool active = false, pedal = false; float phase[2]{}, rnd[2]{}; };                          // one of the 32 voices of the tone generator
     struct Group {
         bool on = false, held = false, dying = false, released = false, legato = false; int ch = 0, slotIx = 0, part = 0, note = 60, vel = 100; uint32_t age = 0;
-        float delay = 0, offDelay = -1, kill = 1, detune = 0; Params p; int patchBank = 0, patchNum = 0;
+        float delay = 0, offDelay = -1, kill = 1; Params p; int patchBank = 0, patchNum = 0;
         bool fresh = true; int mixSeg = 0, mixCount = 0, mixLoops = 0; float mx = 0.5f, my = 0.5f, dx = 0, dy = 0, fx = 0.5f, fy = 0.5f; float mixGain[4] = { 1, 0, 0, 0 }; Voice v[4]; int waves = 1;   // mixSeg: 0..2 forward, 3..5 back, 6 release, -1 at rest
     };
+    // The operating system's random source: one 16-bit shift register for all voices that moves by one bit per draw, so successive values are related
+    int nextRandom() { rng = uint16_t(rng << 1 | ((rng >> 15 ^ rng >> 14 ^ rng >> 11 ^ rng >> 3) & 1)); return int8_t(rng >> 8); }
+    friend struct EngineProbe;                                  // tests: control values of the sounding voices
     const uint8_t* patchData(int bank, int num) const;
     void decode(const uint8_t* patch, Params&) const;
     void startNote(int slotIx, int ch, int note, int vel);
@@ -73,7 +77,7 @@ private:
     void setOsc(Group&, int w, Osc&, int waveNum, float semis, float gain);
     void startStep(Group&, int w, int step, float xfadeTicks);
     void tickSequence(Group&, int w, float dt);
-    void releaseGroup(Group&); void killGroup(Group&); void freeVoices(int needed);
+    void releaseGroup(Group&); void killGroup(Group&); void freeVoice(Group&, int w); void endVoice(Group&, int w); void takeVoice(Group&, int w); int index(const Group& x) const { return int(&x - group.data()); }
     void monoRelease(int slotIx, int ch, int note);
     int  pickHeld(const uint8_t* part, int ch) const;
     void begin(Group&); void fastTick(Group&, int w, bool start); void slowTick(Group&, int steps, bool start);
@@ -89,9 +93,9 @@ private:
     void loadFx(); void loadMultiset();
     float velocity(int v) const;
 
-    Library* lib = nullptr; const WaveSet* waves = nullptr; Globals g; Calibration cal; std::array<Channel, 16> channel; std::array<Slot, 16> slot; std::array<Group, 48> group;
+    Library* lib = nullptr; const WaveSet* waves = nullptr; Globals g; Calibration cal; std::array<Channel, 16> channel; std::array<Slot, 16> slot; std::array<Group, 64> group; std::array<Chip, kMaxVoices> chip;
     uint8_t editPatch[kPatchSize]{}; int editBank = -1, editNum = -1; EffectsUnit fx; int fxChannel = 0;
-    uint32_t clock = 0, rng = 22222; int voiceCount = 0, muteMask = 0, soloPart = -1, soloStep = -1; float lastVel = 0, lastKey = 0; int pcCount = 0; float bpm = 120, volume = 1; bool fxSwitch = false, fxToggle = false; double lfoClock = 0; float fastAt = 0, seqAt = 0; int fastCount = 0; bool busy = false; Display disp;
+    uint32_t clock = 0; uint16_t rng = 0x5555; int muteMask = 0, soloPart = -1, soloStep = -1; float lastVel = 0, lastKey = 0; int pcCount = 0; float bpm = 120, volume = 1; bool fxSwitch = false, fxToggle = false; float fastAt = 0, seqAt = 0; int fastCount = 0; bool busy = false; Display disp;
     float smoothVol = 1; std::array<float, 4097> poleTab; std::vector<float> interp;
 };
 

@@ -19,7 +19,7 @@ constexpr int kPerfSize = 181, kPatchSize = 426, kWsBlockSize = 8784, kFxBlockSi
 constexpr int kMultisetSize = 86, kMultisetBlockSize = 1377, kMtuneBlockSize = 145;
 
 enum class FT : uint8_t { U8, S8, U16, S16, U32 };
-enum class Disp : uint8_t { Num, Signed, OnOff, ModSrc, LfoShape, Loop, Repeats, Note, Bank, Wave, FxBus, Scale, PwRange, Slope, Mix, PlayMode, VoiceMode, KeyPrio, RampTime, NumWaves, RootKey };
+enum class Disp : uint8_t { Num, Signed, OnOff, ModSrc, LfoShape, Loop, Repeats, Note, Bank, Wave, FxBus, Scale, PwRange, Slope, Mix, MixY, PlayMode, VoiceMode, KeyPrio, RampTime, NumWaves, RootKey };
 struct Field { const char* id; const char* label; uint16_t off; FT type; int lo, hi; Disp disp; };
 
 int  getRaw(const uint8_t* d, const Field&);
@@ -49,7 +49,8 @@ int  patchWaveNumber(const uint8_t* patch, int w);         // < 32: wave sequenc
 void setPatchWaveNumber(uint8_t* patch, int w, int number);
 int  patchWaveBank(const uint8_t* patch, int w);           // 0..11 in kBankNames order
 void setPatchWaveBank(uint8_t* patch, int w, int bank);
-void refreshDerived(uint8_t* patch);                       // mix slopes / counts and LFO increments, as the OS stores them
+void refreshDerived(uint8_t* patch, const uint8_t* saved = nullptr);   // mix slopes / counts and LFO increments, as the OS stores them.
+    // With the saved patch only what depends on a changed value: some factory patches hold slopes that differ from their settings.
 
 // ---- performance
 namespace ppf { enum : int { Level, Output, LoKey, HiKey, LoVel, HiVel, Trans, Detune, Scale, ScaleKey, MidiChan, MidiProg, Sustain, Delay, Count }; }

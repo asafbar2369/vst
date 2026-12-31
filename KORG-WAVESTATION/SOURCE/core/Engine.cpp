@@ -20,9 +20,9 @@ Engine::Engine() {
     }
     for (auto& s : slot) initPerformance(s.perf);
 }
-void Engine::reset() { for (auto& x : group) x.on = false; voiceCount = 0; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = false; loadFx(); }
+void Engine::reset() { for (auto& x : group) x.on = false; chip = {}; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = false; loadFx(); }
 void Engine::setLibrary(Library* l) { lib = l; if (lib && g.midiMode >= MidiMode::Multi) { loadMultiset(); loadFx(); } }
-void Engine::setWaves(const WaveSet* w) { waves = w; for (auto& x : group) x.on = false; voiceCount = 0; }
+void Engine::setWaves(const WaveSet* w) { waves = w; for (auto& x : group) x.on = false; chip = {}; }
 void Engine::setGlobals(const Globals& n) {
     if (n == g) return;
     const bool mode = n.midiMode != g.midiMode || n.multiset != g.multiset || n.model != g.model; g = n;
@@ -54,7 +54,10 @@ void Engine::patchChanged(int b, int n) { if (lib) for (auto& x : group) if (x.o
 void Engine::decode(const uint8_t* p, Params& o) const {
     for (size_t i = 0; i < pf::Count; ++i) o.g[i] = int16_t(std::clamp(getRaw(p, kPatchFields[i]), kPatchFields[i].lo, kPatchFields[i].hi));
     for (int w = 0; w < 4; ++w) { const uint8_t* b = waveBlock(p, w); for (size_t i = 0; i < wf::Count; ++i) o.w[size_t(w)][i] = int16_t(std::clamp(getRaw(b, kWaveFields[i]), kWaveFields[i].lo, kWaveFields[i].hi)); o.num[size_t(w)] = int16_t(patchWaveNumber(p, w)); o.bank[size_t(w)] = int16_t(patchWaveBank(p, w)); }
-    if (o.g[pf::NumWaves] == 1) { o.w[1] = o.w[2]; o.num[1] = o.num[2]; o.bank[1] = o.bank[2]; }   // two oscillators: waves A and C
+    for (size_t i = 0; i < 7; ++i) o.mixTicks[i] = uint16_t(p[20 + 2 * i] << 8 | p[21 + 2 * i]);      // times and slopes, not the rates and amounts next to them: the OS uses what was stored with the patch
+    auto s32 = [&](int a) { return float(int32_t(uint32_t(p[a]) << 24 | uint32_t(p[a + 1]) << 16 | uint32_t(p[a + 2]) << 8 | p[a + 3])); };
+    for (int i = 0; i < 4; ++i) { o.mixStep[size_t(i)] = { s32(34 + 4 * i) / 4294967296.0f, s32(50 + 4 * i) / 4294967296.0f }; const int b = int(waveBlock(p, i) - p); o.lfoStep[size_t(i)] = { s32(b + 74) / 65536, s32(b + 78) / 65536 }; }
+    if (o.g[pf::NumWaves] == 1) { o.w[1] = o.w[2]; o.num[1] = o.num[2]; o.bank[1] = o.bank[2]; o.lfoStep[1] = o.lfoStep[2]; }   // two oscillators: waves A and C
 }
 
 // ---------------------------------------------------------------------------------------------- MIDI
@@ -135,7 +138,7 @@ void Engine::noteOff(int c, int note) {
     const int s = g.midiMode >= MidiMode::Multi ? c : 0; ch.held[size_t(note)] = 0; monoRelease(s, c, note);
     for (auto& x : group) if (x.on && !x.dying && x.ch == c && x.note == note && x.held) {
         x.held = false; const uint8_t* b = partBlock(slot[size_t(x.slotIx)].perf, x.part);
-        if (ch.sustain && b[15]) continue;
+        if (ch.sustain && b[15]) { for (auto& v : chip) if (v.group == index(x)) v.pedal = true; continue; }
         const float d = float(getRaw(b, kPartFields[ppf::Delay])) * 0.001f; if (d > 0) x.offDelay = d; else releaseGroup(x);
     }
 }
@@ -152,27 +155,29 @@ void Engine::monoRelease(int si, int c, int note) {
 }
 
 // ---------------------------------------------------------------------------------------------- voices
-void Engine::killGroup(Group& x) { if (!x.dying) { x.dying = true; voiceCount -= x.waves; } }
+void Engine::killGroup(Group& x) { x.dying = true; for (int w = 0; w < 4; ++w) endVoice(x, w); }
+// The operating system keeps its 32 voices in two queues. A released voice goes to the end of the free queue at once, while it still fades, and a new
+// note takes the head of it: what was released longest ago is cut first. With no free voice it takes the oldest one that only the pedal holds, then the oldest.
+void Engine::freeVoice(Group& x, int w) { for (auto& c : chip) if (c.active && c.group == index(x) && c.wave == w) { c.active = c.pedal = false; c.stamp = ++clock; } }
+void Engine::endVoice(Group& x, int w) { freeVoice(x, w); for (auto& c : chip) if (c.group == index(x) && c.wave == w) c.group = -1; }
+void Engine::takeVoice(Group& x, int w) {
+    auto rank = [](const Chip& c) { return std::pair(c.active ? c.pedal ? 1 : 2 : 0, c.stamp); }; Chip* best = &chip[0]; for (auto& c : chip) if (rank(c) < rank(*best)) best = &c;
+    if (best->group >= 0) { Group& o = group[size_t(best->group)]; const int ow = best->wave; o.v[ow].stolen = true; endVoice(o, ow); }
+    best->stamp = ++clock; best->group = index(x); best->wave = w; best->active = true; best->pedal = false; x.v[w].hw = int(best - &chip[0]);
+}
+int Engine::activeVoices() const { int n = 0; for (auto& c : chip) n += c.group >= 0; return n; }
 void Engine::releaseGroup(Group& x) {
     if (x.released) return;
-    x.released = true; if (x.fresh) return; if (x.waves > 1 && x.mixSeg < 0) mixSegment(x, 6);          // a mix envelope that still runs finishes first, repeats included
+    x.released = true; if (x.fresh) return; for (int w = 0; w < x.waves; ++w) freeVoice(x, w); if (x.waves > 1 && x.mixSeg < 0) mixSegment(x, 6);          // a mix envelope that still runs finishes first, repeats included
     for (int w = 0; w < x.waves; ++w) { auto& v = x.v[w]; const auto& q = x.p.w[size_t(w)]; for (Env* e : { &v.amp, &v.eg }) if (e->stage < 4) { e->stage = 4; e->from = e->level; e->to = e == &v.amp ? 0 : float(q[wf::EgLevel4]) / 99; e->phase = 0; e->step = e->rate[4]; } }
-}
-void Engine::freeVoices(int needed) {
-    while (voiceCount + needed > kMaxVoices) {       // released first, then the oldest: the hardware's order is not documented
-        Group* best = nullptr; for (auto& x : group) if (x.on && !x.dying && (!best || std::pair(!x.released, x.age) < std::pair(!best->released, best->age))) best = &x;
-        if (!best) break;
-        killGroup(*best);
-    }
 }
 void Engine::startPart(int si, int part, int c, int note, int vel) {
     const uint8_t* b = partBlock(slot[size_t(si)].perf, part); const int bank = partBank(b), num = b[1];
     Params p; decode(patchData(bank, num), p); const int nw = 1 << p.g[pf::NumWaves];
-    freeVoices(nw);
     Group* x = nullptr; for (auto& q : group) if (!q.on) { x = &q; break; }
     if (!x) { for (auto& q : group) if (q.dying && (!x || q.kill < x->kill)) x = &q; if (!x) return; }
-    *x = Group{}; x->on = x->held = true; x->ch = c; x->slotIx = si; x->part = part; x->note = note; x->vel = vel; x->age = ++clock; x->p = p; x->patchBank = bank; x->patchNum = num; x->waves = nw; voiceCount += nw;
-    x->delay = float(getRaw(b, kPartFields[ppf::Delay])) * 0.001f; rng = rng * 1664525u + 1013904223u; x->detune = b[11] == 1 ? float(int(rng >> 28) - 8) / 128 : 0;
+    *x = Group{}; x->on = x->held = true; x->ch = c; x->slotIx = si; x->part = part; x->note = note; x->vel = vel; x->age = ++clock; x->p = p; x->patchBank = bank; x->patchNum = num; x->waves = nw;
+    x->delay = float(getRaw(b, kPartFields[ppf::Delay])) * 0.001f;
     if (x->delay <= 0) begin(*x);
 }
 void Engine::begin(Group& x) { x.fresh = false; mixSegment(x, 0); for (int w = 0; w < x.waves; ++w) startVoice(x, w); slowTick(x, 1, true); for (int w = 0; w < x.waves; ++w) fastTick(x, w, true); if (x.released) { x.released = false; releaseGroup(x); } }
@@ -181,7 +186,7 @@ float Engine::slopePitch(const Group& x, int w) const {
     const uint8_t* b = partBlock(slot[size_t(x.slotIx)].perf, x.part); const auto& q = x.p.w[size_t(w)];
     const int key = x.note + g.transpose + int8_t(b[9]); float tune = 0; const int sc = std::min<int>(b[11], 15), pc = ((key - b[12]) % 12 + 12) % 12;
     static const int8_t maj[12] = { 0, -30, 4, 15, -14, -2, -32, 2, -28, -16, 17, -12 }, mnr[12] = { 0, 33, 4, 16, -14, -2, 31, 2, 14, -16, 18, -12 };   // cents from equal temperament
-    if (sc == 1) tune = x.detune; else if (sc == 2) tune = maj[pc] / 100.0f; else if (sc == 3) tune = mnr[pc] / 100.0f; else if (sc >= 4 && lib) tune = float(int8_t(lib->mtune[(sc - 4) * 12 + pc])) / 100;
+    if (sc == 1) tune = x.v[w].detune; else if (sc == 2) tune = maj[pc] / 100.0f; else if (sc == 3) tune = mnr[pc] / 100.0f; else if (sc >= 4 && lib) tune = float(int8_t(lib->mtune[(sc - 4) * 12 + pc])) / 100;
     return (float(key - 60) + tune) * float(q[wf::Slope]) / 50;
 }
 float Engine::basePitch(const Group& x, int w) const { const uint8_t* b = partBlock(slot[size_t(x.slotIx)].perf, x.part); const auto& q = x.p.w[size_t(w)]; return 60 + float(q[wf::Coarse]) + float(q[wf::Fine]) / 100 + float(int8_t(b[10])) / 100 + g.masterTuneCents / 100; }
@@ -193,17 +198,21 @@ void Engine::setOsc(Group& x, int w, Osc& o, int num, float semis, float gain) {
     o.gain *= gn; if (z) { o.s = &waves->samples[size_t(z->sample)]; o.fixed = z->fixed; o.level = z->level; o.cutoff = z->cutoff; } o.done = !z;
 }
 void Engine::startVoice(Group& x, int w) {
-    auto& v = x.v[w]; v = Voice{}; v.on = true; const auto& q = x.p.w[size_t(w)];
+    auto& v = x.v[w]; v = Voice{}; const auto& q = x.p.w[size_t(w)];
+    if (partBlock(slot[size_t(x.slotIx)].perf, x.part)[3] == 105 && !q[wf::Output] && !(x.waves == 2 && w == 0) && !(x.waves == 4 && w == 3)) return;   // bus PATCH, but the wave goes to no bus: the hardware spends no voice on it
+    v.on = true; takeVoice(x, w); const int first = v.hw;
     startEnv(v.amp, q, true, x); startEnv(v.eg, q, false, x);
+    if (partBlock(slot[size_t(x.slotIx)].perf, x.part)[11] == 1) v.detune = float(nextRandom() < 0 ? int(rng & 7) - 8 : int(rng & 7)) / 128;       // random pitch scale: a new value for every voice
     for (int l = 0; l < 2; ++l) {
-        const auto s = size_t(l ? wf::Lfo2Rate : wf::Lfo1Rate); auto& o = v.lfo[l]; const bool sync = q[s + 4] & 128; double p = lfoClock * double(law::lfoStep(q[s])) / 0.042 / 65536 + l * 0.37 + w * 0.21;   // without key sync the phase goes on from the voice's last note
-        o.phase = sync ? 0 : float((p - std::floor(p)) * 65536); rng = rng * 1664525u + 1013904223u; o.rnd = float(int8_t(rng >> 24)); o.delay = q[s + 2] ? ticks(q[s + 2]) : 0; o.fade = q[s + 3] ? ticks(q[s + 3]) : o.delay ? 1 : 0; o.fadeLen = std::max(1, o.fade); o.depth = o.fade ? 0 : float(q[s + 1]);
+        const auto s = size_t(l ? wf::Lfo2Rate : wf::Lfo1Rate); auto& o = v.lfo[l]; const bool sync = q[s + 4] & 128; const Chip& c = chip[size_t(v.hw)];                      // without key sync the phase goes on from the last note that this hardware voice played
+        o.phase = sync ? 0 : c.phase[l]; o.rnd = c.rnd[l]; o.delay = q[s + 2] ? ticks(q[s + 2]) : 0; o.fade = q[s + 3] ? ticks(q[s + 3]) : o.delay ? 1 : 0; o.inc = x.p.lfoStep[size_t(w)][size_t(l)]; o.depth = o.fade ? 0 : o.inc;
     }
-    { const int a = q[wf::VelPegA]; const float k = 1 - float(std::abs(a) * (a < 0 ? x.vel : 127 - x.vel)) / 16383; v.rampAmt = float(q[wf::PegAmt]) * k * (63.0f / 4 / 128); v.rampStep = q[wf::PegRate] >= 100 ? 0 : q[wf::PegRate] == 0 ? 65535 : law::envStep(q[wf::PegRate]); }
+    { const int a = q[wf::VelPegA]; const int k = (16383 - std::abs(a) * (a < 0 ? x.vel : 127 - x.vel)) >> 8; v.rampAmt = float((q[wf::PegAmt] * k) >> 2) / 128; v.rampStep = q[wf::PegRate] >= 100 ? 0 : q[wf::PegRate] == 0 ? 65535 : law::envStep(q[wf::PegRate]); }
     const int num = x.p.num[size_t(w)];
     if (num < kFirstWave) {
         const int bank = x.p.bank[size_t(w)]; v.isSeq = true; v.seqBank = bank; v.seq = num; const auto& bk = lib->bank[bank]; const int count = bk.index.count[size_t(num)];
         if (!count || !((modelInfo(g.model).bankMask >> bank) & 1)) { v.seqEnd = true; return; }
+        if (bk.ws[16 * num + 8] & 128) { takeVoice(x, w); v.hw = first; }                                          // set when any step crossfades
         v.dynamic = readSeqHeader(bk.ws, num).modSrc > 3; float s[13]; sources(x, v, s); startStep(x, w, seqStepFromMod(v, s), 0);
     } else setOsc(x, w, v.osc, num, 0, 1);
 }
@@ -240,8 +249,8 @@ void Engine::tickSequence(Group& x, int w, float dt) {
 
 void Engine::sources(const Group& x, const Voice& v, float* s) const {   // 1 = 127
     const auto& c = chan(x.ch); const float at = std::max(c.at, c.poly[size_t(x.note)]); const int vel = int(std::lround(velocity(x.vel) * 127));
-    s[0] = float(x.note) / 127; s[1] = float(std::clamp((x.note - 64) * 2, -128, 127)) / 127; s[2] = float(vel) / 127; s[3] = law::expoVelocity(vel); s[4] = v.lfo[0].value; s[5] = v.lfo[1].value; s[6] = v.eg.level;
-    if (const int a = x.p.w[size_t(&v - x.v)][wf::VelEgA]; a) s[6] *= 1 - float(std::abs(a) * (a < 0 ? vel : 127 - vel)) * 4 / 65535;
+    s[0] = float(x.note) / 127; s[1] = float(std::clamp((x.note - 64) * 2, -128, 127)) / 127; s[2] = float(vel) / 127; s[3] = law::expoVelocity(vel); s[4] = v.lfo[0].value; s[5] = v.lfo[1].value; // the OS keeps its sources in 7 bits
+    { const int a = x.p.w[size_t(&v - x.v)][wf::VelEgA], k = (65535 - 4 * std::abs(a) * (a < 0 ? vel : 127 - vel)) >> 8; s[6] = float((int(v.eg.level * 32767) >> 8) * k >> 8) / 127; }
     s[7] = at; s[8] = std::min(1.0f, at + c.wheel); s[9] = c.wheel; s[10] = c.midi1; s[11] = c.midi2; s[12] = c.pedal;
 }
 void Engine::startEnv(Env& e, const std::array<int16_t, wf::Count>& q, bool amp, const Group& x) {
@@ -261,17 +270,18 @@ void Engine::tickEnv(Env& e, const std::array<int16_t, wf::Count>& q, bool amp) 
 }
 void Engine::tickLfo(Lfo& l, const std::array<int16_t, wf::Count>& q, int which, const float* s, int steps) {
     const auto b = size_t(which ? wf::Lfo2Rate : wf::Lfo1Rate); const float step = law::lfoStep(q[b] + law::modIndex(s[q[b + 5]], q[b + 6])) * float(steps); const int shape = q[b + 4] & 127;
+    for (int i = 0; i < steps; ++i) { if (l.delay > 0) --l.delay; else if (l.fade > 0) { --l.fade; l.depth += l.inc; } }
     bool wrap = false; l.phase += shape == 3 ? -step : step; if (l.phase >= 65536) { l.phase -= 65536; wrap = true; } else if (l.phase < 0) l.phase += 65536;
     const int ph = int(l.phase / 256) & 255; float y;
-    switch (shape) { case 0: y = float(((ph < 128 ? ph : 255 - ph) - 64) * 2); break; case 1: y = ph < 128 ? 127.0f : 0.0f; break; case 2: case 3: y = float(ph >> 1); break; default: if (wrap) { rng = rng * 1664525u + 1013904223u; l.rnd = float(int8_t(rng >> 24)); } y = l.rnd; }   // square and saws are one-sided
-    l.value = y * std::clamp(l.depth + float(law::modIndex(s[q[b + 7]], q[b + 8])), -128.0f, 127.0f) / 128 / 127;
-    for (int i = 0; i < steps; ++i) { if (l.delay > 0) --l.delay; else if (l.fade > 0) { --l.fade; l.depth = float(q[b + 1]) * float(l.fadeLen - l.fade) / float(l.fadeLen); } else l.depth = float(q[b + 1]); }
+    switch (shape) { case 0: y = float(((ph < 128 ? ph : 255 - ph) - 64) * 2); break; case 1: y = ph < 128 ? 127.0f : 0.0f; break; case 2: case 3: y = float(ph >> 1); break; default: if (wrap) l.rnd = float(nextRandom()); y = l.rnd; }   // square and saws are one-sided
+    l.value = std::floor(y * std::clamp(std::floor(l.depth) + float(law::modIndex(s[q[b + 7]], q[b + 8])), -128.0f, 127.0f) / 128) / 127;
 }
 void Engine::mixSegment(Group& x, int seg) {
-    const auto& p = x.p.g; static constexpr int from[7] = { 0, 1, 2, 3, 2, 1, 3 }, to[7] = { 1, 2, 3, 2, 1, 0, 4 }, time[7] = { 0, 1, 2, 2, 1, 0, 3 };
+    const auto& p = x.p.g; static constexpr int from[7] = { 0, 1, 2, 3, 2, 1, 3 };
     if (seg == 0 && x.mixSeg == 0) x.mixLoops = p[pf::MixLoop] ? p[pf::MixRepeats] : 0;
-    x.mixSeg = seg; if (seg < 0) return; const auto a = size_t(from[seg]), b = size_t(to[seg]); x.mixCount = ticks(p[size_t(pf::MixRate1 + time[seg])]);
-    x.mx = float(p[pf::MixX0 + a]) / 256; x.my = float(p[pf::MixY0 + a]) / 256; x.dx = float(p[pf::MixX0 + b] - p[pf::MixX0 + a]) / 256 / float(x.mixCount); x.dy = float(p[pf::MixY0 + b] - p[pf::MixY0 + a]) / 256 / float(x.mixCount);
+    x.mixSeg = seg; if (seg < 0) return; const auto a = size_t(from[seg]); x.mixCount = std::max<int>(1, x.p.mixTicks[size_t(seg)]);
+    x.mx = float(p[pf::MixX0 + a]) / 256; x.my = float(p[pf::MixY0 + a]) / 256;
+    const auto& d = x.p.mixStep[size_t(seg == 6 ? 3 : seg < 3 ? seg : 5 - seg)]; const float dir = seg >= 3 && seg < 6 ? -1.0f : 1.0f; x.dx = dir * d[0]; x.dy = dir * d[1];
 }
 void Engine::tickMix(Group& x) {
     if (x.mixSeg < 0) return; x.mx += x.dx; x.my += x.dy; if (--x.mixCount > 0) return;
@@ -283,7 +293,7 @@ void Engine::tickMix(Group& x) {
 // Every 42 ms: LFOs, mix, and the pitch and level that the fast task then approaches
 void Engine::slowTick(Group& x, int steps, bool start) {
     const auto& pg = x.p.g; const auto& ch = chan(x.ch); float s[13];
-    for (int w = 0; w < x.waves; ++w) { sources(x, x.v[w], s); if (start) { for (auto& l : x.v[w].lfo) l.value = 0; } else for (int l = 0; l < 2; ++l) tickLfo(x.v[w].lfo[l], x.p.w[size_t(w)], l, s, steps); }
+    for (int w = 0; w < x.waves; ++w) { if (!x.v[w].on) continue; sources(x, x.v[w], s); if (start) { for (auto& l : x.v[w].lfo) l.value = 0; } else for (int l = 0; l < 2; ++l) { auto& o = x.v[w].lfo[l]; tickLfo(o, x.p.w[size_t(w)], l, s, steps); auto& c = chip[size_t(x.v[w].hw)]; if (c.group == index(x) && c.wave == w) { c.phase[l] = o.phase; c.rnd[l] = o.rnd; } } }
     if (x.waves > 1) {
         if (!start) for (int i = 0; i < steps; ++i) tickMix(x);
         sources(x, x.v[0], s); auto bent = [](float p, float m) { m = std::clamp(m, -1.0f, 1.0f); return m >= 0 ? p + (1 - p) * m : p * (1 + m); };   // the joystick pulls the point towards the end of its axis
@@ -354,7 +364,7 @@ void Engine::renderVoice(Group& x, int w, const float* const* in, float* const* 
 }
 
 void Engine::render(float* const* out, const float* const* in, int n) {
-    float busMem[4][kBlock]{}; float* bus[4] = { busMem[0], busMem[1], busMem[2], busMem[3] }; const float dt = float(n) / kFs; lfoClock += double(dt); if (lfoClock > 3600) lfoClock -= 3600;
+    float busMem[4][kBlock]{}; float* bus[4] = { busMem[0], busMem[1], busMem[2], busMem[3] }; const float dt = float(n) / kFs;
     fastAt += float(n); const bool fast = fastAt >= law::kFastMs * 31.25f; if (fast) { fastAt -= law::kFastMs * 31.25f; ++fastCount; }
     seqAt += float(n); const bool seq = seqAt >= law::kSeqMs * 31.25f; if (seq) seqAt -= law::kSeqMs * 31.25f;
     const bool slow = fast && fastCount % (busy ? 6 : 3) == 0; const int steps = busy ? 2 : 1;
@@ -367,18 +377,19 @@ void Engine::render(float* const* out, const float* const* in, int n) {
         float sync[kBlock]{}; bool any = false; const bool hs = x.p.g[pf::HardSync] && x.waves > 1 && x.v[0].osc.s && x.v[0].osc.s->loop;
         if (x.dying) x.kill = std::max(0.0f, x.kill - dt / 0.003f);
         for (int w = 0; w < x.waves; ++w) {
-            auto& v = x.v[w]; const int pw = x.waves == 2 && w == 1 ? 2 : w;                      // its letter on the panel
+            auto& v = x.v[w]; if (!v.on) continue; const int pw = x.waves == 2 && w == 1 ? 2 : w;                      // its letter on the panel
             if (v.isSeq && (g.seqMidiSync || seq)) tickSequence(x, w, g.seqMidiSync ? dt : law::kSeqMs * 0.001f);
             if (fast) fastTick(x, w, false);
-            const float gain = ((muteMask >> pw) & 1) ? 0 : x.kill * cal.voiceGain; envSum += v.ampOut;
+            if (v.stolen && (v.kill = std::max(0.0f, v.kill - dt / 0.003f)) <= 0) { v.on = false; continue; }
+            const float gain = ((muteMask >> pw) & 1) ? 0 : x.kill * v.kill * cal.voiceGain; envSum += v.ampOut;
             if (v.ampTarget > 0 || v.ampOut > 1e-6f || hs || !v.osc.done) renderVoice(x, w, in, bus, n, sync, hs && w == 0, hs && w > 0, gain);
             const bool silent = (v.amp.stage == 5 && v.ampOut < 1e-5f) || (x.waves == 1 && !v.isSeq && v.amp.stage == 3 && v.amp.level == 0 && v.ampOut < 1e-5f) || (v.osc.done && (v.old.done || v.fade >= 1) && (!v.isSeq || v.seqEnd) && std::abs(v.f[3]) < 1e-5f && v.osc.input == 0);
-            any |= !silent;
+            if (silent && !hs) endVoice(x, w); any |= !silent;
         }
-        if (x.dying ? x.kill <= 0 : !any) { if (!x.dying) voiceCount -= x.waves; x.on = false; continue; }
+        if (x.dying ? x.kill <= 0 : !any) { for (int w = 0; w < 4; ++w) endVoice(x, w); x.on = false; continue; }
         if (!x.dying && (!newest || x.age > newest->age)) { newest = &x; float X = 2 * x.fx - 1, Y = 1 - 2 * x.fy; if (x.waves == 1) X = Y = 0; if (const float m = std::abs(X) + std::abs(Y); m > 1) { X /= m; Y /= m; } disp.x = X; disp.y = Y; disp.step = x.v[0].isSeq ? x.v[0].oscStep : -1; }
     }
-    busy = voiceCount > 16;
+    busy = activeVoices() > 16;
     if (!newest) disp.step = -1;
     if (in && modelInfo(g.model).analogIn) for (int i = 0; i < 2; ++i) if (const auto& a = g.analog[i]; a.level > 0) {
         float t[4] = {};

@@ -42,7 +42,7 @@ using enum FT;
 const std::array<Field, pf::Count> kPatchFields = {{
     {"mixT1","Time 1",16,U8,0,99,Disp::Num},{"mixT2","Time 2",17,U8,0,99,Disp::Num},{"mixT3","Time 3",18,U8,0,99,Disp::Num},{"mixT4","Time 4",19,U8,0,99,Disp::Num},
     {"mixX0","Point 0 A-C",66,U8,0,255,Disp::Mix},{"mixX1","Point 1 A-C",67,U8,0,255,Disp::Mix},{"mixX2","Point 2 A-C",68,U8,0,255,Disp::Mix},{"mixX3","Point 3 A-C",69,U8,0,255,Disp::Mix},{"mixX4","Point 4 A-C",70,U8,0,255,Disp::Mix},
-    {"mixY0","Point 0 B-D",71,U8,0,255,Disp::Mix},{"mixY1","Point 1 B-D",72,U8,0,255,Disp::Mix},{"mixY2","Point 2 B-D",73,U8,0,255,Disp::Mix},{"mixY3","Point 3 B-D",74,U8,0,255,Disp::Mix},{"mixY4","Point 4 B-D",75,U8,0,255,Disp::Mix},
+    {"mixY0","Point 0 B-D",71,U8,0,255,Disp::MixY},{"mixY1","Point 1 B-D",72,U8,0,255,Disp::MixY},{"mixY2","Point 2 B-D",73,U8,0,255,Disp::MixY},{"mixY3","Point 3 B-D",74,U8,0,255,Disp::MixY},{"mixY4","Point 4 B-D",75,U8,0,255,Disp::MixY},
     {"mixRep","Repeats",76,U8,0,127,Disp::Repeats},{"mixLoop","Loop",77,U8,0,6,Disp::Loop},
     {"acSrc1","A-C Source 1",78,U8,0,12,Disp::ModSrc},{"acAmt1","A-C Amount 1",79,S8,-127,127,Disp::Signed},{"acSrc2","A-C Source 2",80,U8,0,12,Disp::ModSrc},{"acAmt2","A-C Amount 2",81,S8,-127,127,Disp::Signed},
     {"bdSrc1","B-D Source 1",82,U8,0,12,Disp::ModSrc},{"bdAmt1","B-D Amount 1",83,S8,-127,127,Disp::Signed},{"bdSrc2","B-D Source 2",84,U8,0,12,Disp::ModSrc},{"bdAmt2","B-D Amount 2",85,S8,-127,127,Disp::Signed},
@@ -88,9 +88,12 @@ void setPatchWaveBank(uint8_t* p, int w, int bank) {
     waveBlock(p, w)[2] = uint8_t(e & 3);
     p[88] = uint8_t((p[88] & ~(0x11 << w)) | (e & 4 ? 1 << w : 0) | (e & 8 ? 0x10 << w : 0));
 }
-void refreshDerived(uint8_t* p) {
+void refreshDerived(uint8_t* p, const uint8_t* saved) {
+    auto kept = [&](int from, int n) { return saved && std::equal(p + from, p + from + n, saved + from); };
     auto tab = [](int i) { return kRateTab[size_t(std::clamp(i, 0, 99))]; };
     auto w32 = [&](int off, int32_t v) { for (int i = 0; i < 4; ++i) p[off + i] = uint8_t(uint32_t(v) >> (24 - 8 * i)); };
+    if (kept(16, 4) && kept(66, 11)) std::copy_n(saved + 20, 46, p + 20);
+    else {
     const int r[4] = { tab(p[16]), tab(p[17]), tab(p[18]), tab(p[19]) };
     const int counts[7] = { r[0], r[1], r[2], r[2], r[1], r[0], r[3] };
     for (int i = 0; i < 7; ++i) w16(p + 20 + 2 * i, counts[i]);
@@ -98,10 +101,11 @@ void refreshDerived(uint8_t* p) {
         w32(34 + 4 * i, int32_t(int64_t(0x1000000) * (p[67 + i] - p[66 + i]) / r[i]));
         w32(50 + 4 * i, int32_t(int64_t(0x1000000) * (p[72 + i] - p[71 + i]) / r[i]));
     }
+    }
     for (int w = 0; w < 4; ++w) {
         auto* b = waveBlock(p, w); const int o = int(b - p);
-        w32(o + 74, int32_t(int64_t(0x7FFFFF) * b[7] / (tab(b[9]) * 127)));
-        w32(o + 78, int32_t(int64_t(0x7FFFFF) * b[16] / (tab(b[18]) * 127)));
+        if (kept(o + 7, 1) && kept(o + 9, 1)) std::copy_n(saved + o + 74, 4, p + o + 74); else w32(o + 74, int32_t(int64_t(0x7FFFFF) * b[7] / (tab(b[9]) * 127)));
+        if (kept(o + 16, 1) && kept(o + 18, 1)) std::copy_n(saved + o + 78, 4, p + o + 78); else w32(o + 78, int32_t(int64_t(0x7FFFFF) * b[16] / (tab(b[18]) * 127)));
     }
 }
 
@@ -290,7 +294,7 @@ std::string formatValue(Disp d, int v) {
     char b[32]; auto pick = [v](const auto& t) { return std::string(v >= 0 && v < int(std::size(t)) ? t[size_t(v)] : "?"); };
     switch (d) {
         case Disp::Num: return std::to_string(v);
-        case Disp::Signed: case Disp::Mix: std::snprintf(b, sizeof b, "%+d", d == Disp::Mix ? v - 127 : v); return b;
+        case Disp::Signed: case Disp::Mix: case Disp::MixY: std::snprintf(b, sizeof b, "%+d", d == Disp::Mix ? v - 127 : d == Disp::MixY ? 127 - v : v); return b;
         case Disp::OnOff: return v ? "ON" : "OFF";
         case Disp::ModSrc: return pick(kModSrcNames);
         case Disp::LfoShape: v &= 127; return pick(kLfoShapeNames);
