@@ -7,6 +7,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # the libraries go into the VST3
 
+option(K2_SANITIZE "Instrument C/C++ targets with AddressSanitizer and UBSan (Linux GCC/Clang)" OFF)
+if(K2_SANITIZE)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "K2_SANITIZE currently requires Linux with GCC or Clang")
+  endif()
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+endif()
+
 if(MSVC)
   add_compile_options(/W4)
 else()
@@ -72,6 +81,12 @@ target_include_directories(k2emu PRIVATE tests)
 target_compile_definitions(k2emu PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_subdirectory(tests)
+
+# Optional diagnostic, run on a quiet machine with privately installed firmware; not a CI deadline gate.
+add_executable(k2bench tools/k2bench/main.cpp)
+target_link_libraries(k2bench PRIVATE k2_app)
+target_include_directories(k2bench PRIVATE tests)
+target_compile_definitions(k2bench PRIVATE K2_ROM_DIR="${K2_ROM_DIR}" ENS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" _CRT_SECURE_NO_WARNINGS)
 
 option(K2_BUILD_APP "The standalone app and the plugins (needs JUCE, see README.md)" OFF)
 if(K2_BUILD_APP)

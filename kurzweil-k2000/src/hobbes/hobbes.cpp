@@ -16,7 +16,8 @@ void Hobbes::reset() {
 }
 
 void Hobbes::write(int chip, uint32_t offset, uint16_t v) {
-    const bool changed = words_[chip][offset >> 1] != v;
+    const uint16_t previous = words_[chip][offset >> 1];
+    const bool changed = previous != v;
     words_[chip][offset >> 1] = v;
     if (offset >= 0x400) {
         const uint32_t i = (offset - 0x400) >> 1;
@@ -26,7 +27,13 @@ void Hobbes::write(int chip, uint32_t offset, uint16_t v) {
     } else if (offset < 0x300) {
         Row& r = rows_[chip][offset >> 4];
         idle_[offset >> 5] = 0;
-        if (changed && (offset & 15) >= 4 && (offset & 15) < 8) stale_[offset >> 5] = true;
+        // translate() depends on the row's +4 configuration and whether
+        // either output on chip 1 is enabled, not the live pan/gain bits.
+        // A pan/gain change that keeps an output enabled does not require
+        // rebuilding its DSP program on the audio thread.
+        if (changed && ((offset & 15) == 4 ||
+                        ((offset & 15) == 6 && chip == 1 && ((previous == 0) != (v == 0)))))
+            stale_[offset >> 5] = true;
         switch (offset & 15) {
             case 0: r = {r.code, unwrapCode(v), r.code, 0, r.state}; break;
             case 2: r.from = r.to = r.code = unwrapCode(v); r.step = kRamp; break;
@@ -70,10 +77,10 @@ int Hobbes::longest() const {
     return most;
 }
 
-void Hobbes::sample(const int32_t in[kVoices], int64_t out[8]) {
+void Hobbes::sample(const int32_t in[kVoices], int64_t out[8], const bool asleepSnapshot[kVoices]) {
     std::memset(out, 0, 8 * sizeof *out);
     for (int n = 0; n < kVoices; ++n) {
-        if (connected(n) && !asleep(n)) voice(n, in[n], out);
+        if (connected(n) && !(asleepSnapshot ? asleepSnapshot[n] : asleep(n))) voice(n, in[n], out);
         if (idle_[n] < kSleep) ++idle_[n];
     }
 }

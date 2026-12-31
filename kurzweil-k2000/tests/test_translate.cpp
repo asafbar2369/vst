@@ -155,3 +155,29 @@ TEST(snd_translate_factory_programs) {
     std::printf("  longest voice program: %d operations\n", longest);
     CHECK(longest > 10 && longest <= 80);
 }
+
+// Live pan/gain changes must not change the translated instruction program.
+// Exercise nonzero-to-nonzero writes as well as enable/disable transitions.
+TEST(translate_live_routing_changes) {
+    k2::Roms roms;
+    if (!haveRoms(roms)) return;
+    auto p = std::make_unique<Pair>();
+    load(*p, romMicrocode(roms));
+    Draws d;
+    for (int n = 0; n < 24; ++n) randomVoice(*p, d, n);
+    int wrong = 0, audible = 0;
+    for (int i = 0; i < 3000; ++i) {
+        for (int n = 0; n < 24; ++n) {
+            const uint16_t gainPan = uint16_t(random(d, 128) | 8);
+            p->write(1, uint32_t(n * 32 + 6), i % 41 == 0 ? 0 : gainPan);
+            p->write(1, uint32_t(n * 32 + 22), i % 37 == 0 ? 0 : gainPan);
+            p->write(0, uint32_t(n * 32 + 6), gainPan); // no chip 0 outputs
+        }
+        int32_t in[24];
+        for (int32_t& v : in) v = d.next() >> 4;
+        wrong += !p->same(in);
+        for (int64_t x : p->a) audible += x != 0;
+    }
+    CHECK_EQ(wrong, 0);
+    CHECK(audible > 0);
+}

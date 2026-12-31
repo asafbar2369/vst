@@ -63,7 +63,7 @@ centers can order the chips' contents.
 A dump that was read as a larger chip, and so holds the ROM several times or behind empty space, works too.
 
 Files may stay in .zip files, and may have their bytes swapped or both halves in one file. `k2rom <folder>` lists what is there and
-what is missing, and `k2rom <folder> <empty folder>` also copies the good ones there under their usual names.
+what is missing, and `k2rom <folder> --into <empty folder>` also copies the good ones there under their usual names.
 
 ## 2. Installing
 

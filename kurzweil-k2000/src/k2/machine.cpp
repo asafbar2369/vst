@@ -216,7 +216,7 @@ void Machine::makeSample(double out[8], double* dryA) {
     for (int n = 0; n < Calvin::kVoices; ++n) asleep[n] = hobbes.asleep(n);
     calvin.sample(voices, asleep);
     int64_t mixed[8];
-    hobbes.sample(voices, mixed);
+    hobbes.sample(voices, mixed, asleep);
     for (int i = 0; i < 8; ++i) out[i] = double(mixed[i]) / 2147483648.;
     if (converters)
         for (int i = 0; i < 8; ++i) out[i] = convert(out[i]);
