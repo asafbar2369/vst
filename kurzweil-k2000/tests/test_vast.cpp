@@ -15,7 +15,7 @@ namespace {
 using namespace kv;
 using Frame = std::array<double, 8>;
 using Sound = std::vector<Frame>;
-constexpr double kRate = 48000;
+constexpr double kRate = 48000, kPi = 3.14159265358979323846;
 
 struct Rig {
     std::unique_ptr<k2::Machine> m = running("3.87C");
@@ -82,7 +82,7 @@ double part(const Sound& v, double hz, double from, double to, int channel = 0) 
     double re = 0, im = 0, sum = 0;
     const auto a = size_t(from * kRate), b = std::min(size_t(to * kRate), v.size());
     for (size_t i = a; i < b; ++i) {
-        const double w = .5 - .5 * std::cos(2 * M_PI * double(i - a) / double(b - a)), p = 2 * M_PI * hz * double(i) / kRate;
+        const double w = .5 - .5 * std::cos(2 * kPi * double(i - a) / double(b - a)), p = 2 * kPi * hz * double(i) / kRate;
         re += w * v[i][size_t(channel)] * std::cos(p);
         im += w * v[i][size_t(channel)] * std::sin(p);
         sum += w;
@@ -136,8 +136,8 @@ bool writeComb(Rig& r, size_t at) {
     std::vector<int16_t> v(4800);
     std::vector<double> x(4800);
     for (int k = 1; k < 1600; ++k) {
-        const double phase = M_PI * k * k / 1600;  // flat in time too
-        for (int i = 0; i < 4800; ++i) x[size_t(i)] += std::sin(2 * M_PI * double(k * i % 4800) / 4800 + phase);
+        const double phase = kPi * k * k / 1600;  // flat in time too
+        for (int i = 0; i < 4800; ++i) x[size_t(i)] += std::sin(2 * kPi * double(k * i % 4800) / 4800 + phase);
     }
     double top = 0;
     for (double y : x) top = std::max(top, std::abs(y));
@@ -516,7 +516,7 @@ TEST(vast_lfos) {  // all 26 shapes: the rate on the page, and the range, both w
         std::sort(apart.begin(), apart.end());
         const auto curve = [&](double turn) -> double {
             const double x = turn - std::floor(turn);
-            if (plain == "Sine") return std::sin(2 * M_PI * x);
+            if (plain == "Sine") return std::sin(2 * kPi * x);
             if (plain == "Square") return x < .5 ? 1 : -1;
             if (plain == "Triangle") return x < .25 ? 4 * x : x < .75 ? 2 - 4 * x : 4 * x - 4;
             if (plain == "Rise Saw") return x < .5 ? 2 * x : 2 * x - 2;
@@ -798,15 +798,15 @@ TEST(vast_loop_and_stereo) {  // a loop without a seam; both sides of a stereo s
     r.use(plain());
     auto v = r.note(4, .1);
     double re = 0, im = 0;
-    for (size_t i = 48000; i < 48000 * 4; ++i) re += v[i][0] * std::cos(2 * M_PI * 440 * double(i) / kRate), im += v[i][0] * std::sin(2 * M_PI * 440 * double(i) / kRate);
+    for (size_t i = 48000; i < 48000 * 4; ++i) re += v[i][0] * std::cos(2 * kPi * 440 * double(i) / kRate), im += v[i][0] * std::sin(2 * kPi * 440 * double(i) / kRate);
     re /= 72000, im /= 72000;
     double other = 0;
-    for (size_t i = 48000; i < 48000 * 4; ++i) other = std::max(other, std::abs(v[i][0] - re * std::cos(2 * M_PI * 440 * double(i) / kRate) - im * std::sin(2 * M_PI * 440 * double(i) / kRate)));
+    for (size_t i = 48000; i < 48000 * 4; ++i) other = std::max(other, std::abs(v[i][0] - re * std::cos(2 * kPi * 440 * double(i) / kRate) - im * std::sin(2 * kPi * 440 * double(i) / kRate)));
     std::printf("  3 s of the loop: %.1f dB beside the sine\n", db(other / std::hypot(re, im)));
     CHECK(db(other / std::hypot(re, im)) < -50);
 
     std::vector<int16_t> left(4800), right(4800);
-    for (int i = 0; i < 4800; ++i) left[size_t(i)] = int16_t(std::lround(9000 * std::sin(2 * M_PI * i / 48.))), right[size_t(i)] = int16_t(std::lround(9000 * std::sin(2 * M_PI * i / 48. + 1)));
+    for (int i = 0; i < 4800; ++i) left[size_t(i)] = int16_t(std::lround(9000 * std::sin(2 * kPi * i / 48.))), right[size_t(i)] = int16_t(std::lround(9000 * std::sin(2 * kPi * i / 48. + 1)));
     audio::Info info;
     info.root = 69;
     info.loop = {0, 4799};
@@ -826,11 +826,11 @@ TEST(vast_loop_and_stereo) {  // a loop without a seam; both sides of a stereo s
         const double hz = 1000 * std::exp2((key - 69) / 12.);
         const auto phase = [&](int c, double from) {
             double x = 0, y = 0;
-            for (size_t i = size_t(from * kRate); i < size_t((from + .2) * kRate); ++i) x += v[i][size_t(c)] * std::cos(2 * M_PI * hz * double(i) / kRate), y += v[i][size_t(c)] * std::sin(2 * M_PI * hz * double(i) / kRate);
+            for (size_t i = size_t(from * kRate); i < size_t((from + .2) * kRate); ++i) x += v[i][size_t(c)] * std::cos(2 * kPi * hz * double(i) / kRate), y += v[i][size_t(c)] * std::sin(2 * kPi * hz * double(i) / kRate);
             return std::atan2(x, y);
         };
         double most = 0;
-        for (double t : {.1, .7, 1.2}) most = std::max(most, std::abs(std::remainder(phase(1, t) - phase(0, t) - 1, 2 * M_PI)));
+        for (double t : {.1, .7, 1.2}) most = std::max(most, std::abs(std::remainder(phase(1, t) - phase(0, t) - 1, 2 * kPi)));
         std::printf("  key %d: the right side 1 rad ahead, %.5f off at most; levels %.4f %.4f\n", key, most, loud(v, .1, 1, 0), loud(v, .1, 1, 1));
         CHECK(loud(v, .1, 1, 0) > .001 && loud(v, .1, 1, 1) > .001);
         CHECK(most < .02);
