@@ -21,6 +21,7 @@ public:
     MemoryRegion image(const std::string& set) const;
     struct Firmware { bool valid = false; std::string set; uint32_t initialPc = 0, initialSp = 0; std::vector<std::string> notes; };
     Firmware inspectFirmware(const std::string& set) const;   // H16 reset vector and sanity checks; the firmware is never executed
+    static Firmware inspectImage(const MemoryRegion&);
     std::string report() const;
 private:
     std::vector<RomFile> files;

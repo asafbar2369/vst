@@ -27,7 +27,7 @@ The plug-in is silent until it has waves. Two ways:
 | Mouse wheel over the name in the top bar | previous / next |
 | Digits on the panel or the **number pad** | 5 to 9 select at once; 0 to 4 wait for a second digit, 1.2 s at most; ENTER confirms sooner |
 | Click on the name, or BANK | list |
-| MIDI Program Change (Bank Select CC 0 / 32), or the *Performance* parameter | host control and automation |
+| MIDI Program Change (Bank Select CC 32 picks a pair of banks), or the *Performance* parameter | host control and automation |
 
 The computer keyboard works after a click on the panel. Letters and the main number row stay with the DAW, except while you type a name.
 

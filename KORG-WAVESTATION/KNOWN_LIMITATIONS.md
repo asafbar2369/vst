@@ -30,5 +30,6 @@
 ## Appearance
 
 - The window follows the supplied mock-up of the keyboard. The A/D and SR do not have their own rack panels.
+- A real SR has a display of 2 x 16 characters and 32 multisets. Here every model has the 240 x 64 display and 16 multisets.
 - `_ □ ×` of the mock-up are left out: a plug-in cannot minimise or close the window of its host.
 - Below about 2000 pixels of width the small text of the LCD is finer than the screen, as in the mock-up. The large display is there for that.

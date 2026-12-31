@@ -41,13 +41,15 @@ MemoryRegion RomManager::image(const std::string& set) const {
     }
     return r;
 }
-RomManager::Firmware RomManager::inspectFirmware(const std::string& set) const {
-    Firmware f; f.set = set; const auto m = image(set); if (m.data.size() < 8 || m.base == 0) { f.notes.push_back("not a system ROM set"); return f; }
+RomManager::Firmware RomManager::inspectFirmware(const std::string& set) const { return inspectImage(image(set)); }
+RomManager::Firmware RomManager::inspectImage(const MemoryRegion& m) {
+    Firmware f; f.set = m.name; if (m.data.size() < 8 || m.base == 0) { f.notes.push_back("not a system ROM set"); return f; }
     if (std::find(m.loaded.begin(), m.loaded.end(), false) != m.loaded.end()) { f.notes.push_back("system ROM parts missing"); return f; }
-    // H16 minimum/maximum mode reset vectors: BR/CP/PC/SP words at 0. Kept raw; interpretation needs the real image.
-    auto w = [&](size_t a) { return uint32_t(m.data[a] << 8 | m.data[a + 1]); };
-    f.initialPc = w(0) << 16 | w(2); f.initialSp = w(4) << 16 | w(6);
+    // The H16 starts by reading two 32-bit words, stack pointer then program counter, of which 24 bits are used (MAME, hd641016.cpp).
+    auto l = [&](size_t a) { return uint32_t(m.data[a]) << 24 | uint32_t(m.data[a + 1]) << 16 | uint32_t(m.data[a + 2]) << 8 | m.data[a + 3]; };
+    f.initialSp = l(0); f.initialPc = l(4);
     if (const auto first = m.data[0]; std::all_of(m.data.begin(), m.data.end(), [&](uint8_t b) { return b == first; })) { f.notes.push_back("blank image"); return f; }
+    const uint32_t pc = f.initialPc & 0xFFFFFF; if (pc >= 8 && (pc < m.base || pc - m.base >= m.data.size())) { f.notes.push_back("the start address lies outside the ROM"); return f; }
     f.valid = true; return f;
 }
 std::string RomManager::report() const {

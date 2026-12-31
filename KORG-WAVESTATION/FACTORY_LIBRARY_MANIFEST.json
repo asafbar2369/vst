@@ -1,0 +1,25 @@
+{
+ "status": "NOT SUPPLIED",
+ "note": "No factory library has been supplied, so no factory sound is listed and none is invented. After import, Control::manifestJson() lists every bank with its hashes, names and missing dependencies.",
+ "expected_for_SR": {
+  "banks": [
+   "RAM1",
+   "RAM2",
+   "RAM3",
+   "ROM4",
+   "ROM5",
+   "ROM6",
+   "ROM7",
+   "ROM8",
+   "ROM9",
+   "ROM10",
+   "ROM11"
+  ],
+  "per_bank": {
+   "performances": 50,
+   "patches": 35,
+   "wave_sequences": 32
+  }
+ },
+ "banks": []
+}

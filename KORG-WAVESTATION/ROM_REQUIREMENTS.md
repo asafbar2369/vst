@@ -2,6 +2,11 @@
 
 Nothing here is included, and nothing is downloaded. Use dumps of chips that you own.
 
+## Looking into the ROMs (for development)
+
+`ws_firmware <folder> [set] [address] [lines]`, built with the source, checks the files, looks for a table of the documented wave names and disassembles the
+firmware from its start address. It only reads. This is the first step towards the wave directory once the files are there.
+
 ## Is a ROM needed?
 
 | Material | Needed for | State |

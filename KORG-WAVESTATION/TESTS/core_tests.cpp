@@ -1,5 +1,6 @@
 // Core tests. No Korg data is involved; every signal and program comes from Fixtures.h.
 #include "Fixtures.h"
+#include "FirmwareAnalysis.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -78,6 +79,21 @@ static void sysex() {
     const uint8_t rq[8] = { 0xF0, 0x42, 0x30, 0x28, 0x10, 0, 5, 0xF7 }; CHECK(answerRequest(*a, rq) == dumpPatch(*a, 0, 5));
     auto ok = dumpBank(*a, 0); for (int t = 0; t < 400; ++t) { auto x = ok; for (int k = 0; k < 3; ++k) x[r() % x.size()] = uint8_t(r()); x.resize(r() % x.size()); importSysex(*c, x); }   // corrupted and truncated files
     for (int t = 0; t < 20000; ++t) { std::vector<uint8_t> x(r() % 30); for (auto& y : x) y = uint8_t(r()); SysexReport q; applySysex(*c, x, q); answerRequest(*c, x); if (x.size() > 5) { x[0] = 0xF0; x[1] = 0x42; x[2] = 0x30; x[3] = 0x28; x.back() = 0xF7; applySysex(*c, x, q); answerRequest(*c, x); } }
+}
+// Synthetic images only: opcodes and tables put together here, nothing from a real ROM.
+static void firmwareTools() {
+    MemoryRegion m; m.name = "test"; m.base = 0xC00000; m.data.assign(0x20000, 0xFF);
+    const uint8_t head[] = { 0x00, 0xFF, 0xF0, 0x00, 0x00, 0xC0, 0x00, 0x10 }, code[] = { 0x2C, 0x12, 0x3D, 0x35, 0x15, 0x01 };
+    std::copy(head, head + 8, m.data.begin()); std::copy(code, code + 6, m.data.begin() + 16);
+    auto f = RomManager::inspectImage(m); CHECK(f.valid && f.initialSp == 0x00FFF000 && f.initialPc == 0x00C00010);
+    const auto a = disassemble(m, f.initialPc, 3); CHECK(a.size() == 3);
+    if (a.size() == 3) { CHECK(a[0].length == 2 && a[0].text == "MOV.B    R1, R2"); CHECK(a[1].address == 0xC00012 && a[1].text.rfind("MOV.W    #5, R3", 0) == 0); CHECK(a[2].text.rfind("CLR.W", 0) == 0); }
+    m.data[5] = 0x10; CHECK(!RomManager::inspectImage(m).valid); m.loaded = { true, false }; CHECK(!RomManager::inspectImage(m).valid);
+    std::mt19937 r(5); for (auto& x : m.data) x = uint8_t(r()); size_t bytes = 0; const auto all = disassemble(m, m.base, 1 << 20); for (auto& l : all) bytes += size_t(l.length); CHECK(bytes >= m.data.size() && bytes < m.data.size() + 32); outsideReferences(m, all);
+    CHECK(outsideReferences(m, { { 0, 1, "MOV.B @H'D00010, R1" }, { 0, 1, "MOV.B @H'C00010, @H'D00010" } }) == (std::map<uint32_t, int>{ { 0xD00010, 2 } }));
+    std::vector<uint8_t> d(60000, 0); for (int w = 40; w < 500; ++w) { const auto n = waveName(w); std::copy(n.begin(), n.end(), d.begin() + 100 + (w - 40) * 38); }
+    const auto t = findWaveNames(d); CHECK(t.stride == 38 && t.votes > 200); CHECK(findWaveNames(std::vector<uint8_t>(5000, 0)).hits.empty());
+    std::printf("wave names: %zu hits, stride %d, %d pairs\n", t.hits.size(), t.stride, t.votes);
 }
 static void roms() {
     RomManager m; CHECK(m.detectedModels().empty()); for (auto& s : m.status()) CHECK(s.present == 0 && !s.complete());
@@ -208,7 +224,7 @@ static void speed() {
     Rig x(48000, true); x.g(pf::NumWaves, 4); FxConfig c; setFxType(c.fx[0], 1); setFxType(c.fx[1], 1); encodeFx(c, x.perf + kFxOffset); for (int k = 0; k < 4; ++k) x.v(k, wf::Exciter, 50); x.go(); std::vector<MidiEvent> e; for (int i = 0; i < 8; ++i) e.push_back({ 0, 0x90, uint8_t(48 + i * 5), 100 }); const auto t = std::chrono::steady_clock::now(); x.run(10, e, 256); const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); std::printf("    32 voices + 2 reverbs: %.1f %% of one core at 48 kHz\n", sec * 10); CHECK(x.s.engine.activeVoices() == 32);
 }
 int main(int argc, char** argv) {
-    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "voices", voices }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
+    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "voices", voices }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
     bool ran = false; for (auto& [n, f] : t) if (argc < 2 || std::string(argv[1]) == n) { const int before = fails; std::printf("%s\n", n); std::fflush(stdout); f(); if (fails != before) std::printf("  -> %d failed\n", fails - before); ran = true; }
     std::printf("%d checks, %d failed\n", checks, fails); return fails || !ran;
 }
