@@ -16,6 +16,11 @@ this version, and this project does not claim that they work:
 K2000 Reborn 1.3.0, on which this is based, was developed by its author with these ROMs. The tests for them are in the repository and run
 as soon as the files are there. No permission to pass on Kurzweil's ROMs is known, so none is in the plugin or the installer.
 
+## Open: speed with all voices
+
+With all 24 voices and blocks of 128 frames, some blocks came too late on the 2.8 GHz server where 2.0.0 was tested. That is heard as a
+click. A buffer of 256 or more in the DAW gives more room. Figures: [QA report](QA_REPORT.md).
+
 ## Not compared with a real K2000 by this project
 
 No K2000 and no recording of one was available. See the [accuracy report](HARDWARE_ACCURACY_REPORT.md).

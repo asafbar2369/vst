@@ -74,6 +74,11 @@ jobs:
           $p = Start-Process -FilePath $app -PassThru
           Start-Sleep 8
           if ($p.HasExited) { throw "the app ended by itself: $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\checks-window.png")
           Stop-Process -Id $p.Id
           $p.WaitForExit()
           Start-Process "$env:ProgramFiles\KURZWEIL K2000\uninstall.exe" '/S' -Wait
@@ -84,7 +89,9 @@ jobs:
         if: always()
         with:
           name: KURZWEIL-K2000-windows-checks
-          path: kurzweil-k2000/checks-*.txt
+          path: |
+            kurzweil-k2000/checks-*.txt
+            kurzweil-k2000/checks-*.png
       - uses: actions/upload-artifact@v4
         with:
           name: KURZWEIL-K2000-Windows-x64

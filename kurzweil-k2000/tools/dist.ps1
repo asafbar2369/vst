@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Force "$out\docs" | Out-Null
 Copy-Item -LiteralPath "$built\Standalone\KURZWEIL K2000.exe" $out
 Copy-Item -LiteralPath "$built\VST3\KURZWEIL K2000.vst3" $out -Recurse
 Copy-Item -LiteralPath 'build-dist\app\k2rom_artefacts\Release\k2rom.exe' $out
-Copy-Item -LiteralPath README.md, LICENSE, CHANGELOG.md, NOTICE.md, HARDWARE_ACCURACY_REPORT.md, KNOWN_LIMITATIONS.md, QA_REPORT.md $out
+Copy-Item -LiteralPath README.md, LICENSE, CHANGELOG.md, NOTICE.md, HARDWARE_ACCURACY_REPORT.md, KNOWN_LIMITATIONS.md, QA_REPORT.md, STATUS.md $out
 Copy-Item -LiteralPath docs\guide.md, docs\panel.png "$out\docs"
 Compress-Archive -LiteralPath $out -DestinationPath "$out.zip"
 Write-Host "dist: $root\$out.zip"

@@ -121,7 +121,7 @@ Section "Guide, licence and k2rom" Common
   SetRegView 64
   SetOutPath "$INSTDIR"
   File "${FROM}\LICENSE" "${FROM}\README.md" "${FROM}\CHANGELOG.md" "${FROM}\NOTICE.md"
-  File "${FROM}\HARDWARE_ACCURACY_REPORT.md" "${FROM}\KNOWN_LIMITATIONS.md" "${FROM}\QA_REPORT.md" "${FROM}\k2rom.exe"
+  File "${FROM}\HARDWARE_ACCURACY_REPORT.md" "${FROM}\KNOWN_LIMITATIONS.md" "${FROM}\QA_REPORT.md" "${FROM}\STATUS.md" "${FROM}\k2rom.exe"
   SetOutPath "$INSTDIR\docs"
   File "${FROM}\docs\*.*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -185,6 +185,7 @@ Section Uninstall
   Delete "$INSTDIR\k2rom.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\STATUS.md"
   Delete "$INSTDIR\CHANGELOG.md"
   Delete "$INSTDIR\NOTICE.md"
   Delete "$INSTDIR\HARDWARE_ACCURACY_REPORT.md"
