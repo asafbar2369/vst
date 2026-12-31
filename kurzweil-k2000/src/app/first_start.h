@@ -8,7 +8,7 @@ namespace k2::app {
 constexpr int kFirstOwn = 200;  // the first number of the user's bank
 
 bool setupMissing(const Roms& roms);
-bool setScsiId6(Machine& m);  // on the MIDI receive page
+bool setReceivePage(Machine& m);  // SCSI ID 6 and no local keyboard channel, as a K2000 with its setup ROM
 // On a machine that shows its program page after the hard reset: SCSI ID 6 as every K2000 has it (0 is the first drive's), an
 // empty keymap, without which v3.87C follows a null pointer and restarts at a note, and the Init programs, made of the K2000's own
 // oscillators. Ends on the first of them, after a power cycle.

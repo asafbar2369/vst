@@ -12,4 +12,5 @@ struct RomFolder {
 
     // Looks into every file of the folder and one level below, and into .zip files there. Changes nothing on the disk.
     static RomFolder scan(const juce::File& folder);
+    static RomFolder scan(const juce::Array<juce::File>& from);  // files, folders and .zip files
 };

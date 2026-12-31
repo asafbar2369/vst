@@ -1,4 +1,4 @@
-# K2000 Unofficial: the standalone app, the VST3 and, on macOS, the Audio Unit. JUCE is not in the repository: configure with
+# KURZWEIL K2000, an unofficial emulator: the standalone app, the VST3 and, on macOS, the Audio Unit. JUCE is not in the repository: configure with
 # -DFETCHCONTENT_SOURCE_DIR_JUCE=<a JUCE 8.0.16-security folder>, else it is downloaded into the build folder.
 enable_language(C)
 include(FetchContent)
@@ -8,10 +8,10 @@ FetchContent_MakeAvailable(juce)
 
 # Fixed for good: a DAW finds the plugin of a saved project by these.
 juce_add_plugin(K2000Unofficial
-  PRODUCT_NAME "K2000 Unofficial"
-  VERSION 1.4.0
+  PRODUCT_NAME "KURZWEIL K2000"
+  VERSION 2.0.0
   BUNDLE_ID org.k2000unofficial.emulator
-  COMPANY_NAME "K2000 Unofficial"
+  COMPANY_NAME "K2000 Unofficial Emulator Project"
   DESCRIPTION "Unofficial emulator of the Kurzweil K2000. Not made or endorsed by Kurzweil."
   COMPANY_COPYRIGHT "Based on K2000 Reborn, Copyright (C) 2026 Anthony C. Bartman. AGPL-3.0."
   PLUGIN_MANUFACTURER_CODE K2un
@@ -26,8 +26,9 @@ juce_add_binary_data(k2_fonts HEADER_NAME Fonts.h NAMESPACE Fonts SOURCES resour
   resources/fonts/NimbusSansNarrow-Oblique.otf resources/fonts/NimbusSansNarrow-BoldOblique.otf)
 set_target_properties(k2_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set(K2_APP_SOURCES source/Processor.cpp source/Drives.cpp source/Panel.cpp source/Settings.cpp source/RomFolder.cpp)
-set(K2_APP_DEFS K2_VERSION="1.4.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+set(K2_APP_SOURCES source/Processor.cpp source/Drives.cpp source/Panel.cpp source/Settings.cpp source/RomFolder.cpp
+  source/Cells.cpp source/Pages.cpp source/Librarian.cpp)
+set(K2_APP_DEFS K2_VERSION="2.0.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_sources(K2000Unofficial PRIVATE ${K2_APP_SOURCES})
 target_compile_definitions(K2000Unofficial PUBLIC ${K2_APP_DEFS})
 target_link_libraries(K2000Unofficial PRIVATE k2_app k2_fonts juce::juce_audio_utils
@@ -41,16 +42,16 @@ if(WIN32 AND EXISTS "${K2_ASIO_SDK_DIR}/common/asio.h")
 endif()
 
 # Names, checks and sorts ROM dumps from the command line.
-juce_add_console_app(k2rom PRODUCT_NAME "k2rom" VERSION 1.4.0)
+juce_add_console_app(k2rom PRODUCT_NAME "k2rom" VERSION 2.0.0)
 target_sources(k2rom PRIVATE source/k2rom.cpp source/RomFolder.cpp)
 target_compile_definitions(k2rom PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(k2rom PRIVATE k2_app juce::juce_core PUBLIC juce::juce_recommended_config_flags)
 
 # Checks without a window; app_vst3_loads loads the built VST3 through JUCE's plugin host, app_au_loads the installed Audio Unit.
-juce_add_console_app(k2_app_tests PRODUCT_NAME "k2_app_tests" VERSION 1.4.0 PLUGINHOST_AU TRUE)
+juce_add_console_app(k2_app_tests PRODUCT_NAME "k2_app_tests" VERSION 2.0.0 PLUGINHOST_AU TRUE)
 target_sources(k2_app_tests PRIVATE tests/app_tests.cpp ${K2_APP_SOURCES})
 target_include_directories(k2_app_tests PRIVATE source ../tests)
-target_compile_definitions(k2_app_tests PRIVATE ${K2_APP_DEFS} JUCE_PLUGINHOST_VST3=1 JucePlugin_Name="K2000 Unofficial"
+target_compile_definitions(k2_app_tests PRIVATE ${K2_APP_DEFS} JUCE_PLUGINHOST_VST3=1 JucePlugin_Name="KURZWEIL K2000"
   K2_ROM_DIR="${K2_ROM_DIR}" K2_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs" _CRT_SECURE_NO_WARNINGS
   K2_VST3_PATH="$<GENEX_EVAL:$<TARGET_PROPERTY:K2000Unofficial_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
 add_dependencies(k2_app_tests K2000Unofficial_VST3)

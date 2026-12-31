@@ -180,7 +180,7 @@ TEST(snd_broken_midi) {
 TEST(snd_hash) {  // changes only with the sound; the same on every compiler
     // Of the factory programs, and of the tests' own (own_bank.h), as this emulator made them: no measure of a real K2000.
     struct Known { int program; uint64_t hash; };
-    const std::vector<Known> known = noFactoryBank() ? std::vector<Known>{{98, 0xBA841E0A75AB3B71}, {84, 0x7D25A247A332788D}} : std::vector<Known>{{98, 0x16C5C167AF5D0C85}, {84, 0x1018426E5B88FD85}};
+    const std::vector<Known> known = noFactoryBank() ? std::vector<Known>{{98, 0xBA841E0A75AB3B71}, {84, 0x553816943DDE0E70}} : std::vector<Known>{{98, 0x16C5C167AF5D0C85}, {84, 0x1018426E5B88FD85}};
     for (const auto& k : known) {
         auto m = playing(k.program);
         if (!m) return;

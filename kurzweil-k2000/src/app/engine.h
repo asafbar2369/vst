@@ -10,6 +10,7 @@
 
 #include "app/midi_split.h"
 #include "app/mix_stage.h"
+#include "app/object_link.h"
 #include "app/resampler.h"
 #include "app/spsc_ring.h"
 #include "k2/machine.h"
@@ -26,12 +27,15 @@ struct PanelEvent {
 struct Picture {
     std::array<uint8_t, Lcd::kPictureSize> pixels{};  // row by row, bit 7 left
     uint8_t leds = 0, contrast = 0x40;
-    bool operator==(const Picture& o) const { return pixels == o.pixels && leds == o.leds && contrast == o.contrast; }
+    std::array<char, 8 * 40> text{};  // the characters on it, row by row
+    bool operator==(const Picture& o) const { return pixels == o.pixels && leds == o.leds && contrast == o.contrast && text == o.text; }
 };
 
 class Engine {
 public:
-    static std::vector<uint8_t> factoryRam(const Roms& roms, std::string& err);  // memory after a hard reset; takes about 4 s
+    // Memory after a hard reset, and the numbers and names of the programs in it; takes some seconds.
+    using Names = std::vector<std::pair<int, std::string>>;
+    static std::vector<uint8_t> factoryRam(const Roms& roms, std::string& err, Names* programs = nullptr);
     // Powers on and runs until the program page shows, at most 10 s of machine time, then half a second more.
     static std::unique_ptr<Engine> create(const Roms& roms, const std::vector<uint8_t>& ram, const std::vector<int16_t>& samples, std::string& err);
     void prepare(double rate);  // before the first render(), and with the audio stopped; the machine goes on where it was
@@ -47,8 +51,11 @@ public:
     void set(Control c, int value) { want_[size_t(c)].store(value, std::memory_order_relaxed); }  // the last one counts
     bool picture(Picture& p, bool any = false);  // the newest; false when it is the one of the last call, unless any will do
 
+    ObjectLink& objects() { return link_; }
+    uint32_t voices() const { return voices_.load(std::memory_order_relaxed); }  // one bit for each of the 24 that sounds
+
     // Audio thread:
-    bool midi(const uint8_t* data, int size) { return machine_->midi(data, size); }  // enters before the next frame rendered
+    bool midi(const uint8_t* data, int size);  // enters before the next frame rendered
     // Mix, A, B, C, D; a null pointer is left out. As on the K2000's jacks, only Mix has the effect: A is dry.
     void render(float* const out[10], int frames);
     // Of Mix: the slider, 0 to 1, and a factor. Above 1 the peaks are held below full scale.
@@ -84,6 +91,10 @@ private:
         int frame;
         uint8_t byte;
     };
+    ObjectLink link_;
+    std::atomic<uint32_t> voices_{0};
+    std::array<uint8_t, 1 << 13> held_;  // MIDI for the machine while a question goes in
+    int heldCount_ = 0;
     std::array<Sent, 4096> sent_;
     int sentCount_ = 0;
     MidiSplit split_;

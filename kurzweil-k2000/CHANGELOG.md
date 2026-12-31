@@ -1,7 +1,31 @@
 # Changelog
 
 Up to 1.3.0 this is the changelog of K2000 Reborn by Anthony C. Bartman. From 1.4.0 on this is K2000 Unofficial, a program of
-its own that is based on it: another name, another plugin ID and another settings folder, so both can be installed together.
+its own that is based on it: another name, another plugin ID and another settings folder, so both can be installed together. From
+2.0.0 on it is called KURZWEIL K2000; it is as unofficial as before.
+
+## 2.0.0
+
+Made and checked with the original operating system v3.87C (Calvin). It is now the only one.
+
+New:
+
+- A new window. FRONT is the K2000's own panel with its live display. VAST edits all of a program: the algorithm as a picture to click
+  on, every function, layers, keymap, envelopes to draw, LFOs, ASRs, FUNs, outputs, with undo and redo. EFFECTS edits the effect.
+  PRESETS lists all programs, with search, banks, favourites, save, rename, delete, and import and export of `.krz` files.
+- The editors read and write the memory of the K2000 itself, by its own SysEx, while it plays. The display and the editors always agree.
+- Eight macros for the DAW's automation. They are the control sources MIDI22 to MIDI29 of every program.
+- ROM files are imported once, by the installer or by dropping them on the window, checked, and kept for every instance.
+- It runs with an incomplete set of ROMs, and lists what is missing. An empty socket is an empty socket: nothing takes its place. Without
+  a setup ROM, three programs called Init, made of the K2000's own oscillators, are there to start from.
+- Projects of 1.4.0 open. The plugin's ID is the same.
+
+Gone: OS v1.0C, everything about v3.87J (Janis), and the choice of colours.
+
+Corrected:
+
+- The K2000's own SCSI number is respected. When it was the number of a drive, the drive answered in the K2000's place.
+- `k2_tests` and `k2_app_tests` say PASS, FAIL, SKIPPED or BLOCKED for each check, and what a blocked one needs.
 
 ## 1.4.0
 

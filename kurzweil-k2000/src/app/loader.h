@@ -35,6 +35,36 @@ public:
         }
         return {};
     }
+    // Every object of a type, by its number and name, as the OS lists them bank by bank.
+    std::vector<std::pair<int, std::string>> list(int type) {
+        std::vector<std::pair<int, std::string>> all;
+        for (int bank = 0; bank < 10; ++bank) {
+            uint8_t b;
+            while (m_.midiOut(b)) {}
+            const auto question = dirBank(type, bank, false);
+            m_.midi(question.data(), int(question.size()));
+            Bytes in;
+            for (int quiet = 0; quiet < 3000; ++quiet) {
+                m_.run(kMs);
+                bool end = false;
+                while (m_.midiOut(b)) {
+                    if (b == 0xF0) in.clear();
+                    in.push_back(b);
+                    if (b != 0xF7) continue;
+                    quiet = 0;
+                    const auto a = sysex::parse(in);
+                    if (a && a->msg == sysex::Info) all.emplace_back(a->id, a->name);
+                    end = end || (a && a->msg == sysex::EndOfBank);
+                }
+                if (end) break;
+            }
+        }
+        return all;
+    }
+    static Bytes dirBank(int type, int bank, bool onlyRam) {
+        const int t = sysex::messageType(type);
+        return {0xF0, 7, 0, 0x78, sysex::DirBank, uint8_t(t >> 7), uint8_t(t & 127), uint8_t(bank), uint8_t(onlyRam), 0xF7};
+    }
     bool write(const Object& o, int64_t address = 0) {
         const auto a = ask(sysex::write(0, o.hash, o.name, sysex::objectBytes(o, address)), {sysex::Info, sysex::Dack, sysex::Dnak});
         return a && a->msg != sysex::Dnak;

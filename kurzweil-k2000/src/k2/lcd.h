@@ -16,6 +16,7 @@ public:
     void writeData(uint8_t v);
     uint8_t readData();
     std::string line(int row) const;  // text row 0..7 as 40 ASCII characters
+    void text(char* out) const;       // all eight rows, without allocating
     bool pixel(int x, int y) const;
     static constexpr int kPictureSize = 240 * 64 / 8;
     void picture(uint8_t* out) const;  // every pixel, row by row, bit 7 left

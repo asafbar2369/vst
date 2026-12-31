@@ -1,6 +1,6 @@
-# K2000 Unofficial (the folder kurzweil-k2000): Windows VST3, app, installer and ZIP, and all checks on Windows and Linux.
-# Checks that need the K2000's ROMs count as skipped; the ROMs are never here.
-name: K2000 Unofficial
+# KURZWEIL K2000, an unofficial emulator (the folder kurzweil-k2000): Windows VST3, app, installer and ZIP, and all checks on Windows and Linux.
+# Checks that need the K2000's ROMs count as BLOCKED; the ROMs are never here.
+name: KURZWEIL K2000 (unofficial)
 
 on:
   workflow_dispatch:
@@ -64,9 +64,9 @@ jobs:
         run: |
           $setup = (Get-ChildItem dist -Filter '*-setup.exe').FullName
           Start-Process $setup '/S' -Wait
-          $vst3 = "$env:CommonProgramFiles\VST3\K2000 Unofficial.vst3"
-          $app = "$env:ProgramFiles\K2000 Unofficial\K2000 Unofficial.exe"
-          foreach ($f in "$vst3\Contents\x86_64-win\K2000 Unofficial.vst3", $app) { if (-not (Test-Path -LiteralPath $f)) { throw "not installed: $f" } }
+          $vst3 = "$env:CommonProgramFiles\VST3\KURZWEIL K2000.vst3"
+          $app = "$env:ProgramFiles\KURZWEIL K2000\KURZWEIL K2000.exe"
+          foreach ($f in "$vst3\Contents\x86_64-win\KURZWEIL K2000.vst3", $app) { if (-not (Test-Path -LiteralPath $f)) { throw "not installed: $f" } }
           (Get-Item -LiteralPath $app).VersionInfo | Format-List ProductName, FileVersion, FileDescription
           $env:K2_VST3 = $vst3
           build-dist\app\k2_app_tests_artefacts\Release\k2_app_tests.exe app_vst3 | Tee-Object checks-installed.txt
@@ -76,18 +76,18 @@ jobs:
           if ($p.HasExited) { throw "the app ended by itself: $($p.ExitCode)" }
           Stop-Process -Id $p.Id
           $p.WaitForExit()
-          Start-Process "$env:ProgramFiles\K2000 Unofficial\uninstall.exe" '/S' -Wait
+          Start-Process "$env:ProgramFiles\KURZWEIL K2000\uninstall.exe" '/S' -Wait
           for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $app); ++$i) { Start-Sleep 1 }
           foreach ($f in $vst3, $app) { if (Test-Path -LiteralPath $f) { throw "left behind: $f" } }
           'installed, loaded, started and uninstalled' | Tee-Object -Append checks-installed.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: K2000-Unofficial-windows-checks
+          name: KURZWEIL-K2000-windows-checks
           path: kurzweil-k2000/checks-*.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: K2000-Unofficial-Windows-x64
+          name: KURZWEIL-K2000-Windows-x64
           path: |
             kurzweil-k2000/dist/*.zip
             kurzweil-k2000/dist/*-setup.exe
@@ -116,10 +116,10 @@ jobs:
       - name: Source
         run: |
           version=$(sed -nE 's/^ *VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' app/CMakeLists.txt | head -1)
-          git archive --format=zip --prefix="K2000 Unofficial-$version-source/" -o "dist/K2000 Unofficial-$version-source.zip" HEAD
+          git archive --format=zip --prefix="KURZWEIL K2000-$version-source/" -o "dist/KURZWEIL K2000-$version-source.zip" HEAD
       - uses: actions/upload-artifact@v4
         with:
-          name: K2000-Unofficial-source-and-Linux
+          name: KURZWEIL-K2000-source-and-Linux
           path: |
             kurzweil-k2000/dist/*.zip
             kurzweil-k2000/dist/*.tar.gz

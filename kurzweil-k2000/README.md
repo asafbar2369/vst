@@ -1,51 +1,39 @@
-![K2000 Unofficial: the front panel, without ROMs](docs/panel.png)
+![KURZWEIL K2000: the VAST editor](docs/panel.png)
 
-# K2000 Unofficial
+# KURZWEIL K2000
 
 **An unofficial emulator. Not made by, affiliated with or endorsed by Kurzweil or Young Chang.** Based on
-[K2000 Reborn](https://github.com/rommix0/kurzweil-k2000-reborn) 1.3.0 by Anthony C. Bartman; see [NOTICE.md](NOTICE.md).
+[K2000 Reborn](https://github.com/rommix0/kurzweil-k2000-reborn) by Anthony C. Bartman and
+[K2VAST](https://github.com/leonardolopezchavira/k2vast) by leonardolopezchavira; see [NOTICE.md](NOTICE.md).
 
-What has been checked against what is in the [accuracy report](HARDWARE_ACCURACY_REPORT.md), what differs from a K2000 or is not
-known in [known limitations](KNOWN_LIMITATIONS.md).
+An emulator of the Kurzweil K2000's hardware, as a VST3 and an app for 64-bit Windows and Linux, and for macOS on Apple Silicon. It
+runs the K2000's original operating system, v3.87C (Calvin), so the pages, the programs and the synthesis are those of the real machine.
 
-An emulator of the Kurzweil K2000 synthesizer, as a standalone app and a VST3 for 64-bit Windows and Linux and for macOS on Apple
-Silicon. It runs the K2000's original operating system and the original firmware of its effects unit, so the pages, the
-programs and the editing are those of the real machine.
-
-**ROMs are not included.** You need dumps of a K2000's ROMs; the [guide](docs/guide.md#1-rom-files) lists which.
+**No ROM is included, and without ROMs it is silent.** You need dumps of your K2000's ROMs. The installer, or the plugin, imports them
+once; the [guide](docs/guide.md#1-rom-files) lists them. What has been checked against what is in the
+[accuracy report](HARDWARE_ACCURACY_REPORT.md) and the [QA report](QA_REPORT.md), and what is missing or not known in
+[known limitations](KNOWN_LIMITATIONS.md).
 
 ## Features
 
-- Runs OS v3.87C or v1.0C. The ROMs of one version are enough; with both, Settings switches between them.
-- 24 voices, all 31 algorithms, the effects and the sequencer.
-- The whole front panel: display (light or dark), a slate or indigo case, buttons, Alpha Wheel, five octaves of keys, wheels, pressure, pedals.
-- MIDI in and out, and the DAW's clock.
-- Five stereo outputs: the mix, and the output pairs A to D, dry as on the K2000's separate jacks.
-- Base PCM sample ROM plus optional RM-1 Orchestral and RM-2 Contemporary expansion ROMs.
-- Recognizes Setup ROM v1.2TS, K2VX v5.00, v1.0 and v6.0. v1.2TS is the original K2000 base bank (programs 1–199,
-  including 127 `Touch Down`) and is used by default when present. Settings switches between the Setup ROMs, each with its
-  own memory; K2VX v5.00 adds the 600–799 VX programs, Contemporary 800–899 and Orchestral 900–999 (see the
-  [guide](docs/guide.md#1-rom-files)).
-- With K2VX v5.00 selected, K2VP presets (`K2VPBASE.KRZ`) load through Disk mode into user bank 200–398.
-- 64 MB of sample RAM, saved with the DAW's project.
-- A floppy and two SCSI drives, for floppy, hard disk and CD images.
-- Loads loose `.KRZ`, `.K25`, `.K26`, `.MID`, `.WAV` and `.AIF` files: drop them on the window.
+- 24 voices, all 31 algorithms, the effects unit, the sequencer, and 64 MB of sample RAM.
+- FRONT: the K2000's display, buttons, Alpha Wheel, sliders and wheels, with five octaves of keys.
+- VAST: the algorithm as a picture, every function and setting, layers, envelopes to draw, LFOs, ASRs, FUNs, undo and redo.
+- EFFECTS and PRESETS: an effects editor, and a browser with search, favourites and `.krz` import and export.
+- Five stereo outputs: the mix, and the pairs A to D, dry as on the K2000's separate jacks.
+- Eight macros and all of the panel's controls for automation. MIDI in and out, and the DAW's clock.
+- Setup ROMs v1.2TS (the original 199 programs), K2VX v5.00, v1.0 and v6.0. RM-1 Orchestral and RM-2 Contemporary, when you have them.
+- A floppy and two SCSI drives for disk images, and loose `.KRZ`, `.K25`, `.K26`, `.MID`, `.WAV` and `.AIF` files.
+- A window of any size, sharp on any screen.
 
-## Getting started
+## Getting started on Windows
 
-1. On Windows, run the installer, which puts everything in its place. Or unpack the release:
-   - **Standalone app**: start `K2000 Unofficial` from the unpacked folder.
-   - **VST3**: copy the folder `K2000 Unofficial.vst3` to `C:\Program Files\Common Files\VST3` (needs an administrator) or, on
-     Linux, to `~/.vst3`. Then let your DAW scan for plugins.
-   - **Audio Unit**, on macOS, for DAWs without VST3 such as Logic Pro: copy `K2000 Unofficial.component` to
-     `~/Library/Audio/Plug-Ins/Components`, then start your DAW again.
-2. Put your ROM files in one folder. Their names don't matter, and .zip files are fine.
-3. Press **Settings**, then **Choose the ROM folder**. A message names what is missing. The very first start sets up the
-   memory and takes some seconds.
-4. Turn the big wheel to choose a program, and play.
+1. Put your ROM files, or their .zip, next to the installer or anywhere else.
+2. Run the installer. It asks for the ROM files once, checks them, and stores them for every user of the computer.
+3. In FL Studio: Options, Manage plugins, Find installed plugins. Add `KURZWEIL K2000`, choose a program in PRESETS, and play.
 
-The [guide](docs/guide.md) explains the panel, disks, what is saved where, and what differs from a real K2000. What the
-K2000 saves to a disk goes straight into the image file, so keep copies of images you care about.
+Without the installer: copy the folder `KURZWEIL K2000.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
+`~/Library/Audio/Plug-Ins/VST3`), start your DAW, and drop your ROM files on the plugin's window, once.
 
 ## Building
 
@@ -73,8 +61,9 @@ With NSIS installed, `tools/dist.ps1` makes the Windows installer too. GitHub bu
 
 ## Testing
 
-`k2_tests`, `k2_rt_tests` and `k2_app_tests` print how many checks passed, were skipped and failed. Without ROMs a third of the engine checks and two thirds of the app checks
-are skipped. The 68000 is compared with the vectors of [SingleStepTests](https://github.com/SingleStepTests/m68000):
+`k2_tests`, `k2_rt_tests` and `k2_app_tests` say PASS, FAIL, SKIPPED or BLOCKED for each check; BLOCKED ones say which ROM they need.
+`tools/run_tests.sh PROGRAM OUT` runs each in a process of its own. The 68000 is compared with the vectors of
+[SingleStepTests](https://github.com/SingleStepTests/m68000):
 
     python tools/m68k_harte/convert_singlestep.py <m68000 checkout>/v1 <folder>
     tools/m68k_harte/check.sh build/m68k_harte <folder>
@@ -98,7 +87,7 @@ minute, on a quiet computer).
 `k2emu` runs the machine from the command line; alone, it lists its options. This goes from blank memory to the program
 page and keeps the memory:
 
-    build-msvc\Release\k2emu.exe --run 3000 --press enter --run 45000 --screen --ram-out k2.nv
+    build-msvc\Release\k2emu.exe --run 48000 --screen --ram-out k2.nv
 
 And this plays the vibes program into a file:
 
@@ -106,7 +95,4 @@ And this plays the vibes program into a file:
 
 ## Licence
 
-[AGPLv3](LICENSE). The panel's lettering is Nimbus Sans Narrow, copyright (URW)++ Design & Development, AGPLv3 with a font
-exception.
-
-Not affiliated with Kurzweil or Young Chang. Their names are used only to say what is emulated.
+[AGPLv3](LICENSE). See [NOTICE.md](NOTICE.md) for whose work is in here.

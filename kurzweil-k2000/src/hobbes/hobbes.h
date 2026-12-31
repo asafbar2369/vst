@@ -27,6 +27,11 @@ public:
     bool sleeps = true;        // false: finished voices are worked out too, to check that nobody hears the difference
     bool translates = true;    // false: only the interpreter, to check the translation against
     int interpreted() const;   // connected voices whose program could not be translated
+    uint32_t sounding() const {  // one bit for each voice that the OS is working on
+        uint32_t bits = 0;
+        for (int n = 0; n < kVoices; ++n) bits |= uint32_t(connected(n) && idle_[n] < kSleep) << n;
+        return bits;
+    }
     int longest() const;       // operations in the longest program of a connected voice
 
 private:

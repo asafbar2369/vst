@@ -1,12 +1,20 @@
-; The Windows installer of K2000 Unofficial: the VST3 into the folder where every DAW looks, the app into Program Files.
-; Made by tools/dist.ps1: makensis -DVERSION=1.4.0 -DFROM=<the unpacked release> -DTO=<setup.exe> installer.nsi
-; Silent: setup.exe /S. No ROMs go in, and the uninstaller leaves the settings, the memory and the ROMs of the user alone.
+; The Windows installer of KURZWEIL K2000: the VST3 into the folder where every DAW looks, the app into Program Files, and the
+; user's own ROM files, once, into a folder where every instance finds them.
+; Made by tools/dist.ps1: makensis -DVERSION=2.0.0 -DFROM=<the unpacked release> -DTO=<setup.exe> installer.nsi
+; Silent: setup.exe /S [/ROMS=<a file, .zip or folder>]. Without /ROMS it looks beside itself: in .zip and .bin files and in a
+; folder called ROMs. No ROMs are inside, and the uninstaller leaves the settings, the memory and the ROMs of the user alone.
 Unicode true
 SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include x64.nsh
-!define NAME "K2000 Unofficial"
-!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\K2000Unofficial"
+!include nsDialogs.nsh
+!include FileFunc.nsh
+!include LogicLib.nsh
+!define NAME "KURZWEIL K2000"
+Var RomFrom
+Var RomField
+Var RomStore
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KurzweilK2000Unofficial"
 Name "${NAME} ${VERSION}"
 OutFile "${TO}"
 InstallDir "$PROGRAMFILES64\${NAME}"
@@ -16,7 +24,7 @@ VIAddVersionKey ProductName "${NAME}"
 VIAddVersionKey FileDescription "Setup of ${NAME}, an unofficial emulator of the Kurzweil K2000"
 VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "AGPL-3.0. Based on K2000 Reborn, Copyright (C) 2026 Anthony C. Bartman"
-!define MUI_WELCOMEPAGE_TEXT "An unofficial emulator of the Kurzweil K2000, as a VST3 and as an app. It is not made or endorsed by Kurzweil.$\r$\n$\r$\nROMs are not included: you need the dumps of your own K2000's chips.$\r$\n$\r$\nClose your DAW before you go on."
+!define MUI_WELCOMEPAGE_TEXT "An unofficial emulator of the Kurzweil K2000, as a VST3 and as an app. It is not made or endorsed by Kurzweil.$\r$\n$\r$\nThe original ROMs are not included. On the next pages you choose your own ROM files, once: they are checked, stored, and every instance of the plugin finds them.$\r$\n$\r$\nClose your DAW before you go on."
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\docs\guide.md"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Show the guide"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
@@ -24,6 +32,7 @@ VIAddVersionKey LegalCopyright "AGPL-3.0. Based on K2000 Reborn, Copyright (C) 2
 !insertmacro MUI_PAGE_LICENSE "${FROM}\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
+Page custom RomPage RomPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -33,6 +42,76 @@ VIAddVersionKey LegalCopyright "AGPL-3.0. Based on K2000 Reborn, Copyright (C) 2
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "${NAME} needs a 64-bit Windows." /SD IDOK
+    Abort
+  ${EndIf}
+  SetShellVarContext all
+  StrCpy $RomStore "$APPDATA\${NAME}\ROMs"  ; ProgramData, as in K2Processor::romFolders()
+  ${GetParameters} $0
+  ${GetOptions} $0 "/ROMS=" $RomFrom
+  ${If} $RomFrom == ""
+    Call FindRoms
+  ${EndIf}
+FunctionEnd
+
+; Beside the installer: a folder ROMs, else ....K2000...ROM....zip (when there are several, all of the folder), else loose .bin files.
+Function FindRoms
+  ${If} ${FileExists} "$EXEDIR\ROMs\*.*"
+    StrCpy $RomFrom "$EXEDIR\ROMs"
+    Return
+  ${EndIf}
+  FindFirst $1 $2 "$EXEDIR\*K2000*ROM*.zip"
+  ${If} $2 != ""
+    StrCpy $RomFrom "$EXEDIR\$2"
+    FindNext $1 $2
+    ${If} $2 != ""
+      StrCpy $RomFrom "$EXEDIR"
+    ${EndIf}
+  ${ElseIf} ${FileExists} "$EXEDIR\eng387_hi.bin"
+    StrCpy $RomFrom "$EXEDIR"
+  ${EndIf}
+  FindClose $1
+FunctionEnd
+
+Function RomPage
+  !insertmacro MUI_HEADER_TEXT "Your K2000's ROMs" "Once is enough: they are stored for the plugin, the app and every instance."
+  nsDialogs::Create 1018
+  Pop $0
+  ${NSD_CreateLabel} 0 0 100% 52u "Choose the .zip or the folder with your ROM files. Their names don't matter: each file is recognised and checked by its content.$\r$\n$\r$\nNeeded: the operating system v3.87C (Calvin). For the factory sounds also the setup ROM and the eight sample ROMs, for the effects the effects ROM. What is missing stays an empty socket, and can be added later."
+  Pop $0
+  ${NSD_CreateText} 0 60u 100% 13u "$RomFrom"
+  Pop $RomField
+  ${NSD_CreateButton} 0 78u 80u 15u "A .zip or file..."
+  Pop $0
+  ${NSD_OnClick} $0 RomFile
+  ${NSD_CreateButton} 86u 78u 80u 15u "A folder..."
+  Pop $0
+  ${NSD_OnClick} $0 RomFolder
+  ${If} ${FileExists} "$RomStore\eng387_hi.bin"
+    ${NSD_CreateLabel} 0 100u 100% 20u "There are ROMs from an earlier installation. They stay; leave this empty to keep them as they are."
+    Pop $0
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+Function RomFile
+  nsDialogs::SelectFileDialog open "$RomFrom" "ROM files|*.zip;*.bin;*.rom|All files|*.*"
+  Pop $0
+  ${If} $0 != ""
+    ${NSD_SetText} $RomField $0
+  ${EndIf}
+FunctionEnd
+Function RomFolder
+  nsDialogs::SelectFolderDialog "The folder with your ROM files" "$RomFrom"
+  Pop $0
+  ${If} $0 != error
+    ${NSD_SetText} $RomField $0
+  ${EndIf}
+FunctionEnd
+Function RomPageLeave
+  ${NSD_GetText} $RomField $RomFrom
+  ${If} $RomFrom != ""
+  ${AndIfNot} ${FileExists} "$RomFrom"
+  ${AndIfNot} ${FileExists} "$RomFrom\*.*"
+    MessageBox MB_ICONEXCLAMATION "This is not there: $RomFrom"
     Abort
   ${EndIf}
 FunctionEnd
@@ -48,7 +127,7 @@ Section "Guide, licence and k2rom" Common
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKLM "${KEY}" DisplayName "${NAME}"
   WriteRegStr HKLM "${KEY}" DisplayVersion "${VERSION}"
-  WriteRegStr HKLM "${KEY}" Publisher "K2000 Unofficial"
+  WriteRegStr HKLM "${KEY}" Publisher "K2000 Unofficial Emulator Project"
   WriteRegStr HKLM "${KEY}" InstallLocation "$INSTDIR"
   WriteRegStr HKLM "${KEY}" UninstallString '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${KEY}" QuietUninstallString '"$INSTDIR\uninstall.exe" /S'
@@ -67,6 +146,28 @@ Section "Standalone app" App
   SetOutPath "$INSTDIR"
   File "${FROM}\${NAME}.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
+SectionEnd
+
+; Not optional and not listed: nothing happens without files.
+Section "-ROMs"
+  ${If} $RomFrom != ""
+    SetShellVarContext all
+    CreateDirectory "$RomStore"
+    DetailPrint "ROMs from $RomFrom"
+    StrCpy $1 $RomFrom 1 -1
+    ${If} $1 == "\"  ; of a whole drive: a \ before the quote would not end the word
+      StrCpy $RomFrom "$RomFrom."
+    ${EndIf}
+    nsExec::ExecToLog '"$INSTDIR\k2rom.exe" "$RomFrom" --into "$RomStore"'
+    Pop $0
+    ${If} $0 == 0
+      DetailPrint "All ROMs are there."
+    ${ElseIf} $0 == 3
+      MessageBox MB_ICONINFORMATION "The K2000's operating system v3.87C was found and stored. Some of the other ROMs were not there: the Setup page of the plugin lists them, and takes them when you have them." /SD IDOK
+    ${Else}
+      MessageBox MB_ICONEXCLAMATION "The operating system v3.87C was not found in $RomFrom. Without it nothing plays. You can drop your ROM files on the plugin's window later." /SD IDOK
+    ${EndIf}
+  ${EndIf}
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -95,4 +196,7 @@ Section Uninstall
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${KEY}"
+  ${If} ${FileExists} "$APPDATA\${NAME}\ROMs\*.*"
+    DetailPrint "Your ROMs stay in $APPDATA\${NAME}\ROMs"
+  ${EndIf}
 SectionEnd

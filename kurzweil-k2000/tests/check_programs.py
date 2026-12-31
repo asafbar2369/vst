@@ -36,7 +36,7 @@ def play(n):
 
 
 if __name__ == "__main__":
-    version = "1.0C"
+    version = "3.87C"
     if sys.argv[1] == "--os":
         version = sys.argv[2]
         del sys.argv[1:3]

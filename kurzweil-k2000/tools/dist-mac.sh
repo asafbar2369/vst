@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The macOS counterpart of dist.sh: Apple Silicon, in build-dist-mac (or $BUILD). Makes
-# dist/K2000 Unofficial-<version>-macos and the same as a .zip. No ROMs go in. Signed ad hoc only, not with a developer ID.
+# dist/KURZWEIL K2000-<version>-macos and the same as a .zip. No ROMs go in. Signed ad hoc only, not with a developer ID.
 #
 #   tools/dist-mac.sh [JUCE checkout]        without it the first configure downloads JUCE
 #
@@ -16,15 +16,15 @@ cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DK2_BUILD_APP=ON "-DCMAKE_OSX
 cmake --build "$build" --parallel "$(sysctl -n hw.ncpu)" --target K2000Unofficial_Standalone K2000Unofficial_VST3 K2000Unofficial_AU
 
 built=$build/app/K2000Unofficial_artefacts/Release
-name="K2000 Unofficial-$version-macos"
+name="KURZWEIL K2000-$version-macos"
 out="dist/$name"
 rm -rf "$out" "$out.zip"
 mkdir -p "$out/docs"
-ditto "$built/Standalone/K2000 Unofficial.app" "$out/K2000 Unofficial.app"
-ditto "$built/VST3/K2000 Unofficial.vst3" "$out/K2000 Unofficial.vst3"
-ditto "$built/AU/K2000 Unofficial.component" "$out/K2000 Unofficial.component"
-for bundle in "$out/K2000 Unofficial.app" "$out/K2000 Unofficial.vst3" "$out/K2000 Unofficial.component"; do
-    program="$bundle/Contents/MacOS/K2000 Unofficial"
+ditto "$built/Standalone/KURZWEIL K2000.app" "$out/KURZWEIL K2000.app"
+ditto "$built/VST3/KURZWEIL K2000.vst3" "$out/KURZWEIL K2000.vst3"
+ditto "$built/AU/KURZWEIL K2000.component" "$out/KURZWEIL K2000.component"
+for bundle in "$out/KURZWEIL K2000.app" "$out/KURZWEIL K2000.vst3" "$out/KURZWEIL K2000.component"; do
+    program="$bundle/Contents/MacOS/KURZWEIL K2000"
     [ "$archs" = arm64 ] || lipo "$program" -thin arm64 -output "$program"
     [ "$(lipo -archs "$program")" = arm64 ]
     codesign --force --sign - "$bundle"

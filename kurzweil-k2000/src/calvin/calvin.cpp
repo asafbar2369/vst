@@ -137,11 +137,18 @@ int32_t Calvin::interpolate(const Voice& v) const {
     const int32_t* row = &filter_[size_t(fraction >> 23) * kTaps];
     const int64_t blend = fraction & 0x7FFFFF;
     int64_t sum = 0;
-    for (int k = 0; k < kTaps; ++k) {
+    const auto coefficient = [&](int k) { return row[k] + ((row[k + kTaps] - row[k]) * blend >> 23); };
+    // Nearly always the 16 words lie side by side in memory. The rest is the general case; both give the same number.
+    const bool inside = at >= first && at + kTaps - 1 <= end;
+    if (inside && (v.mode == 0 || (v.mode == 2 && at + kTaps - 1 <= v.mirror))) {
+        for (int k = 0; k < kTaps; ++k) sum += coefficient(k) * v.data[at + k];
+    } else if (inside && v.mode == 1) {
+        for (int k = 0; k < kTaps; ++k) sum += coefficient(k) * v.data[v.mirror - at - k];
+    } else for (int k = 0; k < kTaps; ++k) {
         int64_t i = at + k;
         if (i > end) i = loop + (i - loop) % (end - loop + 1);
         else if (i < first) i = v.looped ? end - (end - i) % (end - loop + 1) : first;
-        sum += (row[k] + ((row[k + kTaps] - row[k]) * blend >> 23)) * word(v, i);
+        sum += coefficient(k) * word(v, i);
     }
     // 16-bit words to 2^31 full scale, less 6 dB: the level into the DSP that fits the recordings (NOTES.md)
     return int32_t(std::clamp<int64_t>(sum >> (kCoefBits - 15), INT32_MIN, INT32_MAX));

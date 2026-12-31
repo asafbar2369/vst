@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "app/first_start.h"
+#include "app/loader.h"
 #include "k2/buttons.h"
 
 namespace k2::app {
@@ -22,7 +23,7 @@ bool programPage(Machine& m, int seconds) {
 
 }  // namespace
 
-std::vector<uint8_t> Engine::factoryRam(const Roms& roms, std::string& err) {
+std::vector<uint8_t> Engine::factoryRam(const Roms& roms, std::string& err, Names* programs) {
     auto m = Machine::create(roms, err);
     if (!m) return {};
     m->powerOn();
@@ -42,7 +43,9 @@ std::vector<uint8_t> Engine::factoryRam(const Roms& roms, std::string& err) {
         err = "the K2000 did not take its first programs";
         return {};
     }
-    return m->ram();
+    auto ram = m->ram();
+    if (programs) *programs = Loader(*m).list(kv::Program_);
+    return ram;
 }
 
 std::unique_ptr<Engine> Engine::create(const Roms& roms, const std::vector<uint8_t>& ram, const std::vector<int16_t>& samples, std::string& err) {
@@ -87,7 +90,17 @@ bool Engine::picture(Picture& p, bool any) {
     return true;
 }
 
+bool Engine::midi(const uint8_t* data, int size) {
+    if (!link_.sending()) return machine_->midi(data, size);
+    if (size > int(held_.size()) - heldCount_) return false;
+    std::copy(data, data + size, held_.begin() + heldCount_);
+    heldCount_ += size;
+    return true;
+}
+
 void Engine::tick() {
+    link_.pump(*machine_);
+    if (heldCount_ && !link_.sending() && machine_->midi(held_.data(), heldCount_)) heldCount_ = 0;
     Scanner& panel = machine_->scanner;
     PanelEvent e;
     while (panel.room() > 64 && events_.pop(e)) {
@@ -103,7 +116,10 @@ void Engine::tick() {
             told_[i] = v;
             panel.control(Control(i), v);
         }
-    if (n % 10 == 0) show();
+    if (n % 10 == 0) {
+        voices_.store(machine_->hobbes.sounding(), std::memory_order_relaxed);
+        show();
+    }
 }
 
 void Engine::show() {
@@ -111,6 +127,7 @@ void Engine::show() {
     machine_->lcd.picture(p.pixels.data());
     p.leds = machine_->scanner.leds();
     p.contrast = machine_->scanner.contrast();
+    machine_->lcd.text(p.text.data());
     if (p == shown_) return;
     shown_ = p;
     writing_ = ready_.exchange(writing_ | 4, std::memory_order_acq_rel) & 3;
@@ -134,7 +151,7 @@ void Engine::render(float* const out[10], int frames) {
             left -= count;
         }
         for (uint8_t b; machine_->midiOut(b);)
-            if (sentCount_ < int(sent_.size())) sent_[size_t(sentCount_++)] = {done, b};
+            if (!link_.hear(b) && sentCount_ < int(sent_.size())) sent_[size_t(sentCount_++)] = {done, b};
         double pairs[kPiece][10];
         resampler_->pull(pairs, n);
         for (int i = 0; i < n; ++i, ++done) {

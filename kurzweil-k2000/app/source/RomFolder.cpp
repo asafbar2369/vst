@@ -21,9 +21,10 @@ bool possible(juce::int64 size) { return size >= 1024 && size <= kMost && juce::
 
 }  // namespace
 
-RomFolder RomFolder::scan(const juce::File& folder) {
+RomFolder RomFolder::scan(const juce::File& folder) { return scan(juce::Array<juce::File>{folder}); }
+
+RomFolder RomFolder::scan(const juce::Array<juce::File>& from) {
     RomFolder r;
-    if (!folder.isDirectory()) return r;
     std::map<size_t, Bytes> hi, lo;  // of su, which comes in two sizes
     std::map<size_t, juce::String> hiFrom, loFrom;
     const auto add = [&](Bytes data, const juce::String& file) {
@@ -40,10 +41,15 @@ RomFolder RomFolder::scan(const juce::File& folder) {
             }
         }
     };
-    auto files = folder.findChildFiles(juce::File::findFiles, false);
-    for (const auto& below : folder.findChildFiles(juce::File::findDirectories, false))
-        files.addArray(below.findChildFiles(juce::File::findFiles, false));
-    files.sort();
+    juce::Array<juce::File> files;  // the first of two that are the same counts
+    for (const auto& one : from) {
+        if (one.existsAsFile()) files.add(one);
+        if (!one.isDirectory()) continue;
+        auto here = one.findChildFiles(juce::File::findFiles, false);
+        for (const auto& below : one.findChildFiles(juce::File::findDirectories, false)) here.addArray(below.findChildFiles(juce::File::findFiles, false));
+        here.sort();
+        files.addArray(here);
+    }
     for (const auto& f : files) {
         if (f.hasFileExtension("zip")) {
             juce::ZipFile zip(f);

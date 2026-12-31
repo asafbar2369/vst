@@ -19,7 +19,7 @@ constexpr uint64_t kMs = 16000;
 const char* const kUsage =
     "usage: k2emu [options, carried out in order]\n"
     "  --roms DIR      ROM folder (default roms)\n"
-    "  --os VERSION    1.0C (default) or 3.87C\n"
+    "  --os VERSION    3.87C (default) or 1.0C\n"
     "  --ram-in FILE   load battery RAM, then power on\n"
     "  --ram-out FILE  save battery RAM\n"
     "  --run MS        run for MS milliseconds of machine time\n"
@@ -137,7 +137,7 @@ std::vector<uint8_t> loadDisk(const std::string& spec, bool floppy, bool cd, std
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string romDir = "roms", os = "1.0C";
+    std::string romDir = "roms", os = "3.87C";
     std::unique_ptr<k2::Machine> m;
     std::map<uint32_t, int> pcs;
     std::FILE* log = nullptr;

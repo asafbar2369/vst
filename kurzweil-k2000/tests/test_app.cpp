@@ -354,7 +354,6 @@ TEST(engine_keys_pass_automation) {  // a key is heard as soon with all controls
 }
 
 TEST(engine_picture) {
-    if (!need(Font)) return;
     auto e = started();
     if (!e) return;
     k2::app::Picture p;
@@ -379,6 +378,64 @@ TEST(engine_picture) {
         news += e->picture(p);
     }
     CHECK(news > 10 && news <= 31);
+}
+
+// The browser and the editors talk to the running machine: what they ask comes back whole, the notes and the host's MIDI go on.
+TEST(engine_object_link) {
+    auto e = started();
+    if (!e) return;
+    auto& link = e->objects();
+    std::vector<Bytes> toHost;
+    int blocks = 0;
+    const auto ask = [&](const Bytes& question, std::initializer_list<int> last) {
+        std::vector<Bytes> messages;
+        Bytes all;
+        CHECK(link.ask(question, last));
+        CHECK(!link.ask(question, last));
+        for (blocks = 0; blocks < 3000 && !link.take(all); ++blocks) {
+            const uint8_t note[] = {uint8_t(blocks % 40 < 20 ? 0x90 : 0x80), uint8_t(60 + blocks / 40 % 12), 100};
+            if (blocks % 20 == 0) CHECK(e->midi(note, 3));
+            if (blocks == 3) e->post({k2::app::PanelEvent::Key, 72, 100}), e->post({k2::app::PanelEvent::Key, 72, 0});
+            play(*e, 480);
+            e->midiOut([&](int, const uint8_t* d, int n) { toHost.emplace_back(d, d + n); });
+        }
+        CHECK(!all.empty() || last.size() == 0);
+        for (size_t i = 0; i < all.size();) {
+            const auto end = std::find(all.begin() + std::ptrdiff_t(i), all.end(), 0xF7);
+            messages.emplace_back(all.begin() + std::ptrdiff_t(i), end + 1);
+            i = size_t(end + 1 - all.begin());
+        }
+        return messages;
+    };
+    using namespace kv;
+    const auto bank = ask({0xF0, 7, 0, 0x78, 12, 1, 4, 1, 0, 0xF7}, {sysex::EndOfBank});
+    std::printf("  bank 1: %d messages in %d ms\n", int(bank.size()), blocks * 10);
+    CHECK(bank.size() == 101 && sysex::parse(bank[7])->id == 107 && !sysex::parse(bank[7])->name.empty());
+    const auto program = ask(sysex::readObject(0, makeHash(50, Program_)), {sysex::Write, sysex::Dnak});
+    std::printf("  a program read in %d ms\n", blocks * 10);
+    CHECK_EQ(program.size(), size_t(1));
+    if (program.size() == 1) {
+        const auto a = sysex::parse(program[0]);
+        CHECK(a && a->ok && a->data.size() > 100);
+        const auto written = ask(sysex::write(0, makeHash(250, Program_), "Copy of 50", a->data), {sysex::Info, sysex::Dack, sysex::Dnak});
+        std::printf("  and written in %d ms\n", blocks * 10);
+        CHECK(written.size() == 1 && sysex::parse(written[0])->msg != sysex::Dnak);
+        const auto again = ask(sysex::readObject(0, makeHash(250, Program_)), {sysex::Write, sysex::Dnak});
+        CHECK(again.size() == 1 && sysex::parse(again[0])->data == a->data && sysex::parse(again[0])->name == "Copy of 50");
+    }
+    int keys = 0;
+    for (const auto& m : toHost) {
+        CHECK(m[0] != 0xF0);  // answers stay in here
+        keys += m[0] >> 4 == 9;
+    }
+    CHECK(keys >= 3);
+    CHECK(link.ask(sysex::readObject(0, makeHash(50, Program_)), {31}));  // an answer that never comes
+    play(*e, 48000);
+    CHECK(link.busy());
+    link.giveUp();
+    play(*e, 4800);
+    CHECK(!link.busy());
+    CHECK_EQ(e->machine().midiGap, 5120u);
 }
 
 TEST(engine_volume) {
@@ -442,11 +499,14 @@ TEST(engine_first_start_without_setup_rom) {  // playable with nothing but the e
     for (auto& v : roms.pcm) v.clear();
     const auto empty = k2::app::emptySockets(roms);
     CHECK(empty.setup && empty.pcm && empty.fx && empty.font);
-    const Bytes ram = Engine::factoryRam(roms, err);
+    Engine::Names names;
+    const Bytes ram = Engine::factoryRam(roms, err, &names);
     CHECK(!ram.empty());
+    CHECK(names.size() == 3 && names[0].first == 200 && names[0].second == "Init Saw");  // for the browser
     auto e = Engine::create(roms, ram, {}, err);
     if (!e) return;
     e->prepare(48000);
+    CHECK(empty.font && k2::app::plainLettering().size() == 0x400);
     CHECK(shows(e->machine(), "Init Saw") && chosen(*e).find("200") != std::string::npos);
     const uint32_t restarts = e->machine().cpu.exceptionCount(3);
     for (uint8_t program : {0, 1, 2}) {

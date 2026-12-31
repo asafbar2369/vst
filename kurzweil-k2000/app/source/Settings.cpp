@@ -3,160 +3,151 @@
 #include "Processor.h"
 
 SettingsPage::SettingsPage(K2Processor& p) : processor_(p) {
-    setLookAndFeel(&look_);
-    for (auto* b : {&folder_, &restart_, &erase_, &close_}) addAndMakeVisible(b);
-    folder_.onClick = [this] { chooseFolder(); };
-    restart_.onClick = [this] {
-        processor_.restartMachine();
-        setVisible(false);
-    };
+    for (auto* b : {&roms_, &restart_, &erase_}) addAndMakeVisible(b);
+    roms_.onClick = [this] { chooseRoms(); };
+    restart_.onClick = [this] { processor_.restartMachine(); };
     erase_.onClick = [this] {
-        const juce::Component::SafePointer<SettingsPage> self(this);
         juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Erase memory",
-                                           "Your own programs, setups and songs in the K2000's memory will be lost. This cannot be undone.",
-                                           "Erase", "Cancel", this, juce::ModalCallbackFunction::create([self](int ok) {
-                                               if (!ok || !self) return;
-                                               self->processor_.eraseMemory();
-                                               self->setVisible(false);
+                                           "Your own programs, setups and songs in the K2000's memory will be lost. This cannot be undone.", "Erase", "Cancel", this,
+                                           juce::ModalCallbackFunction::create([self = juce::Component::SafePointer<SettingsPage>(this)](int ok) {
+                                               if (ok && self) self->processor_.eraseMemory();
                                            }));
     };
-    close_.onClick = [this] { setVisible(false); };
+    constexpr const char* kNames[] = {"v1.2TS (original)", "K2VX v5.00", "v1.0", "v6.0", "None"};
     for (size_t i = 0; i < os_.size(); ++i) {
+        os_[i].setButtonText(kNames[i]);
+        os_[i].onClick = [this, i] { processor_.setOs(kOsVersions[i]); };
         addAndMakeVisible(os_[i]);
-        os_[i].setButtonText(std::array{"VP + ROM", "v1.0", "K2000 + ROM", "v6.0", "OS v1.0C"}[i]);
-        os_[i].setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffa8691a));
-        os_[i].onClick = [this, i] {
-            processor_.setOs(kOsVersions[i]);
-            setVisible(false);
-        };
     }
     for (size_t i = 0; i < looks_.size(); ++i) {
         looks_[i].setButtonText(i ? "Dark" : "Light");
         looks_[i].onClick = [this, i] {
-            auto& s = processor_.settings();
             processor_.reloadSettings();
-            s.setValue("darkDisplay", i > 0);
+            processor_.settings().setValue("darkDisplay", i > 0);
             showChoices();
         };
+        addAndMakeVisible(looks_[i]);
     }
-    for (size_t i = 0; i < colours_.size(); ++i) {
-        colours_[i].setButtonText(i ? "Indigo" : "Slate");
-        colours_[i].onClick = [this, i] {
-            auto& s = processor_.settings();
-            processor_.reloadSettings();
-            s.setValue("indigo", i > 0);
-            showChoices();
-            repaint();
-        };
-    }
-    auto* boost = processor_.params().getParameter("boost");
-    for (size_t i = 0; i < boosts_.size(); ++i) {
-        boosts_[i].setButtonText(boost->getAllValueStrings()[int(i)]);
-        boosts_[i].onClick = [this, i, boost] {
-            boost->beginChangeGesture();
-            boost->setValueNotifyingHost(boost->convertTo0to1(float(i)));
-            boost->endChangeGesture();
-            showChoices();
-        };
-    }
-    auto* converters = processor_.params().getParameter("converters");
-    for (size_t i = 0; i < converters_.size(); ++i) {
-        converters_[i].setButtonText(converters->getAllValueStrings()[int(i)]);
-        converters_[i].onClick = [this, i, converters] {
-            converters->beginChangeGesture();
-            converters->setValueNotifyingHost(converters->convertTo0to1(float(i)));
-            converters->endChangeGesture();
-            showChoices();
-        };
-    }
-    const auto add = [this](auto& buttons) {
-        for (auto& b : buttons) {
-            addAndMakeVisible(b);
-            b.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffa8691a));
+    const auto choices = [this](auto& buttons, const char* id) {
+        auto* parameter = processor_.params().getParameter(id);
+        for (size_t i = 0; i < buttons.size(); ++i) {
+            buttons[i].setButtonText(parameter->getAllValueStrings()[int(i)]);
+            buttons[i].onClick = [this, i, parameter] {
+                parameter->beginChangeGesture();
+                parameter->setValueNotifyingHost(parameter->convertTo0to1(float(i)));
+                parameter->endChangeGesture();
+                showChoices();
+            };
+            addAndMakeVisible(buttons[i]);
         }
     };
-    add(looks_);
-    add(colours_);
-    add(boosts_);
-    add(converters_);
+    choices(boosts_, "boost");
+    choices(converters_, "converters");
 }
-
-SettingsPage::~SettingsPage() { setLookAndFeel(nullptr); }
 
 void SettingsPage::showChoices() {
-    for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setToggleState(processor_.settings().getBoolValue("darkDisplay") == (i > 0), juce::dontSendNotification);
-    for (size_t i = 0; i < colours_.size(); ++i) colours_[i].setToggleState(processor_.settings().getBoolValue("indigo") == (i > 0), juce::dontSendNotification);
-    const auto* converters = processor_.params().getRawParameterValue("converters");
-    for (size_t i = 0; i < converters_.size(); ++i) converters_[i].setToggleState(juce::roundToInt(converters->load()) == int(i), juce::dontSendNotification);
-    const auto* boost = processor_.params().getRawParameterValue("boost");
-    for (size_t i = 0; i < boosts_.size(); ++i) boosts_[i].setToggleState(juce::roundToInt(boost->load()) == int(i), juce::dontSendNotification);
-}
-
-void SettingsPage::open() {
-    error_ = {};
     const bool on = processor_.withEngine([](k2::app::Engine&) {});
     restart_.setEnabled(on);
     erase_.setEnabled(on);
+    const auto os = processor_.os();
     for (size_t i = 0; i < os_.size(); ++i) {
         os_[i].setEnabled(on && processor_.hasOs(kOsVersions[i]));
-        os_[i].setToggleState(processor_.os() == kOsVersions[i], juce::dontSendNotification);
+        os_[i].setToggleState(os == kOsVersions[i], juce::dontSendNotification);
     }
+    const auto show = [this](auto& buttons, const char* id) {
+        const int now = juce::roundToInt(processor_.params().getRawParameterValue(id)->load());
+        for (size_t i = 0; i < buttons.size(); ++i) buttons[i].setToggleState(now == int(i), juce::dontSendNotification);
+    };
+    show(boosts_, "boost");
+    show(converters_, "converters");
+    for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setToggleState(processor_.settings().getBoolValue("darkDisplay", true) == (i > 0), juce::dontSendNotification);
+    if (const auto missing = processor_.missing(); missing != missing_) {
+        missing_ = missing;
+        repaint();
+    }
+}
+
+void SettingsPage::open() {
+    report_ = {};
+    missing_ = processor_.missing();
     showChoices();
-    setVisible(true);
+    startTimer(300);
     repaint();
 }
 
-void SettingsPage::chooseFolder() {
-    chooser_ = std::make_unique<juce::FileChooser>("The folder with the K2000's ROM files", processor_.romFolder());
-    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this](const juce::FileChooser& c) {
-        if (c.getResult() == juce::File()) return;
-        error_ = {};
-        if (processor_.setRomFolder(c.getResult(), error_)) setVisible(false);
-        repaint();
+void SettingsPage::timerCallback() {
+    if (!isVisible()) return stopTimer();
+    showChoices();
+}
+
+void SettingsPage::importRoms(const juce::Array<juce::File>& files) {
+    processor_.importRoms(files, report_);
+    showChoices();
+    repaint();
+}
+
+void SettingsPage::chooseRoms() {
+    chooser_ = std::make_unique<juce::FileChooser>("The K2000's ROM files, or a .zip with them", juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads"));
+    using Browser = juce::FileBrowserComponent;
+    chooser_->launchAsync(Browser::openMode | Browser::canSelectFiles | Browser::canSelectMultipleItems, [this](const juce::FileChooser& c) {
+        if (!c.getResults().isEmpty()) importRoms(c.getResults());
     });
 }
 
 void SettingsPage::resized() {
-    folder_.setBounds(80, 100, 220, 32);
-    for (size_t i = 0; i < os_.size(); ++i) os_[i].setBounds(std::array{453, 387, 218, 321, 554}[i], 210, std::array{95, 60, 97, 60, 85}[i], 32);
-    for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setBounds(740 + 95 * int(i), 210, 85, 32);
-    for (size_t i = 0; i < boosts_.size(); ++i) boosts_[i].setBounds(740 + 95 * int(i), 255, 85, 32);
-    for (size_t i = 0; i < colours_.size(); ++i) colours_[i].setBounds(740 + 95 * int(i), 318, 85, 32);
-    for (size_t i = 0; i < converters_.size(); ++i) converters_[i].setBounds(740 + 95 * int(i), 360, 85, 32);
-    restart_.setBounds(80, 272, 220, 32);
-    erase_.setBounds(80, 312, 220, 32);
-    close_.setBounds(1000, 512, 120, 32);
+    roms_.setBounds(20, 226, 150, 28);
+    for (size_t i = 0; i < os_.size(); ++i) os_[i].setBounds(20 + 118 * int(i), 290, 114, 26);
+    restart_.setBounds(660, 40, 150, 28);
+    erase_.setBounds(660, 76, 150, 28);
+    for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setBounds(760 + 90 * int(i), 130, 86, 26);
+    for (size_t i = 0; i < boosts_.size(); ++i) boosts_[i].setBounds(760 + 90 * int(i), 166, 86, 26);
+    for (size_t i = 0; i < converters_.size(); ++i) converters_[i].setBounds(760 + 90 * int(i), 202, 86, 26);
 }
 
 void SettingsPage::paint(juce::Graphics& g) {
-    g.fillAll(juce::Colour(processor_.settings().getBoolValue("indigo") ? 0xf81f2446 : 0xf8202328));
-    const auto line = [&](const juce::String& text, int x, int y, int size, juce::uint32 colour) {
-        g.setColour(juce::Colour(colour));
-        g.setFont(look_.letters->regular(float(size)));
-        g.drawFittedText(text, x, y, 1120 - x, 40, juce::Justification::topLeft, 2, 1);
+    using namespace theme;
+    section(g, getLocalBounds().toFloat());
+    const auto line = [&](const juce::String& text, int x, int y, int width, int height, Colour colour, float size = 15) {
+        g.setColour(colour);
+        g.setFont(letters_->regular(size));
+        g.drawFittedText(text, x, y, width, height, juce::Justification::topLeft, juce::jmax(1, height / 17), 1);
     };
-    const auto folder = processor_.romFolder();
-    g.setColour(juce::Colour(0xfff2eddc));
-    look_.letters->draw(g, "Settings", 80, 74, 28, false);
-    line(folder == juce::File() ? "None chosen yet. The files of one OS version are enough, v3.87C or v1.0C; their names don't matter, and .zip files are fine." : folder.getFullPathName(), 80, 142, 15, 0xfff2eddc);
-    if (error_.isNotEmpty()) line(error_, 80, 170, 15, 0xffffc060);
-    else line(processor_.addForOther(), 80, 170, 15, 0xfff2eddc);
-    line("OS v3.87C, setup ROM", 80, 219, 15, 0xfff2eddc);
-    line("Each of these five has its own memory.", 80, 248, 15, 0xfff2eddc);
-    line("Power off and on. The memory stays.", 320, 281, 15, 0xfff2eddc);
-    line("Back to the factory's memory.", 320, 321, 15, 0xfff2eddc);
-    line("Display", 660, 219, 15, 0xfff2eddc);
-    line("Level", 660, 264, 15, 0xfff2eddc);
-    line("Of the mix. The peaks are held below full scale, except at 0 dB.", 740, 294, 15, 0xfff2eddc);
-    line("Color", 660, 327, 15, 0xfff2eddc);
-    line("Indigo as on the K2VX.", 940, 327, 15, 0xfff2eddc);
-    line("Output", 660, 369, 15, 0xfff2eddc);
-    line("Converters, see the guide.", 940, 369, 15, 0xfff2eddc);
-    line(processor_.isStandalone() ? "Audio and MIDI devices: the Options button at the top of the window. The memory is saved every minute and on closing."
-                                   : "The K2000's memory and samples are saved in the DAW's project, and which disks are in the drives.", 80, 400, 15, 0xfff2eddc);
-    line("On the panel: drag a held key downward to press it harder. A right click presses a button together with its neighbour (arrows, Chan/Bank, plus and minus, soft 1+2, 3+4, 5+6), "
-         "or holds a foot switch. The mouse wheel over the display turns the Alpha Wheel. "
-         "Disks: click a drive below the keyboard, or drop files on the window; then load on the Disk page.", 80, 422, 15, 0xfff2eddc);
-    line("K2000 Unofficial " K2_VERSION ", an unofficial emulator. Not made by, affiliated with or endorsed by Kurzweil or Young Chang; the names belong to their owners. "
-         "Based on K2000 Reborn 1.3.0, Copyright (C) 2026 Anthony C. Bartman. Free software under the AGPLv3, without any warranty.", 80, 466, 14, 0xff9aa0aa);
+    const auto title = [&](const char* text, int x, int y) {
+        g.setColour(amber);
+        g.setFont(letters_->bold(17));
+        g.drawText(text, x, y, 500, 22, juce::Justification::centredLeft);
+    };
+    title("Original ROMs", 20, 10);
+    const struct { const char* name; const char* start; const char* without; } sockets[] = {
+        {"Operating system v3.87C (Calvin)", "eng387", "nothing runs without it"},
+        {"Setup ROM (the factory programs)", "su", "no factory sounds; three Init programs to start from"},
+        {"Sample ROMs, 8 MB in eight files", "pcm", "keymaps are silent; oscillators and your own samples play"},
+        {"Effects unit (DigiTech DSP-256XL)", "fx", "no effects; the mix is dry"},
+        {"Display characters", "lcd_font", "shown in this program's own plain letters"}};
+    int y = 38;
+    for (const auto& s : sockets) {
+        int gone = 0;
+        for (const auto& m : missing_) gone += m.startsWith(s.start);
+        g.setColour(gone ? red : aqua);
+        g.fillEllipse(22, float(y + 6), 8, 8);
+        line(s.name, 38, y, 300, 20, ivory);
+        line(gone ? "missing: " + juce::String(s.without) : juce::String("original, checked"), 342, y, 300, 34, gone ? amber : dim, 14);
+        y += 36;
+    }
+    line(report_.isNotEmpty() ? report_ : "Files, folders and .zip files, also dropped on the window. Once is enough: the ROMs are kept for all instances.", 180, 224, 440, 34, report_.isNotEmpty() ? amber : dim, 14);
+    line("Setup ROM in the machine. Each has a memory of its own.", 20, 266, 600, 20, dim, 14);
+
+    title("Machine", 660, 10);
+    line("Power off and on. The memory stays.", 824, 45, 400, 20, dim);
+    line("Back to the factory's memory.", 824, 81, 400, 20, dim);
+    line("Display", 660, 134, 90, 20, ivory);
+    line("Level", 660, 170, 90, 20, ivory);
+    line("Converters", 660, 206, 90, 20, ivory);
+    line("Boost of the mix; peaks are held below full scale. Converters at 18 bit: as the K2000's own.", 660, 236, 570, 20, dim, 14);
+    line(processor_.isStandalone() ? "Audio and MIDI devices: Options, at the top of the window. The memory is saved every minute and on closing."
+                                   : "The K2000's memory, samples and disks are saved in the DAW's project.", 660, 262, 570, 34, dim, 14);
+    line("Drag a held key downward to press it harder. A right click presses a button together with its neighbour, or holds a foot switch. The mouse wheel over the display turns the Alpha Wheel. "
+         "Macros 1 to 8 are the control sources MIDI 22 to 29. Click a drive for its disks, or drop files on the window.", 20, 332, 1210, 40, dim, 14);
+    line("KURZWEIL K2000 " K2_VERSION ": an unofficial emulator, not made by, affiliated with or endorsed by Kurzweil or Young Chang; the names belong to their owners. Based on K2000 Reborn, (C) 2026 Anthony C. Bartman. "
+         "Program, effect and file formats from K2VAST and KurzFiler, (C) Marc Halbr" + juce::String(juce::CharPointer_UTF8("\xc3\xbc")) + "gge, Sven Thoennissen, leonardolopezchavira. Free software under the AGPLv3, without any warranty. No ROM is part of it.", 20, 380, 1210, 40, faint, 13);
 }

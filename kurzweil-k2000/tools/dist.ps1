@@ -1,5 +1,5 @@
 # Builds the standalone app and the VST3 (MSVC x64, static C++ runtime) in build-dist and makes the release:
-# dist\K2000 Unofficial-<version>-windows, and the same as a .zip. No ROMs go in.
+# dist\KURZWEIL K2000-<version>-windows, and the same as a .zip. No ROMs go in.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\dist.ps1 [-AsioSdk <folder>] [-JuceSource <JUCE checkout>]
 #
@@ -24,11 +24,11 @@ if ($LASTEXITCODE) { throw 'configure failed' }
 if ($LASTEXITCODE) { throw 'build failed' }
 
 $built = 'build-dist\app\K2000Unofficial_artefacts\Release'
-$out = "dist\K2000 Unofficial-$version-windows"
+$out = "dist\KURZWEIL K2000-$version-windows"
 foreach ($old in $out, "$out.zip", "$out-setup.exe") { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
 New-Item -ItemType Directory -Force "$out\docs" | Out-Null
-Copy-Item -LiteralPath "$built\Standalone\K2000 Unofficial.exe" $out
-Copy-Item -LiteralPath "$built\VST3\K2000 Unofficial.vst3" $out -Recurse
+Copy-Item -LiteralPath "$built\Standalone\KURZWEIL K2000.exe" $out
+Copy-Item -LiteralPath "$built\VST3\KURZWEIL K2000.vst3" $out -Recurse
 Copy-Item -LiteralPath 'build-dist\app\k2rom_artefacts\Release\k2rom.exe' $out
 Copy-Item -LiteralPath README.md, LICENSE, CHANGELOG.md, NOTICE.md, HARDWARE_ACCURACY_REPORT.md, KNOWN_LIMITATIONS.md, QA_REPORT.md $out
 Copy-Item -LiteralPath docs\guide.md, docs\panel.png "$out\docs"

@@ -1,13 +1,13 @@
-# K2000 Unofficial: guide
+# KURZWEIL K2000: guide
 
 ![The panel](panel.png)
 
 ## 1. ROM files
 
-K2000 Unofficial runs the original software of the Kurzweil K2000. None of it is included: you need dumps of your K2000's
+KURZWEIL K2000 runs the original software of the Kurzweil K2000. None of it is included: you need dumps of your K2000's
 ROMs, in one folder (or one level below it).
 
-The files can have any name: they are known by their content. The first column is what K2000 Unofficial calls each one, for
+The files can have any name: they are known by their content. The first column is what KURZWEIL K2000 calls each one, for
 example when it says what is missing. The last column is a name such dumps often have.
 
 | Name | What it is | Size | Often found as |
@@ -20,8 +20,6 @@ example when it says what is missing. The last column is a name such dumps often
 | `su6_hi`, `su6_lo` | Setup ROM v6.0 | 256 KB each | `K2VPhi,v,6,0.BIN`, `K2VPlo,v,6,0.BIN` |
 | `su1_hi`, `su1_lo` | Setup ROM v1.0 | 256 KB each | `ROM 1 - SETUP HI - 241A V1.0.bin`, `ROM 1 - SETUP LO - 6989 V1.0.bin` |
 | `suvx_hi`, `suvx_lo` | Setup ROM K2VX v5.00 | 512 KB each | `K2VX SETUP HI V 5.00 676D.BIN`, `K2VX SETUP LO V 5.00 5E13.BIN` |
-| `eng_hi` | Engine ROM, OS v1.0C, high half | 512 KB | `V1.0_HI.BIN` |
-| `eng_lo` | Engine ROM, OS v1.0C, low half | 512 KB | `V1.0_LO.BIN` |
 | `lcd_font` | The display's font | 1 KB | `lm24014w_0101.bin` |
 | `fx` | The effects unit's ROM | 64 KB | `K2audio,v,4.BIN` |
 | `pcm1h` | Sample ROM 1, high half | 1 MB | `k2m1h_25da__830106-01…u38` |
@@ -40,22 +38,24 @@ The RM-1 and RM-2 chips are optional. Install all four chips of a module; a part
 The expansion chips hold sample data only. The programs and setups that use them come from the Setup ROM, and the K2000 needs the Setup ROM version that matches the installed ROM blocks. These Setup ROMs are recognized; each half must come from the same version:
 
 - **v1.2TS** (128 KB each): the base 199 programs only. With it the OS never reads the expansion chips and the program list stays at 1–199.
-- **K2000 + ROM** (512 KB each): v1.2TS unchanged, plus the programs and setups 600–999 of K2VX v5.00. No such chip was ever made; you build the two files from your own dumps of v1.2TS and K2VX v5.00, with Python: `python tools/build_k2000_plus_rom.py SU_HI SU_LO K2VX_HI K2VX_LO OUTFOLDER`, from the source code of K2000 Unofficial. Then put them into the ROM folder. It takes the place of v1.2TS, with the same button and the same memory; with both in the folder, K2000 + ROM is used.
+- **K2000 + ROM** (512 KB each): v1.2TS unchanged, plus the programs and setups 600–999 of K2VX v5.00. No such chip was ever made; you build the two files from your own dumps of v1.2TS and K2VX v5.00, with Python: `python tools/build_k2000_plus_rom.py SU_HI SU_LO K2VX_HI K2VX_LO OUTFOLDER`, from the source code of KURZWEIL K2000. Then put them into the ROM folder. It takes the place of v1.2TS, with the same button and the same memory; with both in the folder, K2000 + ROM is used.
 - **v6.0** (256 KB each): 199 other base programs, from Acoustic Piano on.
 - **v1.0** (256 KB each): the base 199 programs plus the Orchestral 900–999 that use RM-1. Program 800 reads `Not Found`.
 - **K2VX v5.00** (512 KB each): the base programs plus 600–799, Contemporary 800–899 (needs RM-2) and Orchestral 900–999 (needs RM-1).
 
-With more than one complete pair in the folder, **Settings** has a button for each (**K2000 + ROM** is v1.2TS, with or without the added programs, **VP + ROM** is K2VX v5.00); see [OS versions](#4-os-versions). The Setup versions do not share memories: switching Setup mounts that Setup's own memory and factory memory, so switching does not mix presets or samples. At the very first start v1.2TS is used when it is present (the original K2000 base bank, programs 1–199); if it is not there, K2VX v5.00 is used, then v1.0, then v6.0. Other Setup ROM versions are not recognized yet. Programs 800–899 play from sample slot 5 (bank 7), programs 900–999 from sample slot 4 (bank 6).
+With more than one complete pair, **SETUP** has a button for each. Each Setup ROM has a memory of its own, so switching does not mix programs or samples. At the very first start v1.2TS is used when it is there (the original programs 1–199), then K2VX v5.00, v1.0, v6.0.
 
-One OS version is enough; with both you can switch:
+What is missing changes this:
 
-- **v3.87C** needs `eng387_hi`, `eng387_lo` and one pair of setup ROMs;
-- **v1.0C** needs `eng_hi` and `eng_lo`;
-- **both** need the font, the effects ROM and the eight base sample ROMs. RM-1 Orchestral and RM-2 Contemporary are optional expansions.
+| Missing | Then |
+|---|---|
+| Engine ROM v3.87C | Nothing runs. No other version can be used. |
+| Setup ROM | No factory programs. Three programs called Init, made of the K2000's own oscillators, are there to start from. |
+| Sample ROMs | Programs whose keymaps play the ROM's samples are silent. Oscillators, and samples that you load, sound. |
+| Effects ROM | No effects: the mix is dry. |
+| Display font | The display has plain letters of this program's own. |
 
-Other versions of these ROMs, such as v3.54, can't be used. That includes every version with a J, such as v3.87J: Kurzweil made two
-engine boards with an operating system each, Calvin and Janis, and the J is for Janis. This emulates Calvin. A folder with
-such a ROM gets a message that names it.
+Nothing is put in the place of what is missing. **SETUP** lists it.
 
 Kurzweil does not offer the ROMs for download. Read them from the chips of your own K2000; Kurzweil says that authorized service
 centers can order the chips' contents.
@@ -65,62 +65,72 @@ A dump that was read as a larger chip, and so holds the ROM several times or beh
 Files may stay in .zip files, and may have their bytes swapped or both halves in one file. `k2rom <folder>` lists what is there and
 what is missing, and `k2rom <folder> <empty folder>` also copies the good ones there under their usual names.
 
-## 2. First start
+## 2. Installing
 
-Press **Settings**, then **Choose the ROM folder**. A message names what is missing. The very first start sets up the
-memory and takes some seconds.
+**Windows, with the installer.** Put your ROM files, or their .zip, beside the installer, in a folder `ROMs` there, or anywhere else. The
+installer's ROM page finds the first two by itself; for another place, press Browse. It checks each file and stores the good ones in
+`C:\ProgramData\KURZWEIL K2000\ROMs`. From then on every instance, in every DAW and for every user of the computer, finds them. You can
+leave the page empty and add ROMs later. Uninstalling leaves them there. Silent: `setup.exe /S /ROMS=<file or folder>`.
 
-The VST3: copy the folder `K2000 Unofficial.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
-`~/Library/Audio/Plug-Ins/VST3`) and let your DAW scan for plugins.
+**By hand.** Copy the folder `KURZWEIL K2000.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
+`~/Library/Audio/Plug-Ins/VST3`) and let your DAW scan for plugins. On macOS, for DAWs without VST3, copy `KURZWEIL K2000.component` to
+`~/Library/Audio/Plug-Ins/Components`. Then drop your ROM files, folders or .zip files on the window, or press **SETUP**, **Add ROM
+files**. They are copied, so you need them only once.
 
-The Audio Unit, only on macOS, for DAWs without VST3 such as Logic Pro and GarageBand: copy `K2000 Unofficial.component` to
-`~/Library/Audio/Plug-Ins/Components` and start your DAW again. It is in the list of instruments under K2000 Unofficial.
+The very first start sets up the K2000's memory, which takes some seconds. After that the program list is filled by itself.
 
-In the standalone app, choose your sound card and MIDI inputs with the **Options** button at the top.
+In the app, choose your sound card and MIDI inputs with the **Options** button at the top.
 
-On macOS a downloaded copy is blocked at first, because it is not signed with an Apple developer ID. To allow it, open
-Terminal, type `xattr -dr com.apple.quarantine ` with a space at the end, drag the unpacked folder onto the Terminal window
-and press Return. Do this before you copy the VST3 or the Audio Unit. If macOS asks whether K2000 Unofficial may read a folder, such as Documents,
-allow it: your ROM files or disks are there.
+On macOS a downloaded copy is blocked at first, because it is not signed with an Apple developer ID. To allow it, open Terminal, type
+`xattr -dr com.apple.quarantine ` with a space at the end, drag the unpacked folder onto the Terminal window and press Return, before
+you copy the VST3 or the Audio Unit.
 
-## 3. The panel
+## 3. The window
 
-- Click buttons, drag sliders and wheels. Keys play louder toward their lower end.
-- Drag a held key downward to press it harder (aftertouch), or use the **Pressure** slider. Some programs need it: 129
-  PressForThunder! only rumbles when pressed. Your keyboard's aftertouch works too.
-- A right click presses a button together with its neighbour, as two fingers do on the real one: arrows, Chan/Bank, plus
-  and minus, soft buttons 1+2, 3+4, 5+6. On a foot switch it holds the pedal.
-- On a Mac, Control and a click is a right click too.
-- The mouse wheel over the display or the big wheel turns the Alpha Wheel: down for the next program, up for the one before.
-- **Keyboard** hides the keys, sliders, wheels and pedals, and shows them again. The drives stay, under the buttons.
-- Drag a corner to change the size.
+At the top: the program, arrows to the one before and after, and five pages. Below, on every page: sliders, wheels, foot switches, the
+eight macros, the keys and the drives. Drag a corner to change the size. **Keyboard** hides the lower part.
 
-**Settings** has these choices:
+**FRONT** is the K2000's panel. It works like the real one, and everything the K2000 can do can be done here.
 
-- **OS** and **Setup**: the machine version, and under OS v3.87C the Setup ROM (see section 4).
-- **Display**: light (dark letters on pale blue) or dark (pale letters on blue, as on a K2500 with its light on).
-- **Level**: raises the mix by 6, 12 or 18 dB and holds the peaks below full scale. The K2000's programs differ a lot in
-  level, by up to 20 dB between two pads; +12 or +18 dB helps with the soft ones. At 0 dB nothing is held: with the volume
-  fully up, the loudest passages go over full scale. Projects saved before this choice existed open at 0 dB.
-- **Color**: slate with amber, or indigo. The sound and the display stay the same.
-- **Output**: Ideal, or 18 bit, which rounds each output to the word length of the K2000's converters and stops it at their full
-  scale. The word length is from the service manual; where full scale lies is inferred.
+- Keys play louder toward their lower end. Drag a held key downward to press it harder.
+- A right click presses a button together with its neighbour, as two fingers do: arrows, Chan/Bank, plus and minus, soft buttons 1+2,
+  3+4, 5+6. On a foot switch it holds the pedal.
+- The mouse wheel over the display or the big wheel turns the Alpha Wheel.
+- Below the display: the 24 voices, the level of the mix, and which ROMs are in the machine.
 
-The volume starts at 80 %. The outputs A to D always carry the K2000's own level, and are dry: effects are in the mix only. On a K2000 a cable in a separate output
+**VAST** edits the program that plays.
+
+- Click a block of the algorithm to see its settings; click it again to choose another function. **<** and **>** change the algorithm.
+- Drag a knob up or down, with Shift for small steps; Ctrl and the mouse wheel move it step by step; a double click lets you type a value, as on the
+  K2000's display. A box opens a list.
+- **Layer...** adds, copies, moves and deletes layers. The envelopes can be drawn.
+- Each change goes into the K2000's memory at once, and is heard from the next note on. **Undo** takes it back.
+- A change to a factory program is kept under its number in the K2000's memory. PRESETS, **Delete** brings the original back. To keep
+  both, use **Save as** there.
+
+**EFFECTS** has this program's effect, its mix and its modulation on the left, and the effect itself on the right. An effect belongs to
+every program that uses it. **Copy to a new effect** makes one that you can change.
+
+**PRESETS** lists all programs. A click selects one. A dot marks those in the user's memory, a star your favourites. **Import** and
+**Export** use `.krz` files, as the K2000 does.
+
+**SETUP** shows the ROMs, and has these choices:
+
+- **Setup ROM in the machine**: which one, when you have several. Each has a memory of its own.
+- **Restart machine** switches it off and on. **Erase memory** goes back to the factory's.
+- **Display**: light or dark. **Level**: raises the mix by 6, 12 or 18 dB and holds the peaks below full scale; at 0 dB nothing is held.
+- **Converters**: Ideal, or 18 bit, which rounds each output to the word length of the K2000's converters. The word length is from the
+  service manual; where full scale lies is inferred.
+
+The outputs A to D always carry the K2000's own level, and are dry: effects are in the mix only. On a K2000 a cable in a separate output
 takes that signal out of MIX. Here the mix always has everything, because DAWs can switch outputs on without being asked.
 
-## 4. OS versions
+## 4. Automation and MIDI
 
-One version is enough: K2000 Unofficial runs the one whose ROMs are in the folder. With both there it starts with v3.87C, and
-Settings switches between them; if one is missing, Settings names the files it needs. Each has its own memory with its own
-programs, and both are kept. A DAW project opens with the version it was saved with.
-
-v3.87C has a button for each of its setup ROMs: **K2000 + ROM** (v1.2TS), **v6.0**, **v1.0** and **VP + ROM** (K2VX v5.00).
-They count as versions of their own here, each with its own memory. At the very first start v1.2TS is used when it is in the folder (the original K2000
-base bank, programs 1–199 including 127 `Touch Down`); if it is not there, K2VX v5.00 is used, then v1.0, then v6.0. The
-standalone app then stays with the setup ROM whose memory you have, until you choose another. K2000 Unofficial 1.1.0 and older had
-one memory for v3.87C; it goes to the setup ROM those versions used: K2VX v5.00 if it is in the folder, else v1.0, else v1.2TS. In the
-standalone app the old files stay as they were.
+The panel's sliders, wheels and pedals are parameters of the plugin. Macros 1 to 8 send MIDI controllers 22 to 29 on the K2000's basic
+channel. In a program, choose `MIDI22` to `MIDI29` as a control source, and the macro moves what it controls. Controllers, program changes
+and SysEx that the DAW sends reach the K2000 as from its MIDI input; all 16 channels are there. Many VST3 hosts keep program changes to
+themselves.
 
 ## 5. Disks and files
 
@@ -131,7 +141,7 @@ The three drives are below the keyboard. Click one to open an image, make an emp
 - **Loose files**: drop `.KRZ`, `.K25`, `.K26`, `.MID`, `.WAV` or `.AIF` files, or a folder of them, on the window. They
   become a read-only disk at SCSI 1. Names are shortened to the 8 letters the K2000 knows.
 
-To load (v3.87C):
+To load:
 
 1. Press **Disk**.
 2. Turn the wheel until **CurrentDisk** shows the drive: Floppy, SCSI 0 or SCSI 1.
@@ -139,25 +149,26 @@ To load (v3.87C):
 4. Choose the bank, for example 200...299, press **OK**, then **Append** or **Fill**.
 5. Press **Program** and go to the bank: 2, 0, 0, Enter.
 
-For the K2VP presets, select **VP + ROM** (K2VX v5.00) in Settings first, load `K2VPBASE.KRZ` the same way, and choose bank 200...299
+For the K2VP presets, choose **K2VX v5.00** in SETUP first, load `K2VPBASE.KRZ` the same way, and choose bank 200...299
 with **Append** or **Fill**. It fills programs 200–398 (200 `Cheeze`, 201 `Acoustic Piano`, … 398 `Default Program`),
 stored in v5.00's user memory.
 
 To save, put in a disk of your own (**New floppy** or **New hard disk** make formatted ones) and press **Save**. What the
 K2000 writes goes straight into the image file, so keep copies of images you care about. A disk can't be taken out while the K2000 writes on it. An image that is
-write-protected, or open in another program or another K2000 Unofficial, is read only.
+write-protected, or open in another program or another KURZWEIL K2000, is read only.
 
 ## 6. What is saved where
 
 - **DAW project**: the K2000's memory, your samples, the panel's controls, and the paths of the disks. If a disk has
   moved, a message names it, and the project remembers it.
-- **Standalone app**: the memory and samples in `%APPDATA%\K2000 Unofficial` (Linux: `~/.config/K2000 Unofficial`, macOS:
-  `~/Library/Application Support/K2000 Unofficial`), every minute and on closing.
+- **App**: the memory and samples in `%APPDATA%\KURZWEIL K2000` (Linux: `~/.config/KURZWEIL K2000`, macOS:
+  `~/Library/Application Support/KURZWEIL K2000`), every minute and on closing.
+- **ROMs**: in `C:\ProgramData\KURZWEIL K2000\ROMs` when the installer stored them, else in the folder `ROMs` beside the memory.
 
 ## 7. What differs from a real K2000
 
 - Samples survive switching off. On the real one only the programs do.
 - 64 MB of sample RAM and the P/RAM option are always fitted. There is no sampling input.
 - Macintosh disks and the K2500's own features are not supported.
-- OS v1.0C hangs when a disk is taken out while it loads, or can't be read; this is in the original software. Settings,
-  **Restart machine** starts it again. v3.87C shows an error instead.
+
+More is in [known limitations](../KNOWN_LIMITATIONS.md).

@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "RomFolder.h"
 #include "k2/buttons.h"
 
 namespace {
@@ -17,65 +18,54 @@ struct Label {
 };
 
 constexpr PanelItem kItems[] = {
-    {"chan+", 40, 84, 38, 18}, {"chan-", 40, 120, 38, 18}, {"edit", 40, 232, 38, 18}, {"exit", 676, 232, 38, 18},
-    {"soft1", 148, 232, 38, 18}, {"soft2", 238, 232, 38, 18}, {"soft3", 328, 232, 38, 18},
-    {"soft4", 418, 232, 38, 18}, {"soft5", 508, 232, 38, 18}, {"soft6", 598, 232, 38, 18},
-    {"program", 122, 268, 38, 18}, {"setup", 190, 268, 38, 18}, {"quickaccess", 258, 268, 38, 18},
-    {"effects", 326, 268, 38, 18}, {"midi", 394, 268, 38, 18}, {"master", 462, 268, 38, 18},
-    {"song", 530, 268, 38, 18}, {"disk", 598, 268, 38, 18}, {"up", 773, 70, 38, 18}, {"left", 744, 98, 38, 18},
-    {"right", 802, 98, 38, 18}, {"down", 773, 126, 38, 18}, {"minus", 883, 180, 38, 18}, {"plus", 939, 180, 38, 18},
-    {"1", 1010, 56, 38, 18}, {"2", 1068, 56, 38, 18}, {"3", 1126, 56, 38, 18}, {"4", 1010, 96, 38, 18},
-    {"5", 1068, 96, 38, 18}, {"6", 1126, 96, 38, 18}, {"7", 1010, 136, 38, 18}, {"8", 1068, 136, 38, 18},
-    {"9", 1126, 136, 38, 18}, {"plusminus", 1010, 176, 38, 18}, {"0", 1068, 176, 38, 18},
-    {"clear", 1126, 176, 38, 18}, {"cancel", 1010, 222, 56, 20}, {"enter", 1108, 222, 56, 20},
-    {"hideKeyboard", 1006, 276, 74, 18}, {"settings", 1090, 276, 74, 18}, {"volume", 20, 330, 32, 20}, {"dataSlider", 66, 490, 32, 20},
-    {"pitchWheel", 112, 406, 24, 28}, {"modWheel", 150, 476, 24, 28}, {"pressure", 188, 490, 32, 20}, {"controlPedal", 234, 490, 32, 20},
-    {"footSwitch1", 282, 362, 44, 22}, {"footSwitch2", 282, 420, 44, 22},
-    {"floppy", 390, 530, 220, 20}, {"scsi0", 662, 530, 230, 20}, {"scsi1", 944, 530, 230, 20},
+    {"front", 846, 16, 78, 28}, {"vast", 928, 16, 78, 28}, {"effectsPage", 1010, 16, 78, 28}, {"browser", 1092, 16, 78, 28}, {"settings", 1174, 16, 82, 28},
+    {"presetLess", 392, 14, 30, 32}, {"preset", 424, 14, 330, 32}, {"presetMore", 756, 14, 30, 32},
+    {"chan+", 52, 118, 52, 24}, {"chan-", 52, 158, 52, 24}, {"edit", 52, 322, 52, 24}, {"exit", 896, 322, 44, 24},
+    {"soft1", 184, 322, 52, 24}, {"soft2", 304, 322, 52, 24}, {"soft3", 424, 322, 52, 24},
+    {"soft4", 544, 322, 52, 24}, {"soft5", 664, 322, 52, 24}, {"soft6", 784, 322, 52, 24},
+    {"program", 169, 374, 52, 24}, {"setup", 259, 374, 52, 24}, {"quickaccess", 349, 374, 52, 24},
+    {"effects", 439, 374, 52, 24}, {"midi", 529, 374, 52, 24}, {"master", 619, 374, 52, 24},
+    {"song", 709, 374, 52, 24}, {"disk", 799, 374, 52, 24}, {"up", 1158, 104, 52, 24}, {"left", 1126, 140, 52, 24},
+    {"right", 1190, 140, 52, 24}, {"down", 1158, 176, 52, 24}, {"minus", 988, 238, 52, 24}, {"plus", 1050, 238, 52, 24},
+    {"1", 988, 290, 72, 26}, {"2", 1078, 290, 72, 26}, {"3", 1168, 290, 72, 26}, {"4", 988, 332, 72, 26},
+    {"5", 1078, 332, 72, 26}, {"6", 1168, 332, 72, 26}, {"7", 988, 374, 72, 26}, {"8", 1078, 374, 72, 26},
+    {"9", 1168, 374, 72, 26}, {"plusminus", 988, 416, 72, 26}, {"0", 1078, 416, 72, 26},
+    {"clear", 1168, 416, 72, 26}, {"cancel", 988, 460, 117, 26}, {"enter", 1123, 460, 117, 26},
+    {"volume", 24, 530, 32, 20}, {"dataSlider", 70, 690, 32, 20},
+    {"pitchWheel", 118, 606, 26, 30}, {"modWheel", 158, 690, 26, 30}, {"pressure", 200, 690, 32, 20}, {"controlPedal", 246, 690, 32, 20},
+    {"footSwitch1", 294, 552, 44, 24}, {"footSwitch2", 294, 622, 44, 24},
+    {"macro1", 372, 516, 44, 44}, {"macro2", 484, 516, 44, 44}, {"macro3", 596, 516, 44, 44}, {"macro4", 708, 516, 44, 44},
+    {"macro5", 820, 516, 44, 44}, {"macro6", 932, 516, 44, 44}, {"macro7", 1044, 516, 44, 44}, {"macro8", 1156, 516, 44, 44},
+    {"hideKeyboard", 24, 760, 100, 22}, {"floppy", 410, 760, 210, 22}, {"scsi0", 712, 760, 230, 22}, {"scsi1", 1026, 760, 230, 22},
 };
 
 constexpr Label kLabels[] = {
-    {"Chan/Bank", 59, 76, Main}, {"Edit", 59, 226, Main}, {"Exit", 695, 226, Main}, {"Program", 141, 299, Main},
-    {"Setup", 209, 299, Main}, {"Q Access", 277, 299, Main}, {"Effects", 345, 299, Main},
-    {"MIDI", 413, 299, Bold}, {"Master", 481, 299, Main}, {"Song", 549, 299, Main}, {"Disk", 617, 299, Main},
-    {"\xe2\x88\x92", 902, 193, Bold}, {"+", 958, 193, Bold}, {"1", 1029, 69, Bold}, {"ABC", 1029, 86, Second},
-    {"2", 1087, 69, Bold}, {"DEF", 1087, 86, Second}, {"3", 1145, 69, Bold}, {"GHI", 1145, 86, Second},
-    {"4", 1029, 109, Bold}, {"JKL", 1029, 126, Second}, {"5", 1087, 109, Bold}, {"MNO", 1087, 126, Second},
-    {"6", 1145, 109, Bold}, {"PQR", 1145, 126, Second}, {"7", 1029, 149, Bold}, {"STU", 1029, 166, Second},
-    {"8", 1087, 149, Bold}, {"VWX", 1087, 166, Second}, {"9", 1145, 149, Bold}, {"YZ", 1145, 166, Second},
-    {"+/\xe2\x88\x92", 1029, 189, Bold}, {"UPPER/lower", 1029, 206, Second}, {"0", 1087, 189, Bold},
-    {"0-9", 1087, 206, Second}, {"CLR", 1145, 189, Bold}, {"Space", 1145, 206, Second}, {"Cancel", 1038, 236.5f, Main},
-    {"Enter", 1136, 236.5f, Main}, {"Keyboard", 1043, 289.5f, Main}, {"Settings", 1127, 289.5f, Main}, {"Volume", 36, 532, Main},
-    {"Data", 82, 532, Main}, {"Pitch", 124, 532, Main}, {"Mod", 162, 532, Main}, {"Pressure", 204, 532, Main}, {"Pedal", 250, 532, Main},
-    {"1", 304, 377, Bold}, {"2", 304, 435, Bold}, {"Switch", 304, 356, Main}, {"Pedals", 304, 532, Main},
-    {"Floppy", 367, 544, Main}, {"SCSI 0", 639, 544, Main}, {"SCSI 1", 921, 544, Main},
+    {"Chan/Bank", 78, 110, Main}, {"Edit", 78, 314, Main}, {"Exit", 918, 314, Main}, {"Program", 195, 414, Main},
+    {"Setup", 285, 414, Main}, {"Q Access", 375, 414, Main}, {"Effects", 465, 414, Main},
+    {"MIDI", 555, 414, Bold}, {"Master", 645, 414, Main}, {"Song", 735, 414, Main}, {"Disk", 825, 414, Main},
+    {"\xe2\x88\x92", 1014, 255, Bold}, {"+", 1076, 255, Bold}, {"1", 1008, 308, Bold}, {"ABC", 1036, 307, Second},
+    {"2", 1098, 308, Bold}, {"DEF", 1126, 307, Second}, {"3", 1188, 308, Bold}, {"GHI", 1216, 307, Second},
+    {"4", 1008, 350, Bold}, {"JKL", 1036, 349, Second}, {"5", 1098, 350, Bold}, {"MNO", 1126, 349, Second},
+    {"6", 1188, 350, Bold}, {"PQR", 1216, 349, Second}, {"7", 1008, 392, Bold}, {"STU", 1036, 391, Second},
+    {"8", 1098, 392, Bold}, {"VWX", 1126, 391, Second}, {"9", 1188, 392, Bold}, {"YZ", 1216, 391, Second},
+    {"+/\xe2\x88\x92", 1006, 434, Bold}, {"UPPER", 1038, 433, Second}, {"0", 1098, 434, Bold},
+    {"0-9", 1126, 433, Second}, {"CLR", 1188, 434, Bold}, {"Space", 1218, 433, Second}, {"Cancel", 1046, 478, Main},
+    {"Enter", 1181, 478, Main}, {"Volume", 40, 736, Main},
+    {"Data", 86, 736, Main}, {"Pitch", 131, 736, Main}, {"Mod", 171, 736, Main}, {"Pressure", 216, 736, Main}, {"Pedal", 262, 736, Main},
+    {"1", 316, 568, Bold}, {"2", 316, 638, Bold}, {"Switch", 316, 545, Main}, {"Pedals", 316, 736, Main},
+    {"Keyboard", 74, 775, Main}, {"Floppy", 384, 775, Main}, {"SCSI 0", 684, 775, Main}, {"SCSI 1", 998, 775, Main},
 };
 
-// The sections of the panel: left, top, right and end of each. The display and its buttons, the arrows, the wheel, the numbers.
-constexpr float kSections[][4] = {{20, 44, 730, 304}, {736, 44, 868, 252}, {874, 44, 988, 252}, {994, 44, 1184, 252}};
-
-constexpr float kSliderTop = 330, kSliderEnd = 510, kTravelTop = 336, kTravelEnd = 504;  // of the sliders, and the wheels
-struct Look {
+constexpr float kSliderTop = 524, kSliderEnd = 720, kTravelTop = 530, kTravelEnd = 714;  // of the sliders, and the wheels
+struct DisplayLook {
     Colour paper, ink;
 };
-const Look kLooks[] = {{Colour(0xffb9cfe8), Colour(0xff14233f)}, {Colour(0xff2f51b4), Colour(0xfff4eedd)}};  // light, dark
-// The two looks of this emulator: slate with amber, and an indigo one like the K2VX's case.
+const DisplayLook kLooks[] = {{Colour(0xffb9cfe8), Colour(0xff14233f)}, {Colour(0xff17316b), Colour(0xfff3f6ff)}};  // light, dark
 struct Skin {
-    Colour back, panel, rim;       // the case, the panel in it, and its edge
-    Colour line, second, letters;  // the accent, the second lettering, and the other
-    Colour slot, slider, wheel, mark;  // where a slider or wheel moves, these two, and the line on them
-    Colour recess, button, pressed;
-    Colour ring, ringEnd, dimple, dimpleEnd, hollow, hollowEnd;  // of the Alpha Wheel, from above to below
+    Colour letters = theme::ivory, second = theme::dim, slot = theme::well, recess = theme::well, button = Colour(0xff2f3643), pressed = Colour(0xffb87a10);
 };
-const Skin kSkins[] = {
-    {Colour(0xff10141a), Colour(0xff1b222b), Colour(0xff2b3541), Colour(0xffe9a13b), Colour(0xffe0b26c), Colour(0xffe9eef4),
-     Colour(0xff080b0f), Colour(0xffaab4c0), Colour(0xff8793a1), Colour(0xff10141a), Colour(0xff070a0d), Colour(0xff323d4a), Colour(0xffb87a22),
-     Colour(0xffe9a13b), Colour(0xff8a5a17), Colour(0xfff0b862), Colour(0xffd8902c), Colour(0xff9a6519), Colour(0xfff3c57d)},
-    {Colour(0xff2e2c72), Colour(0xff1f2950), Colour(0xff151838), Colour(0xff3c8f80), Colour(0xff62b5a4), Colour(0xffeef0f4),
-     Colour(0xff12152f), Colour(0xff1c1d22), Colour(0xff1c1d22), Colour(0xffe4e6ea), Colour(0xff0b0e20), Colour(0xff1b1c21), Colour(0xff666c7c),
-     Colour(0xff34363c), Colour(0xff1a1b1f), Colour(0xff5a5d64), Colour(0xff34363c), Colour(0xff08090a), Colour(0xff2a2c31)},
-};
-constexpr const char* kDisclaimer = "An unofficial emulator of the Kurzweil K2000. Not made or endorsed by Kurzweil.";
+const Skin skin;
+constexpr const char* kDisclaimer = "Unofficial emulator. Not made or endorsed by Kurzweil.";
 constexpr float kPress = 8, kPressed = 80;  // from where a key was struck, downward: pressure begins, and is full
 
 const k2::ButtonName* button(const char* id) {
@@ -86,12 +76,14 @@ const k2::ButtonName* button(const char* id) {
 
 const PanelItem* itemAt(juce::Point<float> p) {
     for (const auto& i : kItems)
-        if (i.area().expanded(3).contains(p)) return &i;
+        if (i.area().expanded(2).contains(p)) return &i;
     return nullptr;
 }
 
 bool is(const PanelItem& i, const char* id) { return !std::strcmp(i.id, id); }
 int driveOf(const PanelItem& i) { return is(i, "floppy") ? 0 : is(i, "scsi0") ? 1 : is(i, "scsi1") ? 2 : -1; }
+bool isMacro(const PanelItem& i) { return !std::strncmp(i.id, "macro", 5); }
+int tabOf(const PanelItem& i) { return is(i, "front") ? 0 : is(i, "vast") ? 1 : is(i, "effectsPage") ? 2 : is(i, "browser") ? 3 : is(i, "settings") ? 4 : -1; }
 bool isWheel(const PanelItem& i) { return is(i, "pitchWheel") || is(i, "modWheel"); }
 bool isSwitch(const PanelItem& i) { return is(i, "footSwitch1") || is(i, "footSwitch2"); }
 bool isSlider(const PanelItem& i) { return is(i, "volume") || is(i, "dataSlider") || is(i, "pressure") || is(i, "controlPedal"); }
@@ -109,7 +101,7 @@ Rectangle<float> keyArea(int key) {
     int white = 0;
     for (int k = 36; k < key; ++k) white += !isBlack(k);
     const float x = all.getX() + float(white) * width;
-    return isBlack(key) ? Rectangle<float>(x - .3f * width, all.getY(), .6f * width, 118) : Rectangle<float>(x, all.getY(), width, all.getHeight());
+    return isBlack(key) ? Rectangle<float>(x - .3f * width, all.getY(), .6f * width, 88) : Rectangle<float>(x, all.getY(), width, all.getHeight());
 }
 
 int keyAt(juce::Point<float> p) {
@@ -126,24 +118,42 @@ const std::vector<PanelItem>& Panel::items() {
     return all;
 }
 
-Panel::Panel(K2Processor& p) : AudioProcessorEditor(p), processor_(p), settings_(p) {
+const char* Panel::disclaimer() { return kDisclaimer; }
+
+Panel::Panel(K2Processor& p) : AudioProcessorEditor(p), processor_(p), librarian_(p), vast_(librarian_), effects_(librarian_), browser_(librarian_, p.settings()), settings_(p) {
     post = [this](const k2::app::PanelEvent& e) { processor_.withEngine([&](k2::app::Engine& engine) { engine.post(e); }); };
+    setLookAndFeel(&look_);
     setOpaque(true);
-    addChildComponent(settings_);
+    for (Tab t : {Vast, Effects, Browser, Setup}) addChildComponent(pageOf(t));
     setResizable(true, true);
     hidden_ = p.settings().getBoolValue("hideKeyboard");
-    fit(juce::jlimit(int(kWidth * .6f), int(kWidth * 2), p.settings().getIntValue("panelWidth", int(kWidth))));
-    settings_.onVisibility = [this] { fit(getWidth()); };
+    fit(juce::jlimit(int(kWidth * .6f), int(kWidth * 2), p.settings().getIntValue("windowWidth", int(kWidth))));
     startTimerHz(30);
     timerCallback();
 }
 
+juce::Component* Panel::pageOf(Tab t) {
+    juce::Component* const all[] = {nullptr, &vast_, &effects_, &browser_, &settings_};
+    return all[t];
+}
+
+void Panel::show(Tab t) {
+    release();
+    tab_ = t;
+    changes_ = 0;  // what a page shows is worked out only while it is seen
+    for (Tab other : {Vast, Effects, Browser, Setup}) pageOf(other)->setVisible(other == t);
+    if (t == Setup) settings_.open();
+    timerCallback();
+    repaint();
+}
+
 Panel::~Panel() {
     release();
+    setLookAndFeel(nullptr);
     auto& s = processor_.settings();
-    if (s.getIntValue("panelWidth", int(kWidth)) != getWidth()) {
+    if (s.getIntValue("windowWidth", int(kWidth)) != getWidth()) {
         processor_.reloadSettings();
-        s.setValue("panelWidth", getWidth());
+        s.setValue("windowWidth", getWidth());
     }
 }
 
@@ -159,17 +169,22 @@ void Panel::redraw(Rectangle<float> r) { repaint(onScreen(r).getSmallestIntegerC
 void Panel::timerCallback() {
     k2::app::Picture p;
     bool fresh = false;
-    const bool dark = processor_.settings().getBoolValue("darkDisplay"), turned = dark != dark_;
+    const bool dark = processor_.settings().getBoolValue("darkDisplay", true), turned = dark != dark_;
     dark_ = dark;
     if (turned) redraw(display());
-    if (const bool indigo = processor_.settings().getBoolValue("indigo"); indigo != indigo_) {
-        indigo_ = indigo;
-        repaint();
+    uint32_t voices = 0;
+    const bool on = processor_.withEngine([&](k2::app::Engine& e) {
+        fresh = e.picture(p, turned || !image_.isValid());
+        voices = e.voices();
+    });
+    if (const int machine = processor_.machine(); machine != machine_) {
+        machine_ = machine;
+        librarian_.reset();
     }
-    const bool on = processor_.withEngine([&](k2::app::Engine& e) { fresh = e.picture(p, turned || !image_.isValid()); });
     if (fresh) {
-        if (p.leds != picture_.leds) redraw({122, 268, 540, 20});
+        if (p.leds != picture_.leds) redraw({150, 366, 730, 40});
         picture_ = p;
+        librarian_.screen(p);
         const Colour paper = kLooks[dark].paper, ink = paper.interpolatedWith(kLooks[dark].ink, juce::jlimit(.1f, 1.f, float(p.contrast) / 64));
         constexpr int n = 6;  // each pixel of the K2000 is n x n here, so that scaling leaves it sharp
         image_ = juce::Image(juce::Image::RGB, 240 * n, 64 * n, false);
@@ -181,10 +196,27 @@ void Panel::timerCallback() {
             }
         redraw(display());
     }
+    if (on) librarian_.tick();
+    if (librarian_.changes() != changes_) {
+        changes_ = librarian_.changes();
+        if (tab_ == Vast) vast_.refresh();
+        if (tab_ == Effects) effects_.refresh();
+        if (tab_ == Browser) browser_.refresh();
+        redraw({380, 8, 420, 44});
+    }
+    const float left = processor_.level(0), right = processor_.level(1);
+    if (voices != voices_ || std::abs(left - level_[0]) + std::abs(right - level_[1]) > .002f) {
+        voices_ = voices;
+        level_[0] = left;
+        level_[1] = right;
+        redraw({40, 428, 900, 66});
+    }
     const auto message = processor_.message();
     const auto os = processor_.os();
-    if (on != on_ || message != message_ || os != os_) {
+    const auto missing = processor_.missing();
+    if (on != on_ || message != message_ || os != os_ || missing != missing_) {
         on_ = on;
+        missing_ = missing;
         os_ = os;
         message_ = message;
         repaint();
@@ -192,13 +224,13 @@ void Panel::timerCallback() {
     for (size_t d = 0; d < disks_.size(); ++d)
         if (auto text = processor_.drives().text(k2::Drive(d)); text != disks_[d]) {
             disks_[d] = std::move(text);
-            redraw({340, 525, 850, 30});
+            redraw({360, 750, 910, 40});
         }
     const auto& parameters = processor_.getParameters();
     for (int i = 0; i < parameters.size(); ++i)
         if (const float v = parameters[i]->getValue(); v != shown_[size_t(i)]) {
             shown_[size_t(i)] = v;
-            redraw({20, 325, 320, 190});
+            redraw({12, 508, 1250, 220});
         }
 }
 
@@ -212,67 +244,98 @@ void Panel::paint(juce::Graphics& g) {
     g.addTransform(juce::AffineTransform::scale(float(getWidth()) / kWidth));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     if (!cut()) return paintDrawing(g);
-    g.fillAll(kSkins[indigo_].back);
+    g.fillAll(theme::chassis);
     {
         const juce::Graphics::ScopedSaveState whole(g);
         g.reduceClipRegion(0, 0, int(kWidth), int(kCutTop));
         paintDrawing(g);
     }
     g.addTransform(juce::AffineTransform::translation(0, kCutTop - kCutEnd));
-    g.reduceClipRegion(336, int(kCutEnd), int(kWidth) - 336, int(kHeight - kCutEnd));  // the drives, without the sliders' names
+    g.reduceClipRegion(0, int(kCutEnd), int(kWidth), int(kHeight - kCutEnd));
     paintDrawing(g);
 }
 
 void Panel::paintDrawing(juce::Graphics& g) {
-    const Skin& skin = kSkins[indigo_];
-    g.fillAll(skin.back);
-    g.setColour(skin.rim);
-    g.fillRoundedRectangle(8, 8, 1184, 300, 6);
-    g.setColour(skin.panel);
-    g.fillRoundedRectangle(9, 9, 1182, 298, 5);
-    for (const auto& [left, top, right, end] : kSections) {
-        const Rectangle<float> section(left, top, right - left, end - top);
-        g.setColour(skin.panel.brighter(.06f));
-        g.fillRoundedRectangle(section, 8);
-        g.setColour(skin.rim.brighter(.15f));
-        g.drawRoundedRectangle(section.reduced(.5f), 8, 1);
-        g.setColour(skin.line);
-        g.fillRoundedRectangle(section.withHeight(2).reduced(12, 0), 1);
-    }
-    g.setColour(skin.line);
-    g.fillRoundedRectangle(22, 17, 4, 20, 2);
-    g.setColour(skin.letters);
-    g.setFont(letters_->bold(24));
-    g.drawSingleLineText("K2000", 34, 35);
-    g.setColour(skin.line);
-    g.drawSingleLineText("UNOFFICIAL", 104, 35);
-    g.setColour(skin.second);
+    g.fillAll(theme::chassis);
+    g.setGradientFill(juce::ColourGradient::vertical(Colour(0xff232833), 0, theme::chassis, 60));
+    g.fillRect(0.f, 0.f, kWidth, 60.f);
+    g.setColour(theme::amber);
+    g.fillRect(0.f, 59.f, kWidth, 1.5f);
+    g.setColour(theme::ivory);
+    g.setFont(letters_->bold(27));
+    g.drawSingleLineText("KURZWEIL", 22, 35);
+    const int wide = juce::roundToInt(juce::GlyphArrangement::getStringWidth(letters_->bold(27), "KURZWEIL "));
+    g.setColour(theme::amber);
+    g.drawSingleLineText("K2000", 22 + wide, 35);
+    g.setColour(theme::dim);
     g.setFont(letters_->regular(12));
-    if (!(on_ && message_.isNotEmpty())) g.drawSingleLineText(kDisclaimer, 1178, 32, juce::Justification::right);
-    if (os_.isNotEmpty()) {
-        g.setColour(skin.second);
-        g.setFont(letters_->regular(14));
-        g.drawSingleLineText("OS v" + os_, 226, 34);
+    g.drawSingleLineText(kDisclaimer, 23, 51);
+
+    // The preset, and the arrows to the next ones.
+    const juce::Rectangle<float> preset(424, 14, 330, 32);
+    g.setColour(theme::well);
+    g.fillRoundedRectangle(preset, 5);
+    g.setColour(theme::rim);
+    g.drawRoundedRectangle(preset.reduced(.5f), 5, 1);
+    if (const int id = librarian_.selected(); on_ && id) {
+        g.setColour(theme::amber);
+        g.setFont(letters_->regular(18));
+        g.drawText(juce::String(id), preset.withWidth(50), juce::Justification::centredRight);
+        g.setColour(theme::ivory);
+        g.setFont(letters_->bold(19));
+        g.drawText(librarian_.nameOf(id), preset.withTrimmedLeft(62), juce::Justification::centredLeft);
     }
+    for (const char* id : {"presetLess", "presetMore"}) {
+        const auto r = std::find_if(std::begin(kItems), std::end(kItems), [&](const PanelItem& i) { return is(i, id); })->area();
+        juce::Path arrow;
+        if (is(kItems[0], id)) continue;
+        const float d = !std::strcmp(id, "presetLess") ? -1.f : 1.f;
+        arrow.addTriangle(r.getCentreX() + 6 * d, r.getCentreY(), r.getCentreX() - 5 * d, r.getCentreY() - 8, r.getCentreX() - 5 * d, r.getCentreY() + 8);
+        g.setColour(theme::amber);
+        g.fillPath(arrow);
+    }
+    constexpr const char* kTabs[] = {"FRONT", "VAST", "EFFECTS", "PRESETS", "SETUP"};
+    for (const auto& i : kItems)
+        if (const int t = tabOf(i); t >= 0) {
+            const bool on = t == tab_;
+            g.setColour(on ? theme::amber : theme::raised);
+            g.fillRoundedRectangle(i.area(), 5);
+            g.setColour(on ? theme::chassis : theme::ivory);
+            g.setFont(letters_->bold(15));
+            g.drawText(kTabs[t], i.area(), juce::Justification::centred);
+        }
+
+    theme::section(g, {12, 66, 946, 434});
+    theme::section(g, {966, 66, 302, 434});
+    paintStatus(g);
 
     g.setColour(Colour(0xff08090a));
-    g.fillRoundedRectangle(110, 50, 564, 168, 4);
+    g.fillRoundedRectangle(display().expanded(16, 14), 8);
+    g.setColour(theme::rim);
+    g.drawRoundedRectangle(display().expanded(16, 14), 8, 1);
     if (on_ && image_.isValid()) {
         g.drawImage(image_, display());
     } else {
         g.setColour(kLooks[dark_].paper);
         g.fillRect(display());
         g.setColour(kLooks[dark_].ink);
-        g.setFont(letters_->regular(17));
-        g.drawFittedText(message_, display().reduced(16).toNearestInt(), juce::Justification::centred, 5);
-    }
-    if (on_ && message_.isNotEmpty()) {
-        g.setColour(Colour(0xffffc060));
-        g.setFont(letters_->regular(14));
-        g.drawFittedText(message_, 340, 9, 836, 32, juce::Justification::centredLeft, 2);
+        g.setFont(letters_->regular(21));
+        g.drawFittedText(message_, display().reduced(30).toNearestInt(), juce::Justification::centred, 5);
     }
 
     for (const auto& i : kItems) {
+        if (tabOf(i) >= 0 || !std::strncmp(i.id, "preset", 6)) continue;
+        if (isMacro(i)) {
+            const float v = parameter(i.id)->getValue();
+            theme::knob(g, i.area(), v, 0, held_ && held_->paramID == i.id);
+            g.setColour(theme::ivory);
+            g.setFont(letters_->regular(14));
+            g.drawSingleLineText("Macro " + juce::String(i.id + 5), int(i.x + 50), int(i.y + 20));
+            g.setColour(theme::aqua);
+            g.setFont(letters_->regular(12));
+            g.drawSingleLineText("MIDI " + juce::String(21 + juce::String(i.id + 5).getIntValue()) + ": " + juce::String(juce::roundToInt(v * 127)), int(i.x + 50), int(i.y + 36));
+            continue;
+        }
         const auto* b = button(i.id);
         if (isSlider(i) || isWheel(i)) {
             const auto c = column(i);
@@ -280,9 +343,9 @@ void Panel::paintDrawing(juce::Graphics& g) {
             if (isWheel(i)) g.fillRoundedRectangle(c.expanded(3, 0), 8);
             else g.fillRoundedRectangle(c.withSizeKeepingCentre(6, c.getHeight()), 3);
             const auto h = handle(i);
-            g.setColour(isWheel(i) ? skin.wheel : skin.slider);
+            g.setGradientFill(juce::ColourGradient::vertical(Colour(0xff565f70), h.getY(), Colour(0xff272c36), h.getBottom()));
             g.fillRoundedRectangle(h, 4);
-            g.setColour(skin.mark);
+            g.setColour(theme::amber);
             g.fillRect(h.withSizeKeepingCentre(h.getWidth() - 6, 1.5f));
             continue;
         }
@@ -305,7 +368,7 @@ void Panel::paintDrawing(juce::Graphics& g) {
         g.fillRect(i.x + 3, i.y + 1, i.w - 6, 1.f);
         if (b && int(b->code) >> 3 == 8) {
             g.setColour(on_ && picture_.leds >> (int(b->code) & 7) & 1 ? Colour(0xffff4030) : Colour(0xff4a1712));
-            g.fillEllipse(i.x + 45, i.y + 5, 8, 8);
+            g.fillEllipse(i.x + 60, i.y + 8, 8, 8);
         }
         const auto c = i.area().getCentre();
         const int turn = is(i, "up") || is(i, "chan+") ? 0 : is(i, "right") ? 1 : is(i, "down") || is(i, "chan-") ? 2 : is(i, "left") ? 3 : -1;
@@ -337,17 +400,18 @@ void Panel::paintDrawing(juce::Graphics& g) {
         g.fillEllipse(r);
     };
     disc(wheel(), Colour(0xff060708), Colour(0xff0e1013));                // its side
-    disc(wheel().reduced(3), skin.ring, skin.ringEnd);
-    disc(wheel().reduced(6.5f), Colour(0xff1d2024), Colour(0xff131518));  // the face
-    const auto dimple = Rectangle<float>(33, 33).withCentre(wheel().getCentre().getPointOnCircumference(28, dial_));
-    disc(dimple, skin.dimple, skin.dimpleEnd);
-    disc(dimple.reduced(1.2f), skin.hollow, skin.hollowEnd);  // with the light from above
+    disc(wheel().reduced(3), theme::amber, Colour(0xff7a4f08));
+    disc(wheel().reduced(6), Colour(0xff363d4b), Colour(0xff15181f));  // the face
+    const auto dimple = Rectangle<float>(38, 38).withCentre(wheel().getCentre().getPointOnCircumference(34, dial_));
+    disc(dimple, Colour(0xff4b5464), Colour(0xff272c36));
+    disc(dimple.reduced(1.5f), Colour(0xff0c0e12), Colour(0xff2b313d));  // with the light from above
 
     for (bool black : {false, true})
         for (int k = 36; k <= 96; ++k) {
             if (isBlack(k) != black) continue;
             const auto r = keyArea(k);
-            g.setColour(k == key_ ? Colour(0xffe9a13b) : black ? Colour(0xff15161a) : Colour(0xfff3f1ea));
+            const Colour top = k == key_ ? theme::amber : black ? Colour(0xff2c3038) : Colour(0xffd9d5ca), end = k == key_ ? theme::amber.darker(.2f) : black ? Colour(0xff0c0d10) : Colour(0xfff7f4ec);
+            g.setGradientFill(juce::ColourGradient::vertical(top, r.getY(), end, r.getY() + r.getHeight() * .4f));
             g.fillRect(r);
             if (!black) {
                 g.setColour(Colour(0xff333333));
@@ -356,9 +420,54 @@ void Panel::paintDrawing(juce::Graphics& g) {
         }
 }
 
+// Below the display: which voices sound, how loud it is, and what the machine is made of.
+void Panel::paintStatus(juce::Graphics& g) {
+    g.setFont(letters_->regular(12));
+    g.setColour(theme::dim);
+    g.drawSingleLineText("VOICES", 40, 447);
+    for (int n = 0; n < 24; ++n) {
+        g.setColour(voices_ >> n & 1 ? theme::aqua : theme::well.brighter(.08f));
+        g.fillRoundedRectangle(90 + float(n) * 13, 438, 10, 10, 2);
+    }
+    g.setColour(theme::dim);
+    g.drawSingleLineText("MIX", 428, 447);
+    for (int side = 0; side < 2; ++side) {
+        const juce::Rectangle<float> r(456, 437 + float(side) * 7, 220, 5);
+        g.setColour(theme::well.brighter(.08f));
+        g.fillRoundedRectangle(r, 2);
+        const float db = juce::Decibels::gainToDecibels(level_[side], -60.f), at = juce::jlimit(0.f, 1.f, (db + 60) / 60);
+        g.setColour(db > -1 ? theme::red : theme::amber);
+        g.fillRoundedRectangle(r.withWidth(r.getWidth() * at), 2);
+    }
+    if (on_) {
+        const auto has = [&](const char* start) {
+            for (const auto& m : missing_)
+                if (m.startsWith(start)) return false;
+            return true;
+        };
+        const struct { const char* name; bool there; } chips[] = {{"OS v3.87C", true}, {"Setup ROM", has("su")}, {"Sample ROMs", has("pcm")}, {"Effects ROM", has("fx")}, {"Display font", has("lcd")}};
+        float x = 40;
+        for (const auto& c : chips) {
+            const juce::String text = juce::String(c.name) + (c.there ? "" : ": empty socket");
+            const float w = juce::GlyphArrangement::getStringWidth(letters_->regular(12), text) + 24;
+            g.setColour(c.there ? theme::aqua : theme::faint);
+            g.fillEllipse(x, 466, 7, 7);
+            g.setColour(c.there ? theme::ivory : theme::dim);
+            g.drawSingleLineText(text, int(x + 11), 474);
+            x += w;
+        }
+    }
+    if (on_ && message_.isNotEmpty()) {
+        g.setColour(theme::amber);
+        g.drawFittedText(message_, 40, 478, 900, 18, juce::Justification::centredLeft, 1, .7f);
+    }
+}
+
 void Panel::resized() {
-    settings_.setBounds(0, 0, int(kWidth), int(kHeight));
-    settings_.setTransform(juce::AffineTransform::scale(float(getWidth()) / kWidth));
+    for (Tab t : {Vast, Effects, Browser, Setup}) {
+        pageOf(t)->setBounds(page());
+        pageOf(t)->setTransform(juce::AffineTransform::scale(float(getWidth()) / kWidth));
+    }
 }
 
 void Panel::playKey(juce::Point<float> p) {
@@ -406,8 +515,12 @@ void Panel::mouseDown(const juce::MouseEvent& e) {
     for (const auto& i : kItems)
         if ((isSlider(i) || isWheel(i)) && column(i).contains(p)) hit = &i;
     if (!hit) return;
-    if (is(*hit, "settings")) {
-        settings_.open();
+    if (const int t = tabOf(*hit); t >= 0) {
+        show(Tab(t));
+    } else if (is(*hit, "presetLess") || is(*hit, "presetMore")) {
+        librarian_.step(is(*hit, "presetMore") ? 1 : -1);
+    } else if (is(*hit, "preset")) {
+        show(tab_ == Browser ? Front : Browser);
     } else if (is(*hit, "hideKeyboard")) {
         auto& s = processor_.settings();
         processor_.reloadSettings();
@@ -422,7 +535,7 @@ void Panel::mouseDown(const juce::MouseEvent& e) {
         for (const auto& other : k2::kButtons)
             if (other.code == b->code || (right && k2::pairCode(other.code) == pair)) pressed_.push_back(int(other.code));
         post({k2::app::PanelEvent::Button, uint8_t(code_), 1});
-        redraw({0, 50, kWidth, 250});
+        redraw({0, 66, kWidth, 434});
     } else if (auto* parameterHit = parameter(hit->id)) {
         parameterHit->beginChangeGesture();
         if (isSwitch(*hit) && right) {  // stays as it is
@@ -463,13 +576,14 @@ void Panel::mouseDrag(const juce::MouseEvent& e) {
     }
     if (!held_ || held_->paramID.startsWith("footSwitch")) return;
     for (const auto& i : kItems)
-        if (held_->paramID == i.id) held_->setValueNotifyingHost(juce::jlimit(0.f, 1.f, from_ + (fromY_ - p.y) / (column(i).getHeight() - i.h)));
+        if (held_->paramID == i.id && isMacro(i)) held_->setValueNotifyingHost(juce::jlimit(0.f, 1.f, from_ + (fromY_ - p.y) / 160));
+        else if (held_->paramID == i.id) held_->setValueNotifyingHost(juce::jlimit(0.f, 1.f, from_ + (fromY_ - p.y) / (column(i).getHeight() - i.h)));
 }
 
 void Panel::mouseUp(const juce::MouseEvent&) { release(); }
 
 void Panel::tell(const juce::String& text) {
-    if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "K2000 Unofficial", text, {}, this);
+    if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "KURZWEIL K2000", text, {}, this);
 }
 
 void Panel::choose(const juce::String& title, const juce::String& pattern, int mode, std::function<bool(const juce::Array<juce::File>&, juce::String&)> use) {
@@ -523,6 +637,10 @@ void Panel::filesDropped(const juce::StringArray& names, int x, int y) {
     const int d = hit ? driveOf(*hit) : -1;
     auto& drives = processor_.drives();
     juce::String err;
+    if (d < 0 && !RomFolder::scan(files).found.empty()) {
+        processor_.importRoms(files, err);
+        return tell(err);
+    }
     if (d >= 0 && files.size() == 1 && !files[0].isDirectory() && !Drives::isK2000File(files[0])) drives.insert(k2::Drive(d), files[0], err);
     else drives.drop(files, err);
     tell(err);

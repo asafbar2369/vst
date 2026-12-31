@@ -33,6 +33,7 @@ struct EmptySockets {
     bool setup = false, pcm = false, fx = false, font = false;
     bool any() const { return setup || pcm || fx || font; }
 };
+std::vector<uint8_t> plainLettering();  // for the display when its own font ROM is missing: ours, with only the letters of ASCII
 EmptySockets emptySockets(Roms& roms);
 
 }  // namespace k2::app

@@ -54,6 +54,14 @@ std::string Lcd::line(int row) const {
     return s;
 }
 
+void Lcd::text(char* out) const {
+    for (int row = 0; row < 8; ++row)
+        for (int x = 0; x < 40; ++x) {
+            const uint8_t c = at(uint32_t(textHome_ + row * textColumns_ + x));
+            *out++ = c < 0x5F ? char(c + 0x20) : '?';
+        }
+}
+
 bool Lcd::pixel(int x, int y) const { return row(x / 6, y) >> (5 - x % 6) & 1; }
 
 void Lcd::picture(uint8_t* out) const {
