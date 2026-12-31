@@ -74,7 +74,8 @@ const FxFilters& FxFilters::get() {
     return filters;
 }
 
-Fx::Fx(std::vector<uint8_t> rom) : rom_(std::move(rom)), filters_(FxFilters::get()) {
+Fx::Fx(std::vector<uint8_t> rom)
+    : rom_(std::move(rom)), there_(std::any_of(rom_.begin(), rom_.end(), [](uint8_t v) { return v != 0xFF; })), filters_(FxFilters::get()) {
     cpu_.read = [this](uint16_t a) { return a < 0x2000 ? ram_[a] : rom_[a]; };
     cpu_.write = [this](uint16_t a, uint8_t v) {
         if (a < 0x2000) ram_[a] = v;
@@ -105,7 +106,7 @@ void Fx::reset() {
 }
 
 void Fx::hear(uint8_t byte) {
-    if (cpu_.listening() && queueIn_ - queueOut_ < queue_.size()) queue_[queueIn_++ % queue_.size()] = byte;
+    if (cpu_.listening() && queueIn_ - queueOut_ < queue_.size() && there_) queue_[queueIn_++ % queue_.size()] = byte;
 }
 
 void Fx::levels(int dry, int effect) {
@@ -147,11 +148,11 @@ static constexpr double kFull = Fx::kVoices * 8 / 6;  // the unit's converters r
 void Fx::sample(const double pairA[2], double out[2]) {
     heard_[now_ % heard_.size()] = (pairA[0] + pairA[1]) / kFull;
     dry_[now_ % dry_.size()] = {pairA[0], pairA[1]};
-    while (unit_ * 36 / 25 + FxFilters::kInAhead <= now_) tick();
+    while (unit_ * 36 / 25 + FxFilters::kInAhead <= now_ && there_) tick();
     const uint64_t at = (now_ - kDelay) * 25, first = at / 36 + FxFilters::kOutAhead - (FxFilters::kTaps - 1);
     const auto& row = filters_.out[at % 36];
     double left = 0, right = 0;
-    for (size_t k = 0; k < row.size(); ++k) {
+    for (size_t k = 0; k < row.size() && there_; ++k) {
         left += row[k] * left_[(first + k) % left_.size()];
         right += row[k] * right_[(first + k) % right_.size()];
     }

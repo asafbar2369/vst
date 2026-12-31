@@ -17,11 +17,12 @@ public:
     void sample(double in, double out[2]);  // one of 33,333 a second, full scale 1
     // How it calculates. Verified (service manual 5.1.5): the delay memory holds words of 20 bits, and one converter of 16 bits
     // takes the input in and both sides out. Not known, and chosen here: the LSI's own registers are as wide as the memory's
-    // words, plus `guard` bits, and a shift to the right drops the low bits as two's complement does (toward minus infinity).
+    // words, plus `guard` bits, and what a shift drops makes a value smaller, never larger. This is inferred from the DigiTech
+    // firmware: always downward, its reverbs and echoes never end, but stay at up to 16 % of full scale for ever (Swimming Delay).
     // exact: doubles and ideal converters instead, to compare with.
     struct Arithmetic {
         bool exact = false;
-        int guard = 0;  // 0 to 10
+        int guard = 8;  // 0 to 10; from 6 on, every effect of the firmware ends in silence
     } arithmetic;
     const uint16_t* bank(int n) const { return &microcode_[std::size_t(n) * 256]; }
 

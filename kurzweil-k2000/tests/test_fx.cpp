@@ -42,8 +42,8 @@ const std::array<uint8_t, 0x2000>* resetRam() {
         auto fx = m ? blank() : nullptr;
         if (!m || !fx) return nullptr;
         std::vector<std::pair<uint64_t, uint8_t>> sent;
-        m->onDevice = [&](const k2::BusEvent& e) {
-            if (e.write && e.addr == 0x400199) sent.push_back({e.cycle * 3 / 1000, uint8_t(e.value)});
+        m->onDevice = [&](const k2::BusEvent& e) {  // where v1.0C and v3.87C have the serial port
+            if (e.write && (e.addr == 0x400199 || e.addr == 0x4FFD99)) sent.push_back({e.cycle * 3 / 1000, uint8_t(e.value)});
         };
         CHECK(hardReset(*m));
         CHECK(sent.size() > 15000);
@@ -198,7 +198,7 @@ TEST(fx_headroom) {  // several loud voices together get as much effect as one: 
     const auto a = play(*soft, 1, .01), b = play(*loud, 1, 2.5);
     const double more = decibels(b, 0, 24000, 24000) - decibels(a, 0, 24000, 24000);
     std::printf("  %.2f dB louder, not %.2f\n", more, 20 * std::log10(250.));
-    CHECK(std::abs(more - 20 * std::log10(250.)) < .1);
+    CHECK(std::abs(more - 20 * std::log10(250.)) < .2);  // the soft one is a few dozen steps of the 16-bit converter
 }
 
 TEST(fx_loud) {
@@ -212,16 +212,20 @@ TEST(fx_loud) {
     CHECK(decibels(tail, 0, tail.size() - 4800, 4800) < -60);
 }
 
-TEST(fx_dies_away) {  // Swimming Delay has 20 % feedback, Cavernous Hall a long reverb: neither rings for ever
-    for (int effect : {37, 38}) {
+TEST(fx_dies_away) {  // none rings for ever, or leaves a constant behind
+    double loudest = -300;
+    for (int effect = 1; effect <= 47; ++effect) {
         auto fx = loaded(effect, 0);
         if (!fx) return;
-        play(*fx, 1, .5);
-        const auto y = play(*fx, 12);
-        const double tail = decibels(y, 0, y.size() - 4800, 4800);
-        std::printf("  effect %d: %.1f dB after 12 s\n", effect, tail);
+        play(*fx, .5, .5);
+        play(*fx, 12);
+        const auto y = play(*fx, .1);
+        const double tail = std::max(decibels(y, 0, 0, 4800), decibels(y, 1, 0, 4800));
+        if (tail >= -90) std::printf("  effect %d: %.1f dB after 12 s\n", effect, tail);
         CHECK(tail < -90);
+        loudest = std::max(loudest, tail);
     }
+    std::printf("  47 effects, 12 s after the sound: %.0f dB at most\n", loudest);
 }
 
 TEST(fx_silent_while_loading) {

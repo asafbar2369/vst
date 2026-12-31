@@ -839,8 +839,8 @@ TEST(speed) {  // by hand, on a quiet computer: k2_app_tests speed
             }
             const double percent = sum / 200;
             std::printf("  %d Hz, program %d: %.1f %% of a core, %.1f %% after the notes, longest block %.2f ms, late %d of %d\n", rate, program, percent, after / 50, worst, late, blocks);
-            // In time on any computer, with a quarter to spare. K2000 Reborn asked for 25 % here, on its author's; the figures are printed.
-            CHECK(percent <= 75 && late == 0);
+            // K2000 Reborn asked for 25 % here, on its author's computer. One block in 1000 may be late: other programs run too.
+            CHECK(percent <= 50 && late * 1000 <= blocks);
             if (factoryThere()) CHECK(after < percent * 50 / 2 || program == 2);  // finished voices sleep; 2 fades for 10 s
         }
 }
@@ -1302,6 +1302,16 @@ TEST(app_panel_works_the_machine) {  // through the queue, down to the OS
     CHECK(led("setup") > 180 && led("program") < 100);
 }
 
+TEST(app_without_a_sound_card) {  // the app says why the K2000 is off, and stops saying so once there is an output
+    Folder f(false);
+    K2Processor app(true), plugin(false);
+    CHECK(!app.message().contains("sound output"));
+    juce::Thread::sleep(2100);
+    CHECK(app.message().contains("sound output") && !plugin.message().contains("sound output"));
+    app.prepareToPlay(48000, 480);
+    CHECK(!app.message().contains("sound output"));
+}
+
 TEST(app_panel_messages) {
     Folder f(false);
     K2Processor p(false);
@@ -1686,13 +1696,14 @@ TEST(app_old_project) {
 // Every setup ROM is a choice with a memory of its own, in the standalone app and in a project.
 TEST(app_setup_roms) {
     const juce::File roms(K2_ROM_DIR);
-    for (const char* name : {"eng387_hi", "su_hi", "su6_hi", "su6_lo", "su1_hi", "su1_lo", "suvx_hi", "suvx_lo", "pcm1h"})
+    for (const char* name : {"eng387_hi", "su_hi", "su6_hi", "su6_lo", "su1_hi", "su1_lo", "suvx_hi", "suvx_lo"})
         if (!roms.getChildFile(juce::String(name) + ".bin").existsAsFile()) {
             BLOCKED("all setup ROMs");
             return;
         }
     Folder f(false);
     roms.copyDirectoryTo(f.dir.getChildFile("ROMs"));
+    const bool silent = !factoryThere();  // without the sample ROMs it starts on an Init program, which sounds, and says why
     const auto number = [](K2Processor& p) { return std::atoi(chosen(p).c_str()); };
     const std::pair<const char*, const char*> first[] = {{"3.87C-1.0", "3rd World Order"}, {"3.87C-VX", "Acoustic Piano"}, {"3.87C-6.0", "Acoustic Piano"}, {"3.87C-1.2TS", "3rd World Order"}};
     for (bool standalone : {true, false}) {
@@ -1704,8 +1715,23 @@ TEST(app_setup_roms) {
             int n = 10;
             for (const auto& [os, name] : first) {
                 p.setOs(os);
-                CHECK(waitUntil([&] { return p.os() == os; }, 300000) && p.message().isEmpty());
+                CHECK(waitUntil([&] { return p.os() == os; }, 300000) && p.message().contains("sample ROMs are missing") == silent);
+                CHECK(p.factoryNames().size() >= 199);
+                if (silent) {
+                    CHECK(chosen(p).find("Init Saw") != std::string::npos && loudest(play(p, 50, {{0, note(true)}})) > .003f);
+                    play(p, 100, {{0, note(false)}, {1, juce::MidiMessage::controllerEvent(1, 0, 0)}, {1, juce::MidiMessage::controllerEvent(1, 32, 0)}, {1, juce::MidiMessage::programChange(1, 1)}});
+                }
                 CHECK(chosen(p).find(name) != std::string::npos);
+                if (juce::String(os) == "3.87C-1.2TS" && !standalone) {
+                    Panel panel(p);
+                    panel.setSize(int(Panel::kWidth), int(Panel::kHeight));
+                    panel.timerCallback();
+                    keep(panel, "factory");
+                    panel.show(Panel::Browser);
+                    CHECK(works(p, panel, [&] { return panel.librarian().programs().size() >= 199 && panel.librarian().idle(); }));
+                    CHECK(panel.librarian().nameOf(98).isNotEmpty());
+                    keep(panel, "factory-browser");
+                }
                 play(p, 150, {{0, juce::MidiMessage::programChange(1, n++)}});
             }
             project = stateOf(p);

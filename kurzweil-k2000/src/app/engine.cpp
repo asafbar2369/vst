@@ -43,6 +43,10 @@ std::vector<uint8_t> Engine::factoryRam(const Roms& roms, std::string& err, Name
         err = "the K2000 did not take its first programs";
         return {};
     }
+    if (!setupMissing(roms) && samplesMissing(roms) && !addInitPrograms(*m)) {
+        err = "the K2000 did not take the Init programs";
+        return {};
+    }
     auto ram = m->ram();
     if (programs) *programs = Loader(*m).list(kv::Program_);
     return ram;

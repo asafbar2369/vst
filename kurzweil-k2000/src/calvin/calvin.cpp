@@ -49,6 +49,11 @@ void Calvin::reset() {
 }
 
 uint16_t Calvin::read(uint32_t offset) const {
+    // What the K2000's own diagnostic in the engine ROM expects of the chip: a number of its own (ROM $B4524), and its work memory of
+    // 192 long words, which are written as one and read back as two halves, each in the low word of a long word (ROM $B3DDC).
+    if (offset == 0x4A0) return 0x0531;
+    if (offset == 0x4A2) return 0x5109;
+    if (offset >= 0x800 && offset < 0xE00) return offset & 2 ? words_[((offset & ~7u) | (offset >> 1 & 2)) >> 1] : uint16_t(0);
     return offset == 0x402 ? uint16_t(words_[offset >> 1] | 0x40) : words_[offset >> 1];
 }
 
@@ -144,11 +149,14 @@ int32_t Calvin::interpolate(const Voice& v) const {
         for (int k = 0; k < kTaps; ++k) sum += coefficient(k) * v.data[at + k];
     } else if (inside && v.mode == 1) {
         for (int k = 0; k < kTaps; ++k) sum += coefficient(k) * v.data[v.mirror - at - k];
-    } else for (int k = 0; k < kTaps; ++k) {
-        int64_t i = at + k;
-        if (i > end) i = loop + (i - loop) % (end - loop + 1);
-        else if (i < first) i = v.looped ? end - (end - i) % (end - loop + 1) : first;
-        sum += coefficient(k) * word(v, i);
+    } else {  // across an end: before the start its first word stands still, and behind the end the loop goes round
+        const int64_t length = end - loop + 1;
+        int64_t i = at > end ? loop + (at - loop) % length : at >= first || !v.looped ? at : end - (end - at) % length;
+        for (int k = 0; k < kTaps; ++k) {
+            const int64_t place = std::max(i, first);
+            sum += coefficient(k) * (v.mode == 0 ? v.data[place] : word(v, place));
+            if (++i > end) i = loop;
+        }
     }
     // 16-bit words to 2^31 full scale, less 6 dB: the level into the DSP that fits the recordings (NOTES.md)
     return int32_t(std::clamp<int64_t>(sum >> (kCoefBits - 15), INT32_MIN, INT32_MAX));

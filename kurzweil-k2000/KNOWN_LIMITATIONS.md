@@ -2,24 +2,17 @@
 
 ## Blocked: ROMs that were not there
 
-Of a K2000's ROMs, only the two engine ROMs of OS v3.87C were available while 2.0.0 was made. Without the others, nobody has checked in
-this version, and this project does not claim that they work:
+The engine ROMs of OS v3.87C, the setup ROMs v1.2TS, v1.0, v6.0 and K2VX v5.00, and the effects ROM were available while 2.0.0 was made.
+Without the others, nobody has checked in this version, and this project does not claim that it works:
 
 | Missing ROM | Blocked |
 |---|---|
-| Setup ROM v1.2TS (2 files) | the 199 factory programs, factory setups and keymaps, factory memory in the installer and the browser |
-| Sample ROMs (8 files) | every factory program that plays the ROM's samples |
-| Effects ROM (1 file) | the DigiTech effects under the OS: which preset, reverb, chorus and delay times, wet and dry |
-| Display font (1 file) | the display's own letters |
-| RM-1 and RM-2 (4 files each, optional) | the expansion programs |
+| Sample ROMs (8 files of 1 MB) | the sound of every factory program that plays the ROM's samples: silent, or without those layers |
+| Display font (1 file of 1 KB) | the display's own letters. Plain ones of this project stand in |
+| RM-1 and RM-2 (4 files each, optional) | the samples of the expansion programs |
 
 K2000 Reborn 1.3.0, on which this is based, was developed by its author with these ROMs. The tests for them are in the repository and run
 as soon as the files are there. No permission to pass on Kurzweil's ROMs is known, so none is in the plugin or the installer.
-
-## Open: speed with all voices
-
-With all 24 voices and blocks of 128 frames, some blocks came too late on the 2.8 GHz server where 2.0.0 was tested. That is heard as a
-click. A buffer of 256 or more in the DAW gives more room. Figures: [QA report](QA_REPORT.md).
 
 ## Not compared with a real K2000 by this project
 
@@ -39,7 +32,7 @@ No K2000 and no recording of one was available. See the [accuracy report](HARDWA
 ## Not certain
 
 - Rounding inside the DSP chips and the sequence of the noise generator.
-- Width and rounding of the effects DSP's inner registers.
+- Width and rounding of the effects DSP's inner registers. The firmware's own effects narrow them down (accuracy report).
 - How the DSP chips move from one coefficient to the next between the OS's 20 ms steps: here in a straight line.
 - Program 194, `Gremlin Group`, layers 15 and 16 (`NOISE+` before `! AMP`): on keys D#1 to F#1 a K2000 plays a rough tone that moves
   around 2.75 kHz, and this engine a steady one at 2526 Hz. K2VAST's author found it with a recording; the cause is not known.

@@ -41,7 +41,11 @@ void print(Lcd& l, uint16_t addr, const char* s) {
 TEST(lcd_text) {
     Lcd l(font());
     osSetup(l);
-    CHECK_EQ(l.status() & 0x0B, 0x0B);
+    CHECK_EQ(l.status(), 0x0B);
+    l.command(0xB1);  // automatic read: bit 2, on which the K2000's diagnostic waits
+    CHECK_EQ(l.status(), 0x0F);
+    l.command(0xB2);
+    CHECK_EQ(l.status(), 0x0B);
     print(l, 0x1000, "HARD");
     CHECK(l.line(0) == "HARD" + std::string(36, ' '));
     CHECK(l.pixel(1, 0) && !l.pixel(2, 0) && l.pixel(5, 0) && !l.pixel(1, 1));  // $11 in a 6-pixel cell

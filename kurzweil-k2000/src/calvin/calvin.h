@@ -12,7 +12,7 @@ public:
     explicit Calvin(std::vector<int16_t> rom, const int16_t* ram = nullptr, size_t ramWords = 0);
     void reset();
     void write(uint32_t offset, uint16_t v);  // offset 0..0xFFFF, even
-    uint16_t read(uint32_t offset) const;     // what was written; bit 6 of $402 (ready) always set
+    uint16_t read(uint32_t offset) const;     // what was written, but for the ready bit, the chip's number and its work memory
     uint16_t rom(uint32_t word) const { return word < rom_.size() ? uint16_t(rom_[word]) : 0xFFFF; }
     // One 48 kHz sample, full scale = 2^31, 6 dB below the ROM's level. asleep: voices nobody hears; they only move on.
     void sample(int32_t out[kVoices], const bool asleep[kVoices] = nullptr);

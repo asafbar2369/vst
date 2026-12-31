@@ -72,7 +72,7 @@ uint64_t effectRef(uint32_t number) {
 }
 
 std::unique_ptr<k2::Machine> withEffects(int program) {
-    auto m = running(testOs(), Effects);
+    auto m = running(testOs(), Factory | Effects);
     if (m) choose(*m, program);
     return m;
 }

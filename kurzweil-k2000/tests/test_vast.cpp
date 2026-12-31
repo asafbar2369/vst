@@ -5,6 +5,8 @@
 #include <cmath>
 #include <complex>
 #include <functional>
+#include <random>
+#include <set>
 
 #include "check.h"
 #include "hobbes_ref.h"
@@ -996,4 +998,227 @@ TEST(vast_midi_sources) {  // controllers as sources of modulation, which the ma
     const double after = hertz(r.play(.3), 0, .3);
     std::printf("  %.2f Hz, with controller 24 at 127 %.2f Hz\n", before, after);
     CHECK(std::abs(before - 220) < .3 && std::abs(after - 440) < .6);
+}
+
+TEST(vast_playing_aids) {  // wheels, pressure, pedals and volume change the sound as they should, not only arrive
+    Rig r;
+    if (!r) return;
+    // As in the app. On LocalKbdCh the OS takes the notes for its own keys: it leaves out the pressure of single keys, and gives the
+    // pedals the tasks of the two foot switches (ROM $10F388).
+    CHECK(k2::app::setReceivePage(*r.m, false));
+    const struct { const char* source; std::vector<int> off, on; double cents; } cases[] = {
+        {"MWheel", {0xB0, 1, 0}, {0xB0, 1, 127}, 1200}, {"MWheel", {0xB0, 1, 0}, {0xB0, 1, 64}, 1200 * 64 / 127.},
+        {"MPress", {0xD0, 0}, {0xD0, 127}, 1200},       {"PWheel", {0xE0, 0, 64}, {0xE0, 127, 127}, 1400},  // and the program's bend range, 200
+        {"PWheel", {0xE0, 0, 64}, {0xE0, 0, 0}, -1400}, {"Foot", {0xB0, 4, 0}, {0xB0, 4, 127}, 1200},
+        {"Breath", {0xB0, 2, 0}, {0xB0, 2, 127}, 1200}, {"Data", {0xB0, 6, 0}, {0xB0, 6, 127}, 1200},
+        {"PPress", {0xA0, 57, 0}, {0xA0, 57, 127}, 1200}};
+    const auto send = [&](const std::vector<int>& m) {
+        std::vector<uint8_t> v(m.begin(), m.end());
+        CHECK(r.m->midi(v.data(), int(v.size())));
+    };
+    for (const auto& c : cases) {
+        r.use(put(source(plain(), prog::field("pitch", "src1"), c.source), prog::field("pitch", "depth"), "1200"));
+        send(c.off);
+        r.on(57);
+        r.play(.1);
+        const double before = hertz(r.play(.3), 0, .3);
+        send(c.on);
+        r.play(.1);
+        const double moved = cents(hertz(r.play(.3), 0, .3), before);
+        send(c.off);
+        r.off(57);
+        r.play(.5);
+        std::printf("  %-6s %7.1f cents, %.1f expected\n", c.source, moved, c.cents);
+        CHECK(std::abs(moved - c.cents) < 12);  // a step of a 7-bit controller is 9.4
+    }
+    const auto level = [&](double seconds) { return loud(r.play(seconds), 0, seconds); };
+    r.use(plain());
+    r.on(57);
+    r.play(.1);
+    const double full = level(.2);
+    r.send({0xB0, 64, 127});  // sustain: the key goes up, the note stays
+    r.off(57);
+    r.play(1);
+    const double held = level(.2);
+    r.send({0xB0, 64, 0});
+    r.play(1.5);
+    const double after = level(.2);
+    r.on(57);
+    r.send({0xB0, 66, 127});  // sostenuto: the key that is down stays, a later one does not
+    r.on(76);
+    r.off(57);
+    r.off(76);
+    r.play(1.5);
+    auto v = r.play(.3);
+    const double kept = part(v, 220, 0, .3), later = part(v, 659.255, 0, .3);
+    r.send({0xB0, 66, 0});
+    r.play(1.5);
+    std::printf("  sustain: %.4f with the key, %.4f by the pedal, %.6f after it; sostenuto: %.4f kept, %.6f of the later key\n", full, held, after, kept, later);
+    CHECK(full > .01 && std::abs(held / full - 1) < .02 && after == 0 && kept > .01 && later < kept / 100);
+    r.on(57);
+    r.play(.1);
+    const double loudest = level(.2);
+    r.send({0xB0, 7, 64});
+    r.play(.2);
+    const double half = level(.2);
+    r.send({0xB0, 7, 0});
+    r.play(.2);
+    const double none = level(.2);
+    r.send({0xB0, 7, 127});
+    r.off(57);
+    r.play(1);
+    std::printf("  volume 127, 64, 0: 0 dB, %.1f dB, %.1f dB\n", 20 * std::log10(half / loudest), 20 * std::log10(none / loudest + 1e-12));
+    CHECK(half < loudest * .7 && half > none && none < loudest / 100);
+    CHECK(level(.2) == 0);
+}
+
+TEST(vast_long_play) {  // K2_LONG_PLAY: minutes; 1 without it. Nothing breaks, hangs or wears out
+    Rig r;
+    if (!r) return;
+    CHECK(k2::app::setReceivePage(*r.m, false));
+    const char* asked = std::getenv("K2_LONG_PLAY");
+    const int minutes = asked ? std::max(1, std::atoi(asked)) : 1;
+    const auto faults = [&] {
+        uint32_t n = 0;
+        for (int vector : {2, 3, 4, 5, 6, 7, 8, 10, 11}) n += r.m->cpu.exceptionCount(vector);
+        return n;
+    };
+    const uint32_t before = faults();
+    const auto everythingOff = [&] {
+        for (int c = 0; c < 16; ++c) r.send({0xB0 | c, 64, 0, 0xB0 | c, 66, 0, 0xB0 | c, 123, 0, 0xE0 | c, 0, 64});
+        r.play(8);
+    };
+    const auto chord = [&] {  // 24 notes of one program, for the level of all voices
+        r.choose(98);
+        for (int k = 0; k < 24; ++k) r.on(40 + k);
+        r.play(.3);
+        const double level = loud(r.play(.5), 0, .5);
+        for (int k = 0; k < 24; ++k) r.off(40 + k);
+        r.play(8);
+        return level;
+    };
+    const double fresh = chord();
+    CHECK(loud(r.play(.2), 0, .2) == 0);
+    std::mt19937 random(7);
+    const auto dice = [&](int n) { return int(random() % unsigned(n)); };
+    double peak = 0;
+    size_t bad = 0, silent = 0;
+    for (int step = 0; step < minutes * 600; ++step) {  // of 100 ms
+        for (int i = dice(8); i > 0; --i) {
+            const int c = dice(16);
+            switch (dice(12)) {
+                case 0: r.send({0xC0 | c, dice(100)}); break;
+                case 1: r.send({0xE0 | c, dice(128), dice(128)}); break;
+                case 2: r.send({0xB0 | c, dice(2) ? 64 : 1, dice(128)}); break;
+                case 3: r.send({0xD0 | c, dice(128)}); break;
+                case 4: case 5: case 6: r.off(24 + dice(80), c); break;
+                default: r.on(24 + dice(80), 1 + dice(127), c);
+            }
+        }
+        bool sound = false;
+        for (const auto& f : r.play(.1))
+            for (double x : f) {
+                bad += !std::isfinite(x);
+                peak = std::max(peak, std::abs(x));
+                sound = sound || x != 0;
+            }
+        silent += !sound;
+    }
+    everythingOff();
+    const double left = loud(r.play(.5), 0, .5), again = chord();
+    std::printf("  %d min: highest %.2f, %d of %d steps silent, %d bad samples, %u faults, %.6f left; 24 voices %.4f before, %.4f after\n", minutes, peak,
+                int(silent), minutes * 600, int(bad), faults() - before, left, fresh, again);
+    CHECK(bad == 0 && faults() == before && left == 0 && peak < 100 && silent * 10 < size_t(minutes) * 600);
+    CHECK(fresh > .001 && std::abs(again / fresh - 1) < .05);
+}
+
+TEST(vast_calvin_test) {  // service manual, 2.17.4: 24 layers, the pitch wheel's range at 2400 cents, slowly up and down: "smooth with no glitches"
+    Rig r;
+    if (!r) return;
+    CHECK(k2::app::setReceivePage(*r.m, false));
+    auto p = plain();
+    for (const auto& g : prog::programGroups())
+        for (const auto& f : g.fields)
+            if (f.id == "bendRange") p = put(p, f, "2400", prog::Global);
+    for (int i = 1; i < 24; ++i) p = prog::duplicateLayer(p, 0);
+    r.use(p);
+    r.on(57);
+    r.play(.5);
+    std::vector<int> way;
+    for (int v = 8192; v < 16384; v += 32) way.push_back(v);
+    for (int v = 16383; v > 0; v -= 32) way.push_back(v);
+    for (int v = 0; v <= 8192; v += 32) way.push_back(v);
+    std::vector<double> x;
+    for (int v : way) {
+        r.send({0xE0, v & 127, v >> 7});
+        for (const auto& f : r.play(.01)) x.push_back(f[0]);
+    }
+    // A sine of level A and w radians a sample never bends by more than A w^2. A glitch is a corner, and does. The sample's 16 bits add
+    // up to a step of each layer.
+    const size_t piece = 480;
+    double worst = 0, most = 0;
+    int highest = 0, lowest = 1 << 14;
+    for (size_t n = 3; n + 3 < way.size(); ++n) {
+        double level = 0, bend = 0;
+        for (size_t i = (n - 3) * piece; i < (n + 4) * piece; ++i) level = std::max(level, std::abs(x[i]));
+        for (size_t i = n * piece; i < (n + 1) * piece; ++i) bend = std::max(bend, std::abs(x[i + 1] - 2 * x[i] + x[i - 1]));
+        int fastest = 0;  // the OS follows the wheel within 20 ms or so
+        for (size_t k = n - 3; k <= n + 3; ++k) fastest = std::max(fastest, way[k]);
+        const double w = 2 * 3.14159265358979 * 220 * std::pow(2, 2. * (fastest - 8192) / 8192) / kRate;
+        worst = std::max(worst, bend - 1.1 * level * w * w);
+        most = std::max(most, level);
+        highest = std::max(highest, way[n]);
+        lowest = std::min(lowest, way[n]);
+    }
+    std::printf("  24 layers, %d s, level up to %.2f: the wave bends by at most %.6f more than a clean sine can\n", int(x.size() / size_t(kRate)), most, worst);
+    CHECK(most > .5 && worst < 24 * .19 / 32768 && highest > 16300 && lowest < 64);
+}
+
+TEST(vast_effects_through_the_os) {  // the OS chooses them by itself, and sets how much; the DigiTech's own firmware makes them
+    if (!need(V3 | ::Setup | Effects, "3.87C")) return;  // the list of effects is in the setup ROM
+    Rig r;
+    if (!r) return;
+    CHECK(vast::loadOwnBank(*r.m));  // its sine: no sample ROM is needed
+    r.m->effects = true;
+    std::map<uint64_t, int> known;
+    for (const RefCase& c : refCases("load", "fx_ref.txt")) known[c.hash] = int(c.a);
+    const auto with = [](int effect, int wet) {
+        auto p = plain();
+        for (const auto& g : prog::programGroups())
+            for (const auto& f : g.fields) {
+                if (f.id == "effect") p = put(p, f, std::to_string(effect).c_str(), prog::Global);
+                if (f.id == "wetDry") p = put(p, f, std::to_string(wet).c_str(), prog::Global);
+            }
+        return p;
+    };
+    std::set<uint64_t> seen;
+    int right = 0, others = 0, tails = 0;
+    for (int effect = 1; effect <= 37; ++effect) {  // as many are in the ROM
+        r.use(with(effect, 100));
+        r.play(.6);
+        Fnv f;
+        for (int k = 0; k < 240; ++k)
+            if (k != 2 && k != 3 && k != 8 && k != 9) f.add(r.m->fx.effect()[k]);  // those four belong to the sweep
+        const auto it = known.find(f.h);
+        const bool same = it != known.end() && it->second == effect, expected = std::any_of(known.begin(), known.end(), [&](const auto& k) { return k.second == effect; });
+        right += same;
+        others += !expected && it == known.end() && seen.insert(f.h).second;
+        if (same != expected) std::printf("  effect %d: loaded %d\n", effect, it == known.end() ? 0 : it->second);
+        const auto v = r.note(.5, 1);
+        tails += loud(v, .53, .7) > 1e-3;
+    }
+    std::printf("  of 37 effects %d are the ones of the reference, %d more all differ; %d sound on after the key\n", right, others, tails);
+    CHECK(right == int(known.size()) && right + others == 37 && tails > 25);
+    // Dry, half and wet, of the room of number 1: what is left 0.2 to 0.4 s after the key.
+    double left[3];
+    int n = 0;
+    for (int wet : {0, 50, 100}) {
+        r.use(with(1, wet));
+        r.play(1);
+        const auto v = r.note(.5, .5);
+        left[n] = db(loud(v, .7, .9));
+        std::printf("  %3d %% wet: key held %.1f dB, 0.2 s after it %.1f dB; output B %.1f dB\n", wet, db(loud(v, .3, .5)), left[n], db(loud(v, .3, .5, 2)));
+        ++n;
+    }
+    CHECK(left[0] < -80 && left[1] > -60 && left[2] > left[1]);
 }

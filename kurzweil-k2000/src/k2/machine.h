@@ -101,6 +101,10 @@ public:
     bool converters = false;
     static double convert(double v);  // one of them
     ens::m68k::Cpu cpu;
+    // The scanner's own line to the CPU: a turn of the alpha wheel. In the first moments after power on it starts the diagnostic in
+    // the engine ROM (v3.87C: $46 to $EE).
+    void wheelLine(bool on) { io_.setExternal(2, on); }
+    bool midiCable = false;  // from MIDI Out to MIDI In, for the diagnostic
     std::function<void(const BusEvent&)> onDevice;  // every access outside ROM and RAM
 
     uint8_t read8(uint32_t addr) override;

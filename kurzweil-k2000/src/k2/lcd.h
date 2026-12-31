@@ -11,7 +11,7 @@ class Lcd {
 public:
     explicit Lcd(const std::array<uint8_t, 1024>& font) : font_(font) { reset(); }  // 128 x 8 rows, bits 4..0
     void reset();
-    uint8_t status() const { return 0x0B; }  // always ready
+    uint8_t status() const { return auto_ == 'r' ? 0x0F : 0x0B; }  // always ready; bit 2: so is a byte of an automatic read
     void command(uint8_t c);
     void writeData(uint8_t v);
     uint8_t readData();

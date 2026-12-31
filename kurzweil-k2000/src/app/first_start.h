@@ -13,5 +13,7 @@ bool setReceivePage(Machine& m, bool localKeyboard);  // SCSI ID 6 as with a set
 // empty keymap, without which v3.87C follows a null pointer and restarts at a note, and the Init programs, made of the K2000's own
 // oscillators. Ends on the first of them, after a power cycle.
 bool startWithoutSetup(Machine& m);
+bool samplesMissing(const Roms& roms);  // all of the K2000's own; most factory programs are silent then
+bool addInitPrograms(Machine& m);       // the three Init programs alone, chosen after a power cycle: something that sounds
 
 }  // namespace k2::app

@@ -136,9 +136,14 @@ K2Processor::~K2Processor() {
 juce::String K2Processor::message() {
     const std::lock_guard<std::recursive_mutex> lock(stateLock_);
     if (message_.isNotEmpty() || note_.isNotEmpty()) return message_.isNotEmpty() ? message_ : note_;
+    if (standalone_ && !prepared_ && juce::Time::getMillisecondCounter() - made_ > 2000)
+        return "No sound output is open, so the K2000 is off. Choose one with the gear, then Audio and MIDI.";
     if (const auto project = projectNote(); project.isNotEmpty()) return project;
     if (const auto disks = drives_.problem(); disks.isNotEmpty()) return disks;
-    return standalone_ && !first_ ? "KURZWEIL K2000 is already open. Changes to the memory are not saved in this window." : "";
+    if (standalone_ && !first_) return "KURZWEIL K2000 is already open. Changes to the memory are not saved in this window.";
+    if (engine_ && os_ != kNoSetup && missing_.contains("pcm1h"))
+        return "The sample ROMs are missing: factory programs that play them are silent. The Init programs, 200 to 202, sound.";
+    return {};
 }
 
 juce::File K2Processor::romStore() const { return folder_.getChildFile("ROMs"); }
@@ -474,7 +479,11 @@ void K2Processor::makeFactoryRam(k2::Roms roms, juce::String os) {
 
 void K2Processor::prepareToPlay(double rate, int) {
     const std::lock_guard<std::recursive_mutex> lock(stateLock_);
-    rate_ = rate > 0 ? rate : 48000;
+    prepared_ = true;
+    {
+        const juce::ScopedLock callback(getCallbackLock());  // some hosts still play
+        rate_ = rate > 0 ? rate : 48000;
+    }
     setLatencySamples(k2::app::Engine::latency(rate_));
     if (engine_) {
         const juce::ScopedLock callback(getCallbackLock());

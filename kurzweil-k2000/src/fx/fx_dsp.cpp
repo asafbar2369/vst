@@ -35,8 +35,8 @@ struct Words {
         const int32_t full = int32_t(1) << (kBits - 1 + guard);
         return v < -full ? -full : v >= full ? full - 1 : v;
     }
-    static int32_t shift(int32_t v, int n) { return v >> n; }  // arithmetic on every compiler we use, and in C++20 by its rules
-    int32_t toMemory(int32_t v) const { return v >> guard; }
+    static int32_t shift(int32_t v, int n) { return (v + ((v >> 31) & ((1 << n) - 1))) >> n; }  // toward zero
+    int32_t toMemory(int32_t v) const { return shift(v, guard); }
     int32_t fromMemory(int32_t v) const { return v * (1 << guard); }
 };
 

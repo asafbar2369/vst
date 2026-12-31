@@ -38,6 +38,10 @@ bool setupMissing(const Roms& roms) {
     return std::all_of(roms.setupHi.begin(), roms.setupHi.end(), [](uint8_t v) { return v == 0xFF; });
 }
 
+bool samplesMissing(const Roms& roms) {
+    return std::all_of(roms.pcm.begin(), roms.pcm.end(), [](const auto& r) { return std::all_of(r.begin(), r.end(), [](uint8_t v) { return v == 0; }); });
+}
+
 bool setReceivePage(Machine& m, bool localKeyboard) {
     press(m, Button::Midi);
     press(m, Button::Soft2);  // RECV
@@ -53,10 +57,11 @@ bool setReceivePage(Machine& m, bool localKeyboard) {
 }
 
 bool startWithoutSetup(Machine& m) {
-    if (!setReceivePage(m, false)) return false;
+    return setReceivePage(m, false) && Loader(m).write(*keymap::newKeymap(kFirstOwn, "Empty")) && addInitPrograms(m);
+}
 
+bool addInitPrograms(Machine& m) {
     Loader to(m);
-    if (!to.write(*keymap::newKeymap(kFirstOwn, "Empty"))) return false;
     const struct { const char* name; int algorithm, block; const char* oscillator; } programs[] = {
         {"Init Saw", 8, 1, "SAW"}, {"Init Square", 8, 1, "SQUARE"}, {"Init Sine", 8, 1, "SINE"}};
     int id = kFirstOwn;

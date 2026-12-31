@@ -45,6 +45,7 @@ private:
     };
 
     std::vector<uint8_t> rom_;
+    const bool there_;  // false: an empty socket. The unit is silent then, and costs no time
     std::array<uint8_t, 0x2000> ram_{};
     Hd6303 cpu_;
     FxDsp dsp_;

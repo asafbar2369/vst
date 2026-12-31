@@ -2,12 +2,17 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <set>
 #include <string>
 
 #include "check.h"
 #include "app/engine.h"
 #include "app/image.h"
+#include "disk_host.h"
+#include "hobbes_ref.h"
 #include "k2_firmware.h"
+#include "app/loader.h"
+#include "objects/sysex.h"
 #include "sample_file.h"
 
 namespace {
@@ -134,7 +139,7 @@ TEST(fw_edit_and_exit) {
     const std::string before = m->screen();
     press(*m, Button::Edit);
     m->run(300 * kMs);
-    CHECK(shows(*m, "EditProg:ALG"));
+    CHECK(shows(*m, "EditProg:ALG") || shows(*m, "EditProg*ALG"));  // : for a program in RAM, * for one in the ROM
     press(*m, Button::Exit);
     m->run(300 * kMs);
     CHECK(m->screen() == before);
@@ -152,6 +157,197 @@ TEST(fw_mode_buttons) {
         m->run(300 * kMs);
         CHECK(shows(*m, x.title));
     }
+}
+
+namespace {
+
+// The menu of the K2000's own diagnostic, version 2.1.15 in the ROM of v3.87C (service manual, 4.11 to 4.14).
+std::unique_ptr<k2::Machine> diagnostic(std::unique_ptr<k2::Machine> m = nullptr) {
+    if (m) m->powerOn();
+    else m = firmwareMachine("3.87C");
+    if (!m) return m;
+    m->run(1500);  // the ROM counts for the first 0.5 ms or so
+    m->wheelLine(true);
+    m->run(20);
+    m->wheelLine(false);
+    m->run(6000 * kMs);
+    CHECK(shows(*m, "HARD RESET") && shows(*m, "DIAGNOSTICS"));
+    for (Button b : {Button::Down, Button::Enter}) {
+        press(*m, b);
+        m->run(2000 * kMs);
+    }
+    CHECK(shows(*m, "K2000 Diagnostic. Ver (2.1.15)"));
+    return m;
+}
+
+}  // namespace
+
+TEST(fw_kurzweils_diagnostic) {  // the K2000 tests itself: Kurzweil's judgement of this hardware, not ours
+    enum { Lcd, BootRom, SetupRom, Psram, Io, Interrupt, Audio, Midi, Floppy, Scsi, Chips };
+    const struct { int item; const char* name; int seconds; } items[] = {
+        {Lcd, "LCD", 60}, {BootRom, "Boot EPROM", 60}, {Psram, "PSRAM", 300}, {Io, "I/O Port", 30}, {Interrupt, "Interrupt", 30}, {Midi, "MIDI Uart", 30},
+        {Floppy, "Floppy", 120}};
+    std::string err;
+    const auto blank = k2::app::dosDisk({}, 2880, err);
+    for (const auto& x : items) {
+        auto m = diagnostic();
+        if (!m) return;
+        DiskHost disk;
+        m->midiCable = x.item == Midi;
+        if (x.item == Floppy) {
+            disk.insert(blank);
+            m->insert(k2::Drive::Floppy, disk.medium);
+        }
+        for (int i = 0; i < x.item; ++i) press(*m, Button::Down);
+        m->run(300 * kMs);
+        press(*m, Button::Enter);
+        for (int i = 0; i < x.seconds * 200 && !shows(*m, "anykey"); ++i) {
+            m->run(5 * kMs);
+            disk.serve(m->port(k2::Drive::Floppy));
+        }
+        std::printf("  %-10s %s\n", x.name, shows(*m, "Success") ? "Success" : m->screen().c_str());
+        CHECK(shows(*m, "Success"));
+    }
+    // Battery memory: written, then read after the power was off.
+    auto battery = diagnostic();
+    for (int item : {15, 16}) {
+        if (item == 16) battery = diagnostic(std::move(battery));
+        for (int i = 0; i < item; ++i) press(*battery, Button::Down);
+        battery->run(300 * kMs);
+        press(*battery, Button::Enter);
+        battery->run((item == 15 ? 30000 : 40000) * kMs);
+        CHECK(shows(*battery, item == 15 ? "Complete" : "Success"));
+    }
+    std::printf("  NVRAM      %s\n", shows(*battery, "Success") ? "Success" : battery->screen().c_str());
+    // A hard disk with number 0.
+    auto scsi = diagnostic();
+    DiskHost hard;
+    hard.insert(std::vector<uint8_t>(20 << 20));
+    scsi->insert(k2::Drive::Scsi0, hard.medium);
+    for (int i = 0; i < Scsi; ++i) press(*scsi, Button::Down);
+    scsi->run(300 * kMs);
+    press(*scsi, Button::Enter);
+    for (int i = 0; i < 9000 && !shows(*scsi, "anykey"); ++i) {
+        scsi->run(5 * kMs);
+        hard.serve(scsi->port(k2::Drive::Scsi0));
+    }
+    std::printf("  SCSI       %s\n", shows(*scsi, "0   Direct   PASS") ? "PASS" : scsi->screen().c_str());
+    CHECK(shows(*scsi, "0   Direct   PASS"));
+    // Calvin and Hobbes: the number of the chip and the memory of all three. The other steps add up what the chips make of the first
+    // 16384 words of the sample ROM.
+    auto m = diagnostic();
+    for (int i = 0; i < Chips; ++i) press(*m, Button::Down);
+    m->run(300 * kMs);
+    press(*m, Button::Enter);
+    m->run(10000 * kMs);
+    std::printf("%s", m->screen().c_str());
+    CHECK(shows(*m, " 1  PASS ") && shows(*m, " 2  PASS PASS PASS"));
+}
+
+TEST(fw_factory_programs) {  // of the setup ROMs v1.2TS, K2VX v5.00, v1.0 and v6.0: the OS lists, chooses and starts each one
+    if (!need(V3 | Effects, "3.87C")) return;
+    int roms = 0;
+    for (const char* setup : {"su", "suvx", "su1", "su6"}) {
+        k2::Roms r = loadRoms(K2_ROM_DIR, "3.87C");
+        r.setupHi = readFile(std::string(K2_ROM_DIR "/") + setup + "_hi.bin");
+        r.setupLo = readFile(std::string(K2_ROM_DIR "/") + setup + "_lo.bin");
+        if (r.setupHi.empty() || r.setupLo.empty()) continue;
+        ++roms;
+        const bool samples = !k2::app::emptySockets(r).pcm;
+        std::string err;
+        auto m = k2::Machine::create(r, err);
+        CHECK(m);
+        if (!m) continue;
+        m->powerOn();
+        CHECK(hardReset(*m) && k2::app::setReceivePage(*m, false));
+        std::set<std::string> names;
+        std::set<uint64_t> effects;
+        int right = 0, sound = 0, programs = 0;
+        std::string first;
+        for (const auto& [id, listed] : k2::app::Loader(*m).list(kv::Program_)) {  // the OS's own directory
+            if (id >= 1000) continue;
+            const auto b = kv::sysex::selectProgram(0, id);
+            CHECK(m->midi(b.data(), int(b.size())));
+            m->run(250 * kMs);
+            const std::string line = m->lcd.line(3), number = (id < 100 ? id < 10 ? "  " : " " : "") + std::to_string(id);
+            const size_t at = line.find(number + ' ');
+            ++programs;
+            if (first.empty()) first = listed;
+            names.insert(listed);
+            const bool same = at != std::string::npos && line.compare(at + 4, listed.size(), listed) == 0;
+            right += same;
+            if (!same) std::printf("  %d %s: the display has \"%s\"\n", id, listed.c_str(), line.c_str());
+            const uint8_t on[] = {0x90, 60, 100}, off[] = {0x80, 60, 64};
+            m->effects = false;  // no tail of the program before
+            m->midi(on, 3);
+            static double out[9600][8];
+            m->render(out, 9600);
+            double most = 0;  // of any output in the last tenth of a second, from the lowest to the highest: a constant is no sound
+            for (int c = 0; c < 8; ++c) {
+                double low = 1e9, high = -1e9;
+                for (int i = 4800; i < 9600; ++i) low = std::min(low, out[i][c]), high = std::max(high, out[i][c]);
+                most = std::max(most, high - low);
+            }
+            sound += most > 2e-3;
+            m->midi(off, 3);
+            m->effects = true;
+            Fnv h;
+            for (int k = 0; k < 240; ++k) h.add(m->fx.effect()[k]);
+            effects.insert(h.h);
+        }
+        std::printf("  %-4s %d programs, %d names, first \"%s\"; %d effects; %d sound%s\n", setup, programs, int(names.size()), first.c_str(), int(effects.size()), sound, samples ? "" : " without the sample ROMs");
+        CHECK(programs >= 199 && right == programs && int(names.size()) > programs * 9 / 10 && effects.size() > 15);
+        CHECK(!samples || sound > programs * 9 / 10);
+        m->run(1000 * kMs);
+        CHECK(shows(*m, "ProgramMode"));
+    }
+    if (!roms) BLOCKED("setup ROM");
+}
+
+TEST(fw_every_menu) {  // every page that the six buttons below the display open, in every mode and in the program editor: none stops the OS
+    auto m = running();
+    if (!m) return;
+    std::set<std::string> pages;
+    const auto faults = [&] {
+        uint32_t n = 0;
+        for (int vector : {2, 3, 4, 5, 6, 7, 8, 10, 11}) n += m->cpu.exceptionCount(vector);
+        return n;
+    };
+    const uint32_t before = faults();
+    const Button modes[] = {Button::Program, Button::Setup, Button::QuickAccess, Button::Effects, Button::Midi, Button::Master, Button::Song, Button::Disk};
+    const Button soft[] = {Button::Soft1, Button::Soft2, Button::Soft3, Button::Soft4, Button::Soft5, Button::Soft6};
+    const auto open = [&](Button mode, bool edit) {
+        for (int i = 0; i < 3; ++i) press(*m, Button::Exit);  // out of what the last page asked
+        press(*m, mode);
+        if (edit) press(*m, Button::Edit);
+        m->run(200 * kMs);
+    };
+    int opened = 0;
+    for (Button mode : modes)
+        for (bool edit : {false, true})
+            for (int more = 0; more < (edit ? 4 : 1); ++more)  // the editors' pages go on to the right, behind Soft6
+                for (Button b : soft) {
+                    open(mode, edit);
+                    for (int i = 0; i < more; ++i) press(*m, Button::Soft6);
+                    press(*m, b);
+                    m->run(200 * kMs);
+                    const std::string page = m->screen();
+                    CHECK(page.find_first_not_of(" \n") != std::string::npos);
+                    pages.insert(page.substr(0, 40));  // the title
+                    ++opened;
+                }
+    open(Button::Program, false);
+    CHECK_EQ(faults(), before);
+    CHECK(shows(*m, "ProgramMode") && pages.size() > 25);
+    std::printf("  %d pages opened, %d titles\n", opened, int(pages.size()));
+    const uint8_t note[] = {0x90, 60, 100};
+    CHECK(m->midi(note, 3));
+    std::vector<std::array<double, 8>> sound(24000);
+    m->render(reinterpret_cast<double(*)[8]>(sound.data()), 24000);
+    double peak = 0;
+    for (const auto& f : sound) peak = std::max(peak, std::abs(f[0]));
+    if (!noFactoryBank("3.87C") && !need(Pcm, "3.87C")) return;  // program 1 of the factory's plays the ROM's samples
+    CHECK(peak > .001);  // and it still plays
 }
 
 TEST(fw_button_pairs) {  // manual 3-5
@@ -239,6 +435,7 @@ TEST(fw387_setup_6) {  // the factory programs of setup ROM v6.0
     roms.setupHi = readFile(std::string(K2_ROM_DIR) + "/su6_hi.bin");
     roms.setupLo = readFile(std::string(K2_ROM_DIR) + "/su6_lo.bin");
     if (roms.engHi.empty() || roms.setupHi.empty()) { BLOCKED("setup ROM v6.0"); return; }
+    k2::app::emptySockets(roms);
     std::string err;
     auto m = k2::Machine::create(roms, err);
     CHECK(m != nullptr);
@@ -264,6 +461,7 @@ TEST(fw387_warm_start) {
     m->powerOn();
     m->run(4000 * kMs);
     CHECK(m->lcd.line(3).find(noFactoryBank("3.87C") ? "  1*Test 1" : "  1 3rd World Order") != std::string::npos);
+    if (!noFactoryBank("3.87C") && !need(Pcm, "3.87C")) return;  // it plays the ROM's samples
     const uint8_t note[] = {0x90, 60, 100};
     CHECK(m->midi(note, 3));
     double peak = 0, out[480][8];

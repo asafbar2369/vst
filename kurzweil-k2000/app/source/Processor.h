@@ -142,6 +142,8 @@ private:
     std::optional<std::pair<k2::Roms, juce::String>> next_;  // for the worker, when it asked itself
     bool working_ = false;
     double rate_ = 48000;
+    std::atomic<bool> prepared_{false};  // the app without a sound card never is
+    const uint32_t made_ = juce::Time::getMillisecondCounter();
 
     mutable std::mutex namesLock_;
     std::map<int, juce::String> names_;

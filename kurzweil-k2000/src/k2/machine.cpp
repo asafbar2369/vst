@@ -257,6 +257,7 @@ void Machine::serve() {
         } else if (channel == kMidiChannel) {
             if (sentIn_ - sentOut_ == sent_.size()) ++sentOut_;
             sent_[sentIn_++ % sent_.size()] = byte;
+            if (midiCable) io_.receive(kMidiChannel, byte);
         }
     if (midiIn_ != midiOut_ && clock_ >= nextMidiByte_ && io_.receive(kMidiChannel, midi_[midiOut_ % midi_.size()])) {
         ++midiOut_;

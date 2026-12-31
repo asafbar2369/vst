@@ -24,6 +24,12 @@ Gone: OS v1.0C, everything about v3.87J (Janis), the choice of colours, and the 
 
 Corrected:
 
+- Effects end in silence. In 1.4.0 the 20-bit arithmetic left a constant behind, up to 16 % of full scale.
+- With a setup ROM but no sample ROMs it says why factory programs are silent, and starts on one that sounds.
+- The K2000's own diagnostic passes: the display chip's status, the sample chip's number and memory.
+- Twice as fast with all 24 voices, and the same sound bit for bit: some blocks were late on slower computers, which clicks.
+- Without a setup ROM, notes from the DAW came back out of MIDI out.
+- The app says so when no sound output is open.
 - The K2000's own SCSI number is respected. When it was the number of a drive, the drive answered in the K2000's place.
 - `k2_tests` and `k2_app_tests` say PASS, FAIL, SKIPPED or BLOCKED for each check, and what a blocked one needs.
 

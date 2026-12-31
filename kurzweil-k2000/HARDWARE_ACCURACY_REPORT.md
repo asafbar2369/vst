@@ -1,8 +1,9 @@
 # Hardware accuracy report, version 2.0.0
 
-**This emulator is not shown to be 1:1 with a K2000.** No K2000 and no recording of one was available to this project. Of the ROMs, only
-the two engine ROMs of OS v3.87C (Calvin) were there. The real operating system ran in these checks, with programs made for them. The 199
-factory programs, the ROM's samples and the DigiTech firmware did not: they are **blocked** until the missing ROMs are there.
+**This emulator is not shown to be 1:1 with a K2000.** No K2000 and no recording of one was available to this project. Of the ROMs, the
+engine of OS v3.87C (Calvin), four setup ROMs and the effects ROM were there. The real operating system and the DigiTech firmware ran in
+these checks, mostly with programs made for them. The eight sample ROMs and the display font were not there: how factory programs sound is
+**blocked** until they are.
 
 So the measurements below show that the sound does what the K2000's own pages and manual say. They don't show that it is, bit for bit,
 what comes out of the hardware.
@@ -25,12 +26,14 @@ How sure each statement is:
 | Sample chip (Calvin) | Reported, and checked for logic | the fork's measurements |
 | DSP chips (Hobbes), 31 algorithms | Fast version checked against the exact one, with the OS's own microcode | not against hardware |
 | Oscillators, filters, envelopes, LFOs, FUNs | Checked | the values on the K2000's pages and the manual's formulas |
-| Factory programs, setups and keymaps | **Blocked** | setup ROM, sample ROMs |
+| Factory programs: listed, chosen and named by the OS | Checked | four setup ROMs, by checksum |
+| Factory programs: their sound | **Blocked** | sample ROMs |
+| The K2000's own diagnostic, v2.1.15 | Checked: display, memories, ports, MIDI, floppy, SCSI, battery memory and chip memories pass | Kurzweil's code in the engine ROM; [audit](AUDIT_REPORT.md) |
 | RM-1 and RM-2 | **Blocked** | expansion ROMs |
 | Effects unit's CPU (HD6303) | Checked | a second model in Python |
 | Effects unit's DSP: 20-bit words, 16-bit converters | Documented, checked with test programs | service manual |
-| Effects unit's register width and rounding | Inferred | effect of the guess measured |
-| Reverb, chorus and delay of the DigiTech firmware | Reported; **blocked** here | effects ROM |
+| Effects unit's register width and rounding | Inferred, narrowed down by the firmware | which guesses let its effects end |
+| Reverb, chorus and delay of the DigiTech firmware | Checked | an independent calculation in Python, not hardware |
 | Output routing, dry A to D | Documented, checked | service manual |
 | Output converters: 18 bits | Documented, off by default | service manual |
 | Analog filters, amplifiers, noise, distortion | Not modelled | no usable values |
@@ -80,7 +83,7 @@ About 55,600 vectors with an address error are left out of the comparison.
 
 Built into K2000 Reborn 1.3.0 from the fork's measurements of a K2000 with OS 3.87, and kept as they are: the filter of 12 words between
 samples, stereo samples, and the speed when a glide changes the sample. 2.0.0 calculates the filter faster; 21,600,000 outputs of the old
-and the new way were compared and are the same. The noise generator's exact sequence is not known to match the chip's.
+and the new way were compared, short loops among them, and are the same. The noise generator's exact sequence is not known to match the chip's.
 
 ## DSP chips
 
@@ -91,16 +94,28 @@ fast one is right if the slow one is. Whether the slow one has the chip's exact 
 ## Effects unit
 
 The service manual says that the DSP reads and writes 20-bit words in its memory and passes 16-bit values to its converter. The emulator
-calculates that way. Not documented is how wide the registers of the sum are. The effect of that guess was measured with a feedback comb:
+calculates that way, with the original firmware `K2audio v4` on its processor. Of its 47 effects:
 
-| Registers | Error against exact arithmetic | Where the tail ends |
+| What | Result |
+|---|---|
+| Programs that the firmware loads into the DSP | the same as in the Python model, for the 8 effects with a reference |
+| Impulse responses, both sides, 2 s in steps of 50 ms | 0.52 dB off the Python model at most |
+| Medium Chorus | moves the pitch by −12.5 to 12.4 cents; its program says 12.2 |
+| 12 s after the sound | complete silence, all 47 |
+| Chosen by the OS, for a program | all 37 effects of the setup ROM; dry, half and wet do what the page says |
+
+Not documented is how wide the registers of the sum are, and what happens to the bits that a shift drops. The firmware itself narrows
+this down:
+
+| Dropped bits | Registers | 12 s after a sound |
 |---|---|---|
-| 20 bits | −93.8 dB below full scale | between −1 and 0 steps |
-| 24 bits | −93.9 dB | at 0 |
-| 28 bits | −93.9 dB | at 0 |
+| always downward, as version 2.0.0 had it at first | 20 to 28 bits | a constant is left, up to 16 % of full scale (Swimming Delay) |
+| to the nearest | 20 bits, 24 bits | a constant of up to 18 %, 3.5 % |
+| toward zero | 24 bits | up to 0.24 % |
+| **toward zero** | **26 bits or more** | **nothing** |
 
-So a wrong guess changes the sound by very little. One 16-bit converter alone is at −101.1 dB. Reverb, chorus and delay with the DigiTech
-firmware were reported right by the fork. They were not measured again: the effects ROM is missing.
+No unit would have been sold with the first two, so the last is what is used, with 28 bits. It remains a conclusion, not a measurement. Against exact
+arithmetic, a feedback comb is −93.7 dB off; one 16-bit converter alone is at −101.1 dB.
 
 ## Outputs
 
@@ -123,11 +138,11 @@ nothing is modelled: the outputs are flat. No noise, distortion or coloration wa
 | Program changes keep the program before | not reproduced: 200 changes 30 ms apart, with notes held through them | `vast_rapid_presets` |
 | Sounds stay on channels 1 to 3 | not reproduced: 16 channels play 16 programs | `vast_multitimbral` |
 
-Whether the clicks were the ones reported can't be said without the reporter's setup. With factory programs, all three are blocked.
+Whether the clicks were the ones reported can't be said without the reporter's setup. With the sound of factory programs, all three are blocked.
 
 ## What would settle the rest
 
-1. **The missing ROM dumps**: setup ROM v1.2TS (2 files), sample ROMs (8), effects ROM (1), display font (1); RM-1 and RM-2 if wanted. The
-   tests for them are written and start by themselves.
+1. **The missing ROM dumps**: sample ROMs (8 files), display font (1); RM-1 and RM-2 if wanted. The tests for them are written and start
+   by themselves.
 2. **Recordings of a K2000's** separate outputs and MIX, with the program, note and velocity of each. Then null tests, spectra, envelopes
    and effect responses can be made against hardware.
