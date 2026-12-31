@@ -44,6 +44,7 @@ extern const std::array<Field, wf::Count> kWaveFields;
 constexpr int kWaveOffset = 90, kWaveStride = 84;
 inline const uint8_t* waveBlock(const uint8_t* patch, int w) { return patch + kWaveOffset + kWaveStride * w; }
 inline uint8_t* waveBlock(uint8_t* patch, int w) { return patch + kWaveOffset + kWaveStride * w; }
+inline int patchWaves(const uint8_t* patch) { return patch[86] >= 2 ? 4 : patch[86] == 1 ? 2 : 1; }   // stored as 0, 1, 2 (factory data); two waves are A and C
 int  patchWaveNumber(const uint8_t* patch, int w);         // < 32: wave sequence of patchWaveBank, else PCM wave
 void setPatchWaveNumber(uint8_t* patch, int w, int number);
 int  patchWaveBank(const uint8_t* patch, int w);           // 0..11 in kBankNames order
@@ -75,12 +76,16 @@ void encodeFx(const FxConfig& in, uint8_t* block21);       // touches only bits 
 void setFxType(FxSlot& s, int type);                       // loads Korg's preset values
 
 // ---- wave sequences
-struct SeqStep { int wave = kFirstWave, coarse = 0, fine = 0, level = 99, duration = 24, xfade = 0; };   // duration 500 = GATE
+struct SeqStep { int wave = kFirstWave, coarse = 0, fine = 0, level = 99, duration = 24, xfade = 0, threshold = 127; };   // duration 500 = GATE; threshold: see seqThresholds
 constexpr int kGate = 500;
 struct Sequence {
     std::string name; std::vector<SeqStep> steps;
-    int loopStart = 0, loopEnd = 0, loopCount = 0; bool backForth = false; int startStep = 0, modSrc = 0, modAmt = 0;   // steps 0-based
+    int loopStart = 0, loopEnd = 0, loopCount = 0; bool backForth = false; int startStep = 0, modSrc = 0, modAmt = 0; bool sourceFlag = true;   // steps 0-based. sourceFlag: bit 7 of the source byte, set in most factory sequences, meaning unknown
 };
+// The value (0..127) of the modulation source from which a step is played: |step - start step| * floor(8192 / |amount|) / (steps on that side of
+// the start step). Derived from the factory sequences, which it reproduces exactly for the static sources.
+void seqThresholds(Sequence&);
+int seqStartStep(const uint8_t* header, const uint8_t* wsBlock, const uint16_t* order, int count, float source);   // source -1..1
 Sequence readSequence(const uint8_t* wsBlock, int seq);
 int  countSteps(const uint8_t* wsBlock);
 bool writeSequence(uint8_t* wsBlock, int seq, const Sequence&);   // false: more than 500 steps in the bank

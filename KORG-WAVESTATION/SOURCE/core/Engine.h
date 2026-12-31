@@ -76,7 +76,7 @@ private:
     void tickMix(Group&, float dt); void updateGroup(Group&, int n);
     float tickEnv(Env&, const std::array<int16_t, wf::Count>&, bool amp, const Group&, float dt);
     void tickLfo(Lfo&, const std::array<int16_t, wf::Count>&, int which, const float* src, float dt);
-    float seqStepFromMod(const Group&, const SeqHeader&, int count, const float* src) const;
+    int seqStepFromMod(const Voice&, const float* src) const;
     void sources(const Group&, const Voice&, float* s) const;
     void renderVoice(Group&, int w, const float* const* in, float* const* bus, int n, float* sync, bool master, bool slave, float ampTarget);
     float keySemis(const Group&, int w) const; float ticks(int index) const { return float(kRateTab[size_t(std::clamp(index, 0, 99))]); }

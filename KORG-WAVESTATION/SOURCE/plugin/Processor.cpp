@@ -18,7 +18,8 @@ WsProcessor::WsProcessor() : AudioProcessor(BusesProperties().withInput("Analog 
     for (int i = 0; i < NumParams; ++i) values[size_t(i)] = params.getRawParameterValue(ids[i]);
     events.reserve(4096); syncGlobals(); scanAssets(); startTimerHz(30);
 }
-WsProcessor::~WsProcessor() { stopTimer(); }
+WsProcessor::~WsProcessor() { stopTimer(); stopScan(); }
+void WsProcessor::stopScan() { scanStop = true; if (scanner.joinable()) scanner.join(); scanStop = scanDone = false; }
 bool WsProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     if (l.getMainOutputChannelSet() != AudioChannelSet::stereo()) return false;
     for (int i = 0; i < l.inputBuses.size(); ++i) if (const auto& s = l.inputBuses.getReference(i); !s.isDisabled() && s != AudioChannelSet::stereo()) return false;
@@ -64,7 +65,7 @@ void WsProcessor::processBlockBypassed(AudioBuffer<float>& b, MidiBuffer& m) { b
 
 void WsProcessor::syncGlobals() { std::lock_guard g(control.lock); const auto n = merged(control.globals); control.globals = n; }
 void WsProcessor::timerCallback() {
-    syncGlobals(); control.poll();
+    syncGlobals(); control.poll(); if (scanDone) { std::lock_guard g(scanLock); if (scanDone.exchange(false)) { scanner.join(); finishScan(scanResult, scanFolder, scanKey); } }
     if (const int n = sxInFifo.getNumReady(); n > 0) {
         const auto r = sxInFifo.read(n); sxPending.insert(sxPending.end(), sxIn.begin() + r.startIndex1, sxIn.begin() + r.startIndex1 + r.blockSize1); sxPending.insert(sxPending.end(), sxIn.begin() + r.startIndex2, sxIn.begin() + r.startIndex2 + r.blockSize2);
         for (auto b = sxPending.begin(); b != sxPending.end();) {
@@ -101,8 +102,21 @@ String WsProcessor::importSysexFile(const File& f, int target) {
 }
 String WsProcessor::exportSysexBank(const File& f, int b) { const auto d = control.exportBank(b); return f.replaceWithData(d.data(), d.size()) ? f.getFileName() + ": " + ws::kBankNames[b] + " written, " + String(d.size()) + " bytes\n" : f.getFileName() + ": cannot write\n"; }
 String WsProcessor::loadRomFolder(const File& f) {
-    String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
-    romPath = f.getFullPathName(); if (r.isEmpty()) r = "No ROM files found\n"; const auto map = (f.isDirectory() ? f : f.getParentDirectory()).getChildFile("wavemap.csv"); if (map.existsAsFile()) r << loadWaveMapFile(map); else if (!control.roms.loaded().empty()) r << "No wavemap.csv next to the ROMs: the PCM directory format is not known, so the waves stay undecoded\n"; return r;
+    std::lock_guard g(scanLock); stopScan(); scanNote.clear(); String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
+    romPath = f.getFullPathName(); if (r.isEmpty()) r = "No ROM files found\n"; const auto map = (f.isDirectory() ? f : f.getParentDirectory()).getChildFile("wavemap.csv"); if (map.existsAsFile()) r << loadWaveMapFile(map); else if (const auto key = String(ws::scanKey(control.roms)); key.isNotEmpty()) {
+        scanFolder = map.getParentDirectory(); scanKey = key; const auto old = scanFolder.getChildFile("wavemap-report.txt").loadFileAsString();
+        if (old.contains(key)) scanNote = old + "This result is from an earlier analysis of the same ROMs. Delete wavemap-report.txt to repeat it.\n";
+        else { scanNote = "Working out the wave directory from the ROMs...\n"; scanner = std::thread([this, roms = control.roms] { scanResult = ws::scanWaves(roms, "SR", "SR waves", &scanStop); if (!scanStop) scanDone = true; }); }
+        r << scanNote;
+    } else if (!control.roms.loaded().empty()) r << "The wave map is worked out automatically once the two SR firmware ROMs and the four SR wave ROMs are all present. Until then there is no sound from ROMs.\n";
+    return r;
+}
+void WsProcessor::finishScan(const ws::WaveScan& o, const File& folder, const String& key) {
+    scanNote = String(o.report()); const auto map = folder.getChildFile("wavemap.csv"); if (const auto rep = folder.getChildFile("wavemap-report.txt"); !rep.replaceWithText(scanNote + "\n" + key + "\n")) scanNote << "The report could not be saved next to the ROMs.\n";
+    if (o.verdict != ws::WaveScan::Verdict::Verified) { scanNote << "Not every check passed, so the result is not used.\n"; return; }
+    if (map.existsAsFile()) return;                             // never replaces a map of the user's own
+    if (map.replaceWithText(String(o.csv()))) scanNote << loadWaveMapFile(map);
+    else { std::vector<std::string> e; control.loadWaveMap(o.csv(), e); scanNote << control.waveSet()->loaded << " waves loaded; wavemap.csv could not be saved next to the ROMs\n"; }
 }
 String WsProcessor::loadWaveMapFile(const File& f) {
     std::vector<std::string> e; control.loadWaveMap(f.loadFileAsString().toStdString(), e); mapPath = f.getFullPathName(); if (control.waveSet()->loaded) wavePath.clear(); String r = f.getFileName() + ": " + String(control.waveSet()->loaded) + " waves loaded\n"; for (size_t i = 0; i < std::min<size_t>(e.size(), 20); ++i) r << "    " << e[i] << "\n"; return r;
@@ -121,9 +135,9 @@ void WsProcessor::scanAssets() {
 }
 String WsProcessor::status() const {
     std::lock_guard g(control.lock); String s; const auto w = control.waveSet(); s << "Model: " << ws::kModelNames[int(control.globals.model)] << "\nPCM: ";
-    if (!w->loaded) s << "NOT LOADED - the instrument is silent until you supply the wave ROMs with a wave map, or a wave set\n"; else s << w->label << ", " << w->loaded << " waves\n";
+    if (!w->loaded) s << "NOT LOADED - the instrument is silent until you supply the wave ROMs (the wave map is made automatically), or a wave set\n"; else s << w->label << ", " << w->loaded << " waves\n";
     s << "Banks with data:"; bool any = false; for (int b = 0; b < ws::kNumBanks; ++b) if (const_cast<ws::Control&>(control).library().bank[b].present) { s << " " << ws::kBankNames[b]; any = true; } if (!any) s << " none (import your .syx files)";
-    s << "\nVoices: " << control.link.voices.load() << "\n\n" << control.roms.report(); return s;
+    if (scanNote.isNotEmpty()) s << "\n" << scanNote; s << "\nVoices: " << control.link.voices.load() << "\n\n" << control.roms.report(); return s;
 }
 
 // ---------------------------------------------------------------------------------------------- state

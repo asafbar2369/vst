@@ -52,7 +52,7 @@ void Engine::patchChanged(int b, int n) { if (lib) for (auto& x : group) if (x.o
 void Engine::decode(const uint8_t* p, Params& o) const {
     for (size_t i = 0; i < pf::Count; ++i) o.g[i] = int16_t(std::clamp(getRaw(p, kPatchFields[i]), kPatchFields[i].lo, kPatchFields[i].hi));
     for (int w = 0; w < 4; ++w) { const uint8_t* b = waveBlock(p, w); for (size_t i = 0; i < wf::Count; ++i) o.w[size_t(w)][i] = int16_t(std::clamp(getRaw(b, kWaveFields[i]), kWaveFields[i].lo, kWaveFields[i].hi)); o.num[size_t(w)] = int16_t(patchWaveNumber(p, w)); o.bank[size_t(w)] = int16_t(patchWaveBank(p, w)); }
-    if (o.g[pf::NumWaves] == 2 || o.g[pf::NumWaves] == 3) { o.w[1] = o.w[2]; o.num[1] = o.num[2]; o.bank[1] = o.bank[2]; }   // two oscillators: waves A and C
+    if (o.g[pf::NumWaves] == 1) { o.w[1] = o.w[2]; o.num[1] = o.num[2]; o.bank[1] = o.bank[2]; }   // two oscillators: waves A and C
 }
 
 // ---------------------------------------------------------------------------------------------- MIDI
@@ -165,7 +165,7 @@ void Engine::freeVoices(int needed) {
 }
 void Engine::startPart(int si, int part, int c, int note, int vel) {
     const uint8_t* b = partBlock(slot[size_t(si)].perf, part); const int bank = partBank(b), num = b[1];
-    Params p; decode(patchData(bank, num), p); const int nw = p.g[pf::NumWaves] >= 4 ? 4 : p.g[pf::NumWaves] >= 2 ? 2 : 1;
+    Params p; decode(patchData(bank, num), p); const int nw = 1 << p.g[pf::NumWaves];
     freeVoices(nw);
     Group* x = nullptr; for (auto& q : group) if (!q.on) { x = &q; break; }
     if (!x) { for (auto& q : group) if (q.dying && (!x || q.kill < x->kill)) x = &q; if (!x) return; }
@@ -199,10 +199,10 @@ void Engine::startVoice(Group& x, int w) {
     if (num < kFirstWave) {
         const int bank = x.p.bank[size_t(w)]; v.isSeq = true; v.seqBank = bank; v.seq = num; const auto& bk = lib->bank[bank]; const int count = bk.index.count[size_t(num)];
         if (!count || !((modelInfo(g.model).bankMask >> bank) & 1)) { v.seqEnd = true; return; }
-        const auto h = readSeqHeader(bk.ws, num); v.dynamic = h.modSrc > 3; float s[13]; sources(x, v, s); startStep(x, w, int(seqStepFromMod(x, h, count, s) + 0.5f), 0);
+        v.dynamic = readSeqHeader(bk.ws, num).modSrc > 3; float s[13]; sources(x, v, s); startStep(x, w, seqStepFromMod(v, s), 0);
     } else setOsc(x, w, v.osc, num, 0, 1);
 }
-float Engine::seqStepFromMod(const Group&, const SeqHeader& h, int count, const float* s) const { return std::clamp(float(h.startStep) + float(h.modAmt) / 127 * s[h.modSrc] * float(count - 1), 0.0f, float(count - 1)); }
+int Engine::seqStepFromMod(const Voice& v, const float* s) const { const auto& b = lib->bank[v.seqBank]; const uint8_t* h = b.ws + 16 * v.seq; return seqStartStep(h, b.ws, &b.index.order[size_t(b.index.first[size_t(v.seq)])], b.index.count[size_t(v.seq)], s[std::min(h[8] & 127, 12)]); }
 void Engine::startStep(Group& x, int w, int step, float xf) {
     auto& v = x.v[w]; const auto& bk = lib->bank[v.seqBank]; const int count = bk.index.count[size_t(v.seq)]; if (step < 0 || step >= count) { v.seqEnd = true; return; }
     if (soloStep >= 0) step = std::min(soloStep, count - 1);
@@ -217,19 +217,19 @@ void Engine::tickSequence(Group& x, int w, float dt) {
     auto& v = x.v[w]; if (v.seqEnd) return; const auto& bk = lib->bank[v.seqBank]; const int count = bk.index.count[size_t(v.seq)]; if (!count || v.oscStep >= count) { v.seqEnd = true; v.osc.done = true; return; }
     const auto h = readSeqHeader(bk.ws, v.seq); auto read = [&](int i) { return readStep(bk.ws, bk.index.order[size_t(bk.index.first[size_t(v.seq)] + i)]); };
     if (soloStep >= 0) { if (v.oscStep != std::min(soloStep, count - 1)) startStep(x, w, soloStep, 1); return; }
-    if (v.dynamic) { float s[13]; sources(x, v, s); const int t = int(seqStepFromMod(x, h, count, s) + 0.5f); if (t != v.oscStep) startStep(x, w, t, float(read(v.oscStep).xfade)); return; }
+    if (v.dynamic) { float s[13]; sources(x, v, s); const int t = seqStepFromMod(v, s); if (t != v.oscStep) startStep(x, w, t, float(read(v.oscStep).xfade)); return; }
     v.stepLeft -= double(dt) * (g.seqMidiSync ? double(bpm) * 24 / 60 : 1000.0 / double(cal.seqTickMs));
     if (v.stepLeft > 1e8 && x.released) v.stepLeft = 0;                                       // GATE ends with the key
-    for (int guard = 0; v.stepLeft <= 0 && !v.seqEnd && guard < 64; ++guard) {
-        const int cur = v.step, xf = read(cur).xfade; int next = cur + v.dir; const int ls = std::min(h.loopStart, count - 1), le = std::clamp(h.loopEnd, ls, count - 1);
+    // A crossfade is centred on the step boundary (SR Reference Guide, page 137; the stored total times agree), so the next wave starts half of it earlier.
+    for (int guard = 0; !v.seqEnd && guard < 64; ++guard) {
+        const int cur = v.step; const auto now = read(cur); const int xf = std::min(now.xfade, 2 * now.duration); if (v.stepLeft > 0.5 * xf) break; int next = cur + v.dir; const int ls = std::min(h.loopStart, count - 1), le = std::clamp(h.loopEnd, ls, count - 1);
         const bool more = h.loopCount == 127 || v.loops < h.loopCount;
         if (h.loopCount && more) {
             if (v.dir > 0 && cur == le) { if (h.backForth && le > ls) { v.dir = -1; next = cur - 1; } else { ++v.loops; next = ls; } }
             else if (v.dir < 0 && cur == ls) { ++v.loops; v.dir = 1; next = ls + 1; }
         } else if (v.dir < 0) { v.dir = 1; next = cur + 1; }
         if (next >= count) { v.seqEnd = true; v.old = v.osc; v.old.gain *= v.fade; v.osc = Osc{}; v.fade = 0; const float tick = g.seqMidiSync ? 60 / (bpm * 24) : cal.seqTickMs * 0.001f; v.fadeInc = 1 / std::max(16.0f, float(xf) * tick * kFs); break; }
-        // the overlap may not reach past the next step's own end
-        startStep(x, w, next, float(std::min(xf, std::max(0, read(next).duration >= kGate ? 998 : read(next).duration))));
+        startStep(x, w, next, float(std::min(xf, 2 * read(next).duration)));
     }
 }
 

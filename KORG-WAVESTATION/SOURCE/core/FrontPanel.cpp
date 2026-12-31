@@ -50,10 +50,10 @@ void FrontPanel::message(std::string s) { msg = std::move(s); msgLeft = 1800; }
 
 void FrontPanel::bankField(int col, int r, int w, int v, std::function<void(int)> set, bool big) { auto& f = field(col, r, w, v, 0, kNumBanks - 1, kBankNames[v], std::move(set), big); const uint32_t m = modelInfo(c.globals.model).bankMask; f.ok = [m](int b) { return ((m >> b) & 1) != 0; }; }
 void FrontPanel::perfField(int i, int p, int col, int r, int lw) { const auto& f = kPartFields[size_t(i)]; const int v = getRaw(partBlock(c.performance(), p), f); put(col, r, f.label); field(col + lw, r, 8, v, f.lo, f.hi, formatValue(f.disp, v), [this, p, i](int x) { c.setPartField(p, i, x); }); }
-void FrontPanel::patchField(int i, int col, int r, int lw, int vw) { const auto& f = kPatchFields[size_t(i)]; const int v = getRaw(c.patch(), f); if (lw) put(col, r, f.label); field(col + lw, r, vw, v, f.lo, f.hi, formatValue(f.disp, v), [this, i](int x) { c.setPatchField(i, x); }); if (f.disp == Disp::NumWaves) fields.back().ok = [](int n) { return n == 1 || n == 2 || n == 4; }; }
+void FrontPanel::patchField(int i, int col, int r, int lw, int vw) { const auto& f = kPatchFields[size_t(i)]; const int v = getRaw(c.patch(), f); if (lw) put(col, r, f.label); field(col + lw, r, vw, v, f.lo, f.hi, formatValue(f.disp, v), [this, i](int x) { c.setPatchField(i, x); }); }
 void FrontPanel::waveField(int i, int col, int r, int lw, int vw) { const auto& f = kWaveFields[size_t(i)]; const int v = getRaw(waveBlock(c.patch(), wv), f), w = wv; if (lw) put(col, r, f.label); field(col + lw, r, vw, v, f.lo, f.hi, fit(formatValue(f.disp, v), vw), [this, i, w](int x) { c.setWaveField(w, i, x); }); }
 int FrontPanel::waveHi() const { const auto& m = modelInfo(c.globals.model); return m.analogIn ? kInput2Wave : m.expandedWaves ? kInput1Wave - 1 : kLastOriginalWave; }
-int FrontPanel::waveMask() const { const int n = getRaw(c.patch(), kPatchFields[pf::NumWaves]); return n >= 4 ? 15 : n >= 2 ? 5 : 1; }
+int FrontPanel::waveMask() const { const int n = patchWaves(c.patch()); return n == 4 ? 15 : n == 2 ? 5 : 1; }
 void FrontPanel::waveNumberField(int w, int col, int r) { const int v = patchWaveNumber(c.patch(), w); field(col, r, 3, v, 0, std::max(v, waveHi()), num(v, 3), [this, w](int x) { c.setWaveNumber(w, x); }); }
 void FrontPanel::globalsEdited() { c.globalsChanged(); if (onGlobals) onGlobals(); }
 

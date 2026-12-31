@@ -1,4 +1,4 @@
-#include "Waves.h"
+#include "WaveScan.h"
 #include <algorithm>
 #include <cmath>
 namespace ws {
@@ -101,12 +101,12 @@ std::vector<float> decodePcm(const std::vector<uint8_t>& rom, const MapEntry& e,
     return v;
 }
 std::shared_ptr<const WaveSet> buildFromMap(const std::vector<RomFile>& roms, const std::vector<MapEntry>& map, std::vector<std::string>& errors) {
-    auto set = std::make_shared<WaveSet>(); set->label = "USER ROM"; set->waves.resize(size_t(kInput2Wave + 1));
+    auto set = std::make_shared<WaveSet>(); set->label = "USER ROM"; set->waves.resize(size_t(kInput2Wave + 1)); std::map<std::string, std::vector<uint8_t>> images;
     for (const auto& e : map) {
         if (e.wave < kFirstWave || e.wave >= kInput1Wave) { errors.push_back("wave number " + std::to_string(e.wave) + " out of range"); continue; }
-        const RomFile* rom = nullptr; for (const auto& r : roms) if (r.name == e.rom || (r.info && e.rom == r.info->part) || r.sha1 == e.rom) rom = &r;
-        if (!rom) { errors.push_back("wave " + std::to_string(e.wave) + ": ROM " + e.rom + " not loaded"); continue; }
-        std::string err; Sample s; s.d = decodePcm(rom->data, e, err); if (!err.empty()) { errors.push_back(err); continue; }
+        auto it = images.find(e.rom); std::string err;
+        if (it == images.end()) { std::vector<uint8_t> d; if (!assembleRom(roms, e.rom, d, err)) { errors.push_back("wave " + std::to_string(e.wave) + ": " + err); continue; } it = images.emplace(e.rom, std::move(d)).first; }
+        Sample s; s.d = decodePcm(it->second, e, err); if (!err.empty()) { errors.push_back(err); continue; }
         s.rate = e.rate; s.root = e.root; s.finish(e.loopStart, e.loopEnd < 0 ? e.length : e.loopEnd, e.loopStart >= 0, e.alternating);
         auto& w = set->waves[size_t(e.wave)]; if (w.zones.empty()) ++set->loaded;
         w.gain = e.gain; set->samples.push_back(std::move(s)); w.zones.push_back({ e.hiKey, int(set->samples.size()) - 1 });

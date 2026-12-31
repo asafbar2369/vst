@@ -41,12 +41,12 @@ void setRaw(uint8_t* d, const Field& f, int v) {
 using enum FT;
 const std::array<Field, pf::Count> kPatchFields = {{
     {"mixT1","Time 1",16,U8,0,99,Disp::Num},{"mixT2","Time 2",17,U8,0,99,Disp::Num},{"mixT3","Time 3",18,U8,0,99,Disp::Num},{"mixT4","Time 4",19,U8,0,99,Disp::Num},
-    {"mixX0","Point 0 A-C",66,U8,0,254,Disp::Mix},{"mixX1","Point 1 A-C",67,U8,0,254,Disp::Mix},{"mixX2","Point 2 A-C",68,U8,0,254,Disp::Mix},{"mixX3","Point 3 A-C",69,U8,0,254,Disp::Mix},{"mixX4","Point 4 A-C",70,U8,0,254,Disp::Mix},
-    {"mixY0","Point 0 B-D",71,U8,0,254,Disp::Mix},{"mixY1","Point 1 B-D",72,U8,0,254,Disp::Mix},{"mixY2","Point 2 B-D",73,U8,0,254,Disp::Mix},{"mixY3","Point 3 B-D",74,U8,0,254,Disp::Mix},{"mixY4","Point 4 B-D",75,U8,0,254,Disp::Mix},
+    {"mixX0","Point 0 A-C",66,U8,0,255,Disp::Mix},{"mixX1","Point 1 A-C",67,U8,0,255,Disp::Mix},{"mixX2","Point 2 A-C",68,U8,0,255,Disp::Mix},{"mixX3","Point 3 A-C",69,U8,0,255,Disp::Mix},{"mixX4","Point 4 A-C",70,U8,0,255,Disp::Mix},
+    {"mixY0","Point 0 B-D",71,U8,0,255,Disp::Mix},{"mixY1","Point 1 B-D",72,U8,0,255,Disp::Mix},{"mixY2","Point 2 B-D",73,U8,0,255,Disp::Mix},{"mixY3","Point 3 B-D",74,U8,0,255,Disp::Mix},{"mixY4","Point 4 B-D",75,U8,0,255,Disp::Mix},
     {"mixRep","Repeats",76,U8,0,127,Disp::Repeats},{"mixLoop","Loop",77,U8,0,6,Disp::Loop},
     {"acSrc1","A-C Source 1",78,U8,0,12,Disp::ModSrc},{"acAmt1","A-C Amount 1",79,S8,-127,127,Disp::Signed},{"acSrc2","A-C Source 2",80,U8,0,12,Disp::ModSrc},{"acAmt2","A-C Amount 2",81,S8,-127,127,Disp::Signed},
     {"bdSrc1","B-D Source 1",82,U8,0,12,Disp::ModSrc},{"bdAmt1","B-D Amount 1",83,S8,-127,127,Disp::Signed},{"bdSrc2","B-D Source 2",84,U8,0,12,Disp::ModSrc},{"bdAmt2","B-D Amount 2",85,S8,-127,127,Disp::Signed},
-    {"numWaves","Structure",86,S8,1,4,Disp::NumWaves},{"hardSync","Hard Sync",87,U8,0,1,Disp::OnOff} }};
+    {"numWaves","Structure",86,S8,0,2,Disp::NumWaves},{"hardSync","Hard Sync",87,U8,0,1,Disp::OnOff} }};
 const std::array<Field, wf::Count> kWaveFields = {{
     {"coarse","Semi",0,S8,-24,24,Disp::Signed},{"fine","Fine",1,S8,-99,99,Disp::Signed},{"slope","Slope",5,S8,-100,100,Disp::Slope},
     {"l1Rate","Rate",6,U8,0,99,Disp::Num},{"l1Amt","Initial Amount",7,U8,0,127,Disp::Num},{"l1Dly","Delay",8,U8,0,99,Disp::Num},{"l1Fade","Fade-in",9,U8,0,99,Disp::Num},{"l1Shape","Shape",10,U8,0,255,Disp::LfoShape},
@@ -190,15 +190,25 @@ SeqStep readStep(const uint8_t* ws, int i) {
     const uint8_t* q = stepPtr(ws, i); SeqStep s;
     s.wave = q[7] + (q[6] & 1 ? 256 : 0); s.coarse = int8_t(q[8]);
     if (s.coarse >= 48) { s.coarse -= 72; s.wave += 365; }
-    s.fine = int8_t(q[9]); s.xfade = std::min(u16(q + 10), 998); s.duration = std::clamp(u16(q + 12), 1, kGate); s.level = std::min<int>(q[14], 99);
+    s.fine = int8_t(q[9]); s.xfade = std::min(u16(q + 10), 998); s.duration = std::clamp(u16(q + 12), 1, kGate); s.level = std::min<int>(q[14], 99); s.threshold = q[15];
     return s;
 }
 Sequence readSequence(const uint8_t* ws, int seq) {
     SeqIndex ix; ix.rebuild(ws); Sequence r; r.name = getName(ws + 8528 + 8 * seq, 8);
     for (int i = 0; i < ix.count[size_t(seq)]; ++i) r.steps.push_back(readStep(ws, ix.order[size_t(ix.first[size_t(seq)] + i)]));
     const auto h = readSeqHeader(ws, seq);
-    r.loopStart = h.loopStart; r.loopEnd = h.loopEnd; r.loopCount = h.loopCount; r.backForth = h.backForth; r.startStep = h.startStep; r.modSrc = h.modSrc; r.modAmt = h.modAmt;
+    r.loopStart = h.loopStart; r.loopEnd = h.loopEnd; r.loopCount = h.loopCount; r.backForth = h.backForth; r.startStep = h.startStep; r.modSrc = h.modSrc; r.modAmt = h.modAmt; r.sourceFlag = ws[16 * seq + 8] & 128;
     return r;
+}
+void seqThresholds(Sequence& q) {
+    const int n = int(q.steps.size()), st = std::clamp(q.startStep, 0, std::max(0, n - 1)), f = q.modAmt ? 8192 / std::abs(q.modAmt) : 0;
+    for (int i = 0; i < n; ++i) q.steps[size_t(i)].threshold = f ? std::min(127, std::abs(i - st) * f / (i > st ? n - st : std::max(1, st))) : 127;
+}
+int seqStartStep(const uint8_t* h, const uint8_t* ws, const uint16_t* order, int count, float source) {
+    const int amount = int8_t(h[9]); int k = std::clamp<int>(h[7], 0, std::max(0, count - 1)); if (!amount) return k;
+    const int dir = (amount > 0) == (source >= 0) ? 1 : -1, v = int(std::min(1.0f, std::abs(source)) * 127 + 0.001f);
+    while (k + dir >= 0 && k + dir < count && stepPtr(ws, order[k + dir])[15] <= v) k += dir;
+    return k;
 }
 int countSteps(const uint8_t* ws) { SeqIndex ix; ix.rebuild(ws); int n = 0; for (auto c : ix.count) n += c; return n; }
 bool writeSequence(uint8_t* ws, int seq, const Sequence& in) {
@@ -208,23 +218,24 @@ bool writeSequence(uint8_t* ws, int seq, const Sequence& in) {
     std::memset(ws, 0, 512 + 16 * kSteps);
     int next = 1;
     for (int s = 0; s < kSeqs; ++s) {
-        auto& q = all[size_t(s)]; uint8_t* h = ws + 16 * s; const int n = int(q.steps.size()), first = n ? next : 0;
+        auto& q = all[size_t(s)]; if (s == seq) seqThresholds(q); uint8_t* h = ws + 16 * s; const int n = int(q.steps.size()), first = n ? next : 0;
         const int last = std::max(0, n - 1), ls = std::clamp(q.loopStart, 0, last), le = std::clamp(q.loopEnd, ls, last), st = std::clamp(q.startStep, 0, last);
-        w16(h, first); w16(h + 2, n ? first + st : 0); h[4] = uint8_t(ls); h[5] = uint8_t(le);
-        h[6] = uint8_t(std::clamp(q.loopCount, 0, 127) | (q.backForth ? 128 : 0)); h[7] = uint8_t(st); h[8] = uint8_t(q.modSrc); h[9] = uint8_t(q.modAmt);
+        w16(h, first); w16(h + 2, n ? first + std::max(0, st - 1) : 0); h[4] = uint8_t(ls); h[5] = uint8_t(le);
+        h[6] = uint8_t(std::clamp(q.loopCount, 0, 127) | (q.backForth ? 128 : 0)); h[7] = uint8_t(st); h[8] = uint8_t(q.modSrc | (q.sourceFlag ? 128 : 0)); h[9] = uint8_t(q.modAmt);
         int time = 0, startTime = 0;
         for (int i = 0; i < n; ++i) {
             const auto& t = q.steps[size_t(i)]; uint8_t* d = ws + 512 + 16 * next;
             if (i == st) startTime = time;
-            time += t.duration >= kGate ? 0 : t.duration;
+            time += t.duration;
             int wave = std::clamp(t.wave, kFirstWave, 515), coarse = std::clamp(t.coarse, -24, 24);
             if (wave > kLastOriginalWave) { wave -= 365; coarse += 72; }
-            w16(d, i + 1 < n ? next + 1 : 0); w16(d + 2, i ? next - 1 : 0); w16(d + 4, i == le ? first + ls : 0xFFFF);
+            w16(d, i + 1 < n ? next + 1 : 0); w16(d + 2, i ? next - 1 : 0); w16(d + 4, i == le && n > 1 ? first + ls : i == ls ? 0xFFFE : 0xFFFF);
             d[6] = uint8_t(0x80 | (wave >> 8)); d[7] = uint8_t(wave); d[8] = uint8_t(coarse); d[9] = uint8_t(std::clamp(t.fine, -99, 99));
-            w16(d + 10, std::clamp(t.xfade, 0, 998)); w16(d + 12, std::clamp(t.duration, 1, kGate)); d[14] = uint8_t(std::clamp(t.level, 0, 99)); d[15] = uint8_t(n > 1 ? i * 255 / (n - 1) : 0);
+            w16(d + 10, std::clamp(t.xfade, 0, 998)); w16(d + 12, std::clamp(t.duration, 1, kGate)); d[14] = uint8_t(std::clamp(t.level, 0, 99)); d[15] = uint8_t(std::clamp(t.threshold, 0, 127));
             ++next;
         }
-        w16(h + 10, time * q.modAmt / 255); w16(h + 12, startTime); w16(h + 14, time);
+        if (n) time += std::clamp(q.steps.back().xfade, 0, 998) / 2;                                // crossfades are centred on the step boundaries
+        w16(h + 10, time * q.modAmt / 127); w16(h + 12, startTime); w16(h + 14, time);
         setName(ws + 8528 + 8 * s, q.name, 8);
     }
     return true;
@@ -234,7 +245,7 @@ bool writeSequence(uint8_t* ws, int seq, const Sequence& in) {
 void initPatch(uint8_t* p) {
     std::memset(p, 0, kPatchSize); setName(p, "INIT PATCH");
     for (int i = 66; i <= 75; ++i) p[i] = 127;
-    p[86] = 1;
+    p[86] = 0;
     for (int w = 0; w < 4; ++w) {
         uint8_t* b = waveBlock(p, w); auto set = [&](int f, int v) { setRaw(b, kWaveFields[size_t(f)], v); };
         setPatchWaveNumber(p, w, kFirstWave); set(wf::Slope, 50); set(wf::Lfo1Rate, 60); set(wf::Lfo2Rate, 60); set(wf::PwRange, -1);
@@ -297,7 +308,7 @@ std::string formatValue(Disp d, int v) {
         case Disp::VoiceMode: return v == 0 ? "POLYPHONIC" : v == 1 ? "UNI RETRIG" : "UNI LEGATO";
         case Disp::KeyPrio: return v == 0 ? "LOW" : v == 1 ? "HIGH" : "LAST";
         case Disp::RampTime: return v >= 100 ? "ON" : std::to_string(v);
-        case Disp::NumWaves: return v == 1 ? "1 OSC" : v == 2 ? "2 OSC" : "4 OSC";
+        case Disp::NumWaves: return v == 0 ? "1 OSC" : v == 1 ? "2 OSC" : "4 OSC";
     }
     return {};
 }

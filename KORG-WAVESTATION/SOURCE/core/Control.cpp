@@ -112,7 +112,7 @@ std::vector<Dependency> Control::dependencies(ItemId root) const {
         }
         const auto& b = lib->bank[i.kind == ItemKind::Wave ? 0 : i.bank];
         if (i.kind == ItemKind::Performance) { for (int p = 0; p < 8; ++p) if (const auto* q = partBlock(b.perf[i.num], p); partUsed(q)) visit({ ItemKind::Patch, partBank(q), q[1] }); }
-        else if (i.kind == ItemKind::Patch) { const auto* p = b.patch[i.num]; const int nw = p[86] >= 4 ? 4 : p[86] >= 2 ? 2 : 1; for (int w = 0; w < nw; ++w) { const int pw = nw == 2 && w ? 2 : w, n = patchWaveNumber(p, pw); if (n < kFirstWave) visit({ ItemKind::WaveSequence, patchWaveBank(p, pw), n }); else visit({ ItemKind::Wave, 0, n }); } }
+        else if (i.kind == ItemKind::Patch) { const auto* p = b.patch[i.num]; const int nw = patchWaves(p); for (int w = 0; w < nw; ++w) { const int pw = nw == 2 && w ? 2 : w, n = patchWaveNumber(p, pw); if (n < kFirstWave) visit({ ItemKind::WaveSequence, patchWaveBank(p, pw), n }); else visit({ ItemKind::Wave, 0, n }); } }
         else if (i.kind == ItemKind::WaveSequence) for (const auto& s : readSequence(b.ws, i.num).steps) visit({ ItemKind::Wave, 0, s.wave });
     };
     visit(root); return v;
