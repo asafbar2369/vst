@@ -62,7 +62,11 @@ With NSIS installed, `tools/dist.ps1` makes the Windows installer too. GitHub bu
 ## Testing
 
 `k2_tests`, `k2_rt_tests` and `k2_app_tests` say PASS, FAIL, SKIPPED or BLOCKED for each check; BLOCKED ones say which ROM they need.
-`tools/run_tests.sh PROGRAM OUT` runs each in a process of its own. The 68000 is compared with the vectors of
+`tools/run_tests.sh PROGRAM OUT [JOBS] [TEXT] [--timeout SECONDS]` (or `python tools/run_tests.py ...` on Windows)
+runs each in its own process, with a per-test deadline and fresh RAM cache. A crash/timeout is FAIL even if a PASS marker was printed.
+Use authorized local ROM dumps only. `python tools/import_roms.py <local ROM ZIP or folder> --into roms` verifies exact, recognized dumps
+and imports partial sets without needing JUCE. Exit 3 means the OS pair is present but the base set is incomplete.
+It does not guess unsupported variants or fetch ROMs. The 68000 is compared with the vectors of
 [SingleStepTests](https://github.com/SingleStepTests/m68000):
 
     python tools/m68k_harte/convert_singlestep.py <m68000 checkout>/v1 <folder>
@@ -81,6 +85,20 @@ The last two need a saved memory file, `k2.nv`, made below. The last one plays a
 
 The app's tests are `k2_app_tests.exe app_` in the `build-app` folder. `speed` instead of `app_` measures the plugin (a
 minute, on a quiet computer).
+
+For a shorter headless measurement with the private 3.87C engine ROM pair, build and run `k2bench 1500`. It reports observed
+128-frame render time at 48 kHz (24 voices), peak, late block count and deterministic audio hash. It is not a substitute for the
+hosted VST3 speed and disk-load tests (nor does a host scheduling spike establish an emulator bug).
+
+On Linux with GCC or Clang, a separate instrumented app build can check both engine and GUI memory access:
+
+    cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DK2_BUILD_APP=ON -DK2_SANITIZE=ON
+    cmake --build build-asan --target k2_tests k2_app_tests --parallel 2
+    ASAN_OPTIONS=detect_leaks=1 python3 tools/run_tests.py build-asan/k2_tests qa-asan-engine 1 --timeout 300
+    ASAN_OPTIONS=detect_leaks=1 xvfb-run -a python3 tools/run_tests.py "$(find build-asan -name k2_app_tests -type f | head -1)" qa-asan-app 1 --timeout 600
+
+Do not interpret a ROM-blocked sanitizer test or a silent pluginval run as proof of audio or GUI reliability with ROMs.
+Timed performance tests are intended for Release, not instrumented builds.
 
 ### k2emu, without a window
 

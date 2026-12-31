@@ -393,3 +393,46 @@ TEST(calvin_portamento_changes_sample) {
     place(off, 0, 2000, 2100, 4000);
     CHECK_EQ(peak(off.play(0, 100)), 0);
 }
+
+// Fixed input (no ROMs needed). Exercise forward, backward, bouncing, one-word loops,
+// noise, fractional phases, rate ramps, sleep/advance, and past() across loop edges.
+// The checksum is from the unmodified 2.0.0 sample chip, not from hardware.
+TEST(calvin_interpolation_stays_bit_exact) {
+    uint32_t rng = 0x12345678;
+    std::vector<int16_t> rom(4096);
+    for (auto& word : rom) {
+        rng = rng * 1664525u + 1013904223u;
+        word = int16_t(int32_t(rng >> 16) - 32768);
+    }
+    Player p(std::move(rom));
+    for (int n = 0; n < 24; ++n) {
+        const int mode = n % 4;
+        const uint32_t loop = 100u + 120u * n;
+        const uint32_t end = loop + (n % 3 == 0 ? 0 : n % 3 == 1 ? 4 : 89);
+        const uint32_t start = mode == 1 ? end : loop - (mode == 3 ? 0 : n % 5);
+        p.start(n, start, loop, end, 0x1234 + n * 2111, 1 + 2 * mode);
+    }
+    uint64_t hash = 0xcbf29ce484222325ULL;
+    const auto add = [&hash](int32_t sample) {
+        for (int i = 0; i < 4; ++i)
+            hash = (hash ^ ((uint32_t(sample) >> (8*i)) & 255u)) * 0x100000001b3ULL;
+    };
+    for (int frame = 0; frame < 12000; ++frame) {
+        bool asleep[24]{};
+        for (int n = 0; n < 24; ++n) {
+            asleep[n] = (frame / 191 + n) % 5 == 0;
+            if (frame % 997 == 0) p.c.write(uint32_t(n * 32 + 0x12), uint16_t(frame * 17 + n * 2333));
+        }
+        p.c.sample(p.out, asleep);
+        for (int32_t sample : p.out) add(sample);
+        if (frame % 113 == 0) {
+            int32_t past[23];
+            for (int n = 0; n < 24; ++n) {
+                p.c.past(n, past, 23);
+                for (int32_t sample : past) add(sample);
+            }
+        }
+    }
+    std::printf("  interpolation hash %016llx\n", (unsigned long long)hash);
+    CHECK_EQ(hash, 0xDDA08EF0B781DF13ULL);
+}

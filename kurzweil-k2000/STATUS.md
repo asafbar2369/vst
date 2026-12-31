@@ -2,6 +2,8 @@
 
 Version 2.0.0, 31 December 2026.
 
+Codex continuation: see [CODEX_QA_REPORT.md](CODEX_QA_REPORT.md) for the post-2.0.0 bit-exact optimizations, focused and broad local results, and remaining release gates. Deadline overruns are still open; no new Windows/FL Studio validation is claimed by that report.
+
 ## Works
 
 - The original OS v3.87C runs on the emulated K2000, with V.A.S.T.: 31 algorithms, 24 voices, 16 channels.

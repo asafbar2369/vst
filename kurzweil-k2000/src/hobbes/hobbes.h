@@ -16,7 +16,7 @@ public:
     void write(int chip, uint32_t offset, uint16_t v);  // offset 0..0x5FF, even
     uint16_t read(int chip, uint32_t offset) const { return words_[chip][offset >> 1]; }  // what was written
     // One 48 kHz sample. out: pairs A to D, left then right; full scale of one voice = 2^31.
-    void sample(const int32_t in[kVoices], int64_t out[8]);
+    void sample(const int32_t in[kVoices], int64_t out[8], const bool asleepSnapshot[kVoices] = nullptr);
     // A finished voice: nothing written to it for 100 ms, both levels at the lowest code. The OS writes to a sounding one,
     // however soft, every few ms. The chip lets it run on at -125 dB or less; here it is silent until the next write.
     // Before that write, catchUp() works out the last kCatchUp samples: the next note starts on what the filters then hold.

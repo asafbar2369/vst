@@ -812,11 +812,14 @@ TEST(speed) {  // by hand, on a quiet computer: k2_app_tests speed
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> types;
     format.findAllTypesForFile(types, juce::SystemStats::getEnvironmentVariable("K2_VST3", K2_VST3_PATH));  // or that of a release
-    if (types.isEmpty()) return;
+    CHECK_EQ(types.size(), 1);
+    if (types.size() != 1) return;
     for (int rate : {44100, 48000})
         for (int program : {2, 98, 24, 99}) {
             juce::String err;
             auto p = format.createInstanceFromDescription(*types[0], rate, 128, err);
+            CHECK(p != nullptr);
+            if (!p) { std::printf("  VST3 load failed: %s\n", err.toRawUTF8()); return; }
             p->disableNonMainBuses();
             p->prepareToPlay(rate, 128);
             play(*p, 200, {{0, juce::MidiMessage::programChange(1, program)}}, 128);

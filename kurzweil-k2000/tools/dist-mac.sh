@@ -30,7 +30,7 @@ for bundle in "$out/KURZWEIL K2000.app" "$out/KURZWEIL K2000.vst3" "$out/KURZWEI
     codesign --force --sign - "$bundle"
     codesign --verify --strict "$bundle"
 done
-cp README.md LICENSE CHANGELOG.md NOTICE.md HARDWARE_ACCURACY_REPORT.md KNOWN_LIMITATIONS.md QA_REPORT.md "$out/"
+cp README.md LICENSE CHANGELOG.md NOTICE.md HARDWARE_ACCURACY_REPORT.md KNOWN_LIMITATIONS.md QA_REPORT.md CODEX_QA_REPORT.md STATUS.md "$out/"
 cp docs/guide.md docs/panel.png "$out/docs/"
 # Without macOS's own file metadata: some unzip programs leave it inside the bundles, and their signatures are no longer valid.
 ditto -c -k --norsrc --noextattr --keepParent "$out" "$out.zip"
