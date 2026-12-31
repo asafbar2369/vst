@@ -68,9 +68,8 @@ std::string getName(const uint8_t* p, int len = 16);
 void setName(uint8_t* p, const std::string& s, int len = 16);
 
 // ---- effects block
-struct FxSlot { int type = 0; std::array<int, kMaxFxParams> p{}; };
+struct FxSlot { int type = 0; std::array<int, kMaxFxParams> p{}; bool operator==(const FxSlot&) const = default; };
 struct FxConfig { bool series = false; int mix3 = 1, mix4 = 11, mod3 = 0, mod4 = 0, amt3 = 0, amt4 = 0; FxSlot fx[2]; bool operator==(const FxConfig&) const = default; };
-inline bool operator==(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.p == b.p; }
 void decodeFx(const uint8_t* block21, FxConfig& out);
 void encodeFx(const FxConfig& in, uint8_t* block21);       // touches only bits that carry parameters
 void setFxType(FxSlot& s, int type);                       // loads Korg's preset values

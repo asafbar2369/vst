@@ -49,7 +49,7 @@ private:
     struct Line { int len = 1; float g = 0, z = 0; } comb[4], diff[4];
     std::vector<float> combRam[4], diffRam[4]; int combPos[4]{}, diffPos[4]{};
     struct Tap { int t; float g; }; std::array<Tap, 16> taps[2]; int numTaps = 0;
-    double phase = 0, phase2 = 0; float mix = 0, mixStep = 0, slew[6]{}; float gate = 0; int hold = 0; bool frozen = false; uint32_t rng = 1;
+    double phase = 0, phase2 = 0; float mix = 0, mixStep = 0, slew[6]{}; float gate = 0; int hold = 0; bool frozen = false;
     float dampA = 1;
 };
 

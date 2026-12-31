@@ -11,10 +11,9 @@ struct Globals {
     Model model = Model::SR; MidiMode midiMode = MidiMode::Omni; int basicChannel = 0, multiset = 0;
     float masterTuneCents = 0; int transpose = 0, bendRange = 2, velocityCurve = 3; bool seqMidiSync = false;
     int midi1Cc = 2, midi2Cc = 3; bool fxBypass = false, fxSwitchIsMod = true;
-    struct Analog { float level = 0; int bus = 0; } analog[2];
+    struct Analog { float level = 0; int bus = 0; bool operator==(const Analog&) const = default; } analog[2];
     bool operator==(const Globals&) const = default;
 };
-inline bool operator==(const Globals::Analog& a, const Globals::Analog& b) { return a.level == b.level && a.bus == b.bus; }
 
 class Engine {
 public:

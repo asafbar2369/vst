@@ -34,7 +34,7 @@ private:
     void bankField(int col, int row, int width, int value, std::function<void(int)>, bool big = false); void perfField(int i, int part, int col, int row, int labelW); void patchField(int f, int col, int row, int labelW, int valueW); void waveField(int f, int col, int row, int labelW, int valueW);
     void waveNumberField(int w, int col, int row); int waveHi() const; int waveMask() const;
     Control& c; std::array<uint8_t, size_t(kW * kH)> px{}; std::array<std::string, size_t(kRows)> text; std::array<std::array<bool, size_t(kCols)>, size_t(kRows)> used{}; std::vector<Fld> fields; std::array<Soft, 6> soft;
-    Page pg = Page::Select; int cur = 0; std::array<int, 32> savedCur{}; std::vector<Page> back; std::string typed, msg; double typedAge = 0, msgLeft = 0; bool neg = false; unsigned rev = 0; int errors = 0;
+    Page pg = Page::Select; int cur = 0; std::array<int, 32> savedCur{}; std::vector<Page> back; std::string typed, msg; double typedAge = 0, msgLeft = 0; unsigned rev = 0; int errors = 0;
     int prt = 0, wv = 0, module = 0, slot = 0, seqBank = 0, seqNum = 0, step = 0, stepTop = 0, point = 0, namePos = 0, destBank = 0, destNum = 0, scaleNum = 0, viewBank = 0, viewTop = 0, chan = 0, sxBank = 0, fxTop = 0, copySrc = 0, mutes = 0, sentPart = -1, sentStep = -1; bool nameIsPatch = false, testOn = false, partSolo = false, stepSolo = false, waveInc = false; std::vector<Page> marks; size_t markAt = 0;
 };
 extern const uint8_t kFont5x7[95][5];
