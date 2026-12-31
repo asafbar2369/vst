@@ -1,0 +1,208 @@
+{
+ "note": "Identification data only; no ROM contents are in this repository. Source of names, sizes, CRC-32 and SHA-1: MAME, src/mame/korg/korgws.cpp (driver marked as not working). No published SHA-256 is known.",
+ "files": [
+  {
+   "set": "EX v3.19",
+   "file": "wsex_319_u18.bin",
+   "kind": "firmware",
+   "bytes": 131072,
+   "crc32": "623eba63",
+   "sha1": "5c5e0842d74a9fefbdea01817325a3349f6f9dd6",
+   "sha256": null,
+   "image_offset": 0,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "EX v3.19",
+   "file": "wsex_319_u19.bin",
+   "kind": "firmware",
+   "bytes": 131072,
+   "crc32": "c7b00f02",
+   "sha1": "196e4e403cbae728ec21d27d7b5762963e559028",
+   "sha256": null,
+   "image_offset": 1,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "EX expansion waves",
+   "file": "ws3p7.bin",
+   "kind": "pcm",
+   "bytes": 524288,
+   "crc32": "ac2e21e3",
+   "sha1": "57cd4701a5ca91a74536d7f7ead4074cfe605607",
+   "sha256": null,
+   "image_offset": 0,
+   "interleave_step": 1,
+   "status": "not supplied"
+  },
+  {
+   "set": "EX expansion waves",
+   "file": "ws3p8.bin",
+   "kind": "pcm",
+   "bytes": 524288,
+   "crc32": "7480bacf",
+   "sha1": "8d6e61c11ba909767413df2cae09259e6d8b1476",
+   "sha256": null,
+   "image_offset": 524288,
+   "interleave_step": 1,
+   "status": "not supplied"
+  },
+  {
+   "set": "EX expansion waves",
+   "file": "ws3p9.bin",
+   "kind": "pcm",
+   "bytes": 524288,
+   "crc32": "80a23b7b",
+   "sha1": "10b1831b1c2d5d63dd9f4e74cfcfb73c2862f59e",
+   "sha256": null,
+   "image_offset": 1048576,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "EX expansion waves",
+   "file": "ws4p0.bin",
+   "kind": "pcm",
+   "bytes": 524288,
+   "crc32": "adf239cf",
+   "sha1": "a2236f1b0f63c3f854f8ec8751aeb9e167ea0f47",
+   "sha256": null,
+   "image_offset": 1048577,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "A/D v1.25",
+   "file": "wsad_1p25_910205l.ic41",
+   "kind": "firmware",
+   "bytes": 131072,
+   "crc32": "22e5631e",
+   "sha1": "ea51e2f2e9effc3985d547d60b109c40e93d4d33",
+   "sha256": null,
+   "image_offset": 0,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "A/D v1.25",
+   "file": "wsad_1p25_910305r.ic40",
+   "kind": "firmware",
+   "bytes": 131072,
+   "crc32": "6a201cbe",
+   "sha1": "ee4194baec787d112795b2f34fb21d752c592179",
+   "sha256": null,
+   "image_offset": 1,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "A/D v1.18",
+   "file": "wsad_118_ic204",
+   "kind": "firmware",
+   "bytes": 131072,
+   "crc32": "ee3fd19e",
+   "sha1": "726c7c3cc201d3360d6274118c13871f8aa46fbd",
+   "sha256": null,
+   "image_offset": 0,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "A/D v1.18",
+   "file": "wsad_118_ic304",
+   "kind": "firmware",
+   "bytes": 131072,
+   "crc32": "4ad559a6",
+   "sha1": "f0db05586e7c7be0ce93edd1e07e83d27b69b661",
+   "sha256": null,
+   "image_offset": 1,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "SR",
+   "file": "920305.ic22",
+   "kind": "firmware",
+   "bytes": 262144,
+   "crc32": "8307a5da",
+   "sha1": "31ce491afb74ac1dfa20ae7320b8d1370fa93698",
+   "sha256": null,
+   "image_offset": 0,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "SR",
+   "file": "920405.ic23",
+   "kind": "firmware",
+   "bytes": 262144,
+   "crc32": "2d367253",
+   "sha1": "c0f8a104a036dd39d220491cc15713158ab3d62a",
+   "sha256": null,
+   "image_offset": 1,
+   "interleave_step": 2,
+   "status": "not supplied"
+  },
+  {
+   "set": "SR waves",
+   "file": "814.ic1",
+   "kind": "pcm",
+   "bytes": 1048576,
+   "crc32": "b41506f3",
+   "sha1": "89647e5f9eb08079853aa549e5cb5ccb3d5a9ea4",
+   "sha256": null,
+   "image_offset": 0,
+   "interleave_step": 1,
+   "status": "not supplied"
+  },
+  {
+   "set": "SR waves",
+   "file": "815.ic2",
+   "kind": "pcm",
+   "bytes": 1048576,
+   "crc32": "9acf8ed1",
+   "sha1": "d4bc613cf2c9a7b2405b224622ab6309a88a867f",
+   "sha256": null,
+   "image_offset": 1048576,
+   "interleave_step": 1,
+   "status": "not supplied"
+  },
+  {
+   "set": "SR waves",
+   "file": "816.ic3",
+   "kind": "pcm",
+   "bytes": 1048576,
+   "crc32": "6c5987b3",
+   "sha1": "6f530860253cfbc37ed04196f11089945f0d56fe",
+   "sha256": null,
+   "image_offset": 2097152,
+   "interleave_step": 1,
+   "status": "not supplied"
+  },
+  {
+   "set": "SR waves",
+   "file": "817.ic4",
+   "kind": "pcm",
+   "bytes": 1048576,
+   "crc32": "78765e22",
+   "sha1": "ee40823175a58d14f33ec16c5029bab670154ccb",
+   "sha256": null,
+   "image_offset": 3145728,
+   "interleave_step": 1,
+   "status": "not supplied"
+  }
+ ],
+ "no_verified_dump": [
+  {
+   "file": "m37450m4-233fp.bin",
+   "role": "panel processor mask ROM",
+   "needed": false
+  }
+ ],
+ "undocumented": [
+  "PCM directory (start, length, loop, root of each wave)",
+  "PCM sample coding"
+ ]
+}
