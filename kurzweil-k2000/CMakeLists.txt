@@ -42,7 +42,7 @@ add_library(k2_core STATIC src/k2/tmp68301.cpp src/k2/lcd.cpp src/k2/scanner.cpp
 target_link_libraries(k2_core PUBLIC ens_m68k k2_sound k2_fx)
 
 # From the machine to an audio callback.
-add_library(k2_app STATIC src/app/resampler.cpp src/app/engine.cpp src/app/rom_id.cpp src/app/image.cpp)
+add_library(k2_app STATIC src/app/resampler.cpp src/app/engine.cpp src/app/rom_id.cpp src/app/rom_scan.cpp src/app/image.cpp)
 target_link_libraries(k2_app PUBLIC k2_core)
 
 # Tom Harte's per-instruction tests (.m68t reader and runner); the data itself is not in the repo.

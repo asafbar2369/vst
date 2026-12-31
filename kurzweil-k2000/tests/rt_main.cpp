@@ -1,5 +1,6 @@
 // k2_rt_tests: the audio thread allocates nothing. operator new is replaced here, so this is its own program.
 #include <cstdio>
+#include <algorithm>
 #include <cstdlib>
 #include <new>
 
@@ -8,6 +9,7 @@
 #include "check.h"
 #include "k2_firmware.h"
 #include "sample_file.h"
+#include "test_machine_rom.h"
 
 namespace {
 
@@ -119,6 +121,30 @@ TEST(rt_render_does_not_allocate) {
     CHECK_EQ(allocStop(), 0u);
     std::printf("  %d pictures, %d messages, loudest %.3f\n", pictures, sent, double(loudest));
     CHECK(pictures > 10 && sent > 50 && loudest > .01f);
+}
+
+TEST(rt_own_rom_does_not_allocate) {  // notes, level, boost, converters and the copy for saving, without any Kurzweil ROM
+    std::string err;
+    const auto roms = TestRom::roms();
+    auto e = k2::app::Engine::create(roms, TestRom::ram(), TestRom::sine(), err);
+    CHECK(e != nullptr);
+    if (!e) return;
+    TestRom::microcode(e->machine());
+    e->prepare(44100);
+    std::vector<float> audio(10 * 480);
+    float* out[10];
+    for (size_t i = 0; i < 10; ++i) out[i] = &audio[i * 480];
+    float loudest = 0;
+    allocStart();
+    for (int i = 0; i < 200; ++i) {
+        TestRom::start(e->machine(), i % 24, 0, 4800, i % 4);
+        e->setVolume(float(i % 10) / 10, i % 7 ? 4.f : 1.f);
+        e->converters(i % 5 == 0);
+        e->render(out, 480);
+        for (float x : audio) loudest = std::max(loudest, x);
+    }
+    CHECK_EQ(allocStop(), 0u);
+    CHECK(loudest > .1f);
 }
 
 TEST(rt_disks_do_not_allocate) {  // the directory of each drive, then a file from the last

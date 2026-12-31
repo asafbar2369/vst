@@ -43,6 +43,7 @@ public:
 
     // Any one thread:
     bool post(const PanelEvent& e) { return events_.push(e); }  // false when 256 wait
+    void converters(bool on) { machine_->converters = on; }  // audio thread; see Machine::converters
     void set(Control c, int value) { want_[size_t(c)].store(value, std::memory_order_relaxed); }  // the last one counts
     bool picture(Picture& p, bool any = false);  // the newest; false when it is the one of the last call, unless any will do
 

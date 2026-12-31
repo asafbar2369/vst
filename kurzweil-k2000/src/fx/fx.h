@@ -20,6 +20,9 @@ struct FxFilters {
 
 class Fx {
 public:
+    // How many voices at full scale the K2000's own converters (6 V) hold. Inferred: the service manual gives .05 to .1 V of 3 V
+    // for normal playing, which is .13 to .27 of a voice here; below 4 the unit clips in factory songs, and the recordings don't.
+    static constexpr double kVoices = 8;
     static constexpr int kDelay = 48;  // samples from sample()'s input to its output, dry side
     explicit Fx(std::vector<uint8_t> rom);  // 65536 bytes
     Fx(const Fx&) = delete;

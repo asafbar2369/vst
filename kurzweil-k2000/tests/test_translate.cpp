@@ -89,6 +89,31 @@ TEST(translate_random_microcode) {  // instructions that no routine uses, too
     CHECK_EQ(wrong, 0);
 }
 
+TEST(translate_random_changes) {  // voices and single instructions change while the others play, at levels from full to nothing
+    auto p = std::make_unique<Pair>();
+    Draws d;
+    int wrong = 0, samples = 0;
+    const auto instruction = [&](int chip, int k) {
+        p->write(chip, 0x300, random(d, 64));
+        p->write(chip, uint32_t(0x400 + 2 * k), random(d, 65536));
+    };
+    for (int round = 0; round < 30; ++round) {
+        for (int chip = 0; chip < 2; ++chip)
+            for (int k = 0; k < 256; ++k) instruction(chip, k);
+        for (int n = 0; n < 24; ++n) randomVoice(*p, d, n);
+        for (int i = 0; i < 120; ++i) {
+            if (i % 8 == 7) randomVoice(*p, d, random(d, 24));
+            if (i % 40 == 39) instruction(random(d, 2), random(d, 256));
+            int32_t in[24];
+            for (int32_t& v : in) v = d.next() >> random(d, 32);
+            wrong += !p->same(in);
+            ++samples;
+        }
+    }
+    CHECK_EQ(wrong, 0);
+    std::printf("  %d samples of 24 voices, all the same bits\n", samples);
+}
+
 TEST(translate_microcode_changes) {
     k2::Roms roms;
     if (!haveRoms(roms)) return;

@@ -69,7 +69,7 @@ private:
     juce::String os_;
     std::array<juce::String, 3> disks_;  // as the slots show them
     std::unique_ptr<juce::FileChooser> chooser_;
-    std::array<float, 9> shown_{};  // of the parameters
+    std::array<float, 10> shown_{};  // of the parameters
 
     // What the mouse holds:
     std::vector<int> pressed_;  // codes of the buttons drawn as pressed

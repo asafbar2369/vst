@@ -85,6 +85,11 @@ public:
     Hobbes hobbes;
     Fx fx;
     bool effects = true;  // false: pair A as it leaves the DSP chips
+    // true: every side of every pair passes a converter of 18 bits (service manual 5.1.3.2: "dual 18-bit D/A converters", one
+    // for each channel) before the effects unit and the outputs. Where its full scale lies is inferred, see Fx::kVoices, and the
+    // manual's two "very slightly different words" for each sample are not modelled, so this is not on by itself.
+    bool converters = false;
+    static double convert(double v);  // one of them
     ens::m68k::Cpu cpu;
     std::function<void(const BusEvent&)> onDevice;  // every access outside ROM and RAM
 

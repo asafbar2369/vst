@@ -52,7 +52,7 @@ public:
     bool isStandalone() const { return standalone_; }
     void timerCallback() override;  // every 2 s
 
-    const juce::String getName() const override { return "K2000 Reborn"; }
+    const juce::String getName() const override { return "K2000 Unofficial"; }
     void prepareToPlay(double rate, int maxBlock) override;
     void releaseResources() override {}
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -108,7 +108,7 @@ private:
     juce::PropertiesFile settings_;
     juce::AudioProcessorValueTreeState params_;
     std::array<std::atomic<float>*, k2::kControls> controls_;
-    std::atomic<float>*volume_, *boost_;
+    std::atomic<float>*volume_, *boost_, *converters_;
 
     juce::InterProcessLock window_;  // of the standalone that saves the memory file
     const bool first_;               // this one

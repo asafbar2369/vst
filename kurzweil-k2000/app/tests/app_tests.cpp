@@ -8,6 +8,7 @@
 #endif
 
 #include "Panel.h"
+#include "RomFolder.h"
 #include "Processor.h"
 #include "app/rom_id.h"
 #include "check.h"
@@ -210,7 +211,7 @@ TEST(app_parameters) {
     K2Processor p(false);
     juce::StringArray ids;
     for (auto* x : p.getParameters()) ids.add(dynamic_cast<juce::AudioProcessorParameterWithID*>(x)->paramID);
-    CHECK(ids.joinIntoString(" ") == "volume pitchWheel modWheel dataSlider pressure controlPedal footSwitch1 footSwitch2 boost");
+    CHECK(ids.joinIntoString(" ") == "volume pitchWheel modWheel dataSlider pressure controlPedal footSwitch1 footSwitch2 boost converters");
     CHECK(std::abs(get(p, "boost") - 1 / 3.f) < 1e-6f);  // +6 dB
     CHECK(std::abs(get(p, "volume") - .8f) < 1e-6f && get(p, "pitchWheel") == .5f);
     for (int i = 2; i < 8; ++i) CHECK(p.getParameters()[i]->getValue() == 0);
@@ -607,7 +608,7 @@ TEST(app_first_start_everything_wrong) {  // unreadable project memory arrives w
     K2Processor p(false);
     p.prepareToPlay(48000, 480);
     CHECK(p.message().contains("First start"));
-    juce::XmlElement xml("K2000Reborn");
+    juce::XmlElement xml("K2000Unofficial");
     auto* m = xml.createNewChildElement("MEMORY");
     m->setAttribute("os", kNew);
     m->addTextElement("nonsense");
@@ -626,7 +627,7 @@ void loadsAndPlays(juce::AudioPluginFormat& format, const juce::String& file) {
     format.findAllTypesForFile(types, file);
     CHECK_EQ(types.size(), 1);
     if (types.isEmpty()) return;
-    CHECK(types[0]->name == "K2000 Reborn" && types[0]->manufacturerName == "Anthony C. Bartman" && types[0]->isInstrument);
+    CHECK(types[0]->name == "K2000 Unofficial" && types[0]->manufacturerName == "K2000 Unofficial" && types[0]->isInstrument);
     juce::String err;
     auto a = format.createInstanceFromDescription(*types[0], 44100, 480, err);
     auto b = format.createInstanceFromDescription(*types[0], 44100, 480, err);
@@ -647,6 +648,35 @@ void loadsAndPlays(juce::AudioPluginFormat& format, const juce::String& file) {
 
 }  // namespace
 
+TEST(app_vst3_without_roms) {  // loads, says who it is, is silent and in time, keeps its settings, in every usual block size
+    Folder f(false);
+    juce::VST3PluginFormat format;
+    juce::OwnedArray<juce::PluginDescription> types;
+    format.findAllTypesForFile(types, juce::SystemStats::getEnvironmentVariable("K2_VST3", K2_VST3_PATH));
+    CHECK_EQ(types.size(), 1);
+    if (types.isEmpty()) return;
+    CHECK(types[0]->name == "K2000 Unofficial" && types[0]->manufacturerName == "K2000 Unofficial" && types[0]->isInstrument);
+    juce::String err;
+    for (double rate : {44100., 48000., 96000.}) {
+        auto a = format.createInstanceFromDescription(*types[0], rate, 512, err), b = format.createInstanceFromDescription(*types[0], rate, 512, err);
+        CHECK(a && b);
+        if (!a || !b) return std::printf("  %s\n", err.toRawUTF8()), void();
+        CHECK_EQ(a->getBusCount(false), 5);
+        for (int size : {32, 64, 512, 1024}) {
+            a->releaseResources();
+            a->prepareToPlay(rate, size);
+            CHECK_EQ(a->getLatencySamples(), k2::app::Engine::latency(rate));
+            CHECK(loudest(play(*a, 20, {{0, note(true)}, {5, juce::MidiMessage::programChange(1, 5)}}, size)) == 0);
+        }
+        a->getParameters()[0]->setValueNotifyingHost(.25f);
+        play(*a, 4, {}, 512);
+        b->prepareToPlay(rate, 512);
+        load(*b, stateOf(*a));
+        play(*b, 4, {}, 512);
+        CHECK(std::abs(b->getParameters()[0]->getValue() - .25f) < .01f);
+    }
+}
+
 TEST(app_vst3_loads) {
     if (noRoms()) return;
     juce::VST3PluginFormat format;
@@ -656,7 +686,7 @@ TEST(app_vst3_loads) {
 #if JUCE_MAC
 TEST(app_au_loads) {  // macOS finds an Audio Unit only in a Components folder: copy it there first
     if (noRoms()) return;
-    const juce::String id = "AudioUnit:Synths/aumu,K2rb,K2re";
+    const juce::String id = "AudioUnit:Synths/aumu,K2uo,K2un";
     juce::AudioUnitPluginFormat format;
     if (!format.fileMightContainThisPluginType(id)) { SKIP("the Audio Unit is not installed"); return; }
     loadsAndPlays(format, id);
@@ -818,7 +848,7 @@ TEST(app_panel_indigo) {  // chosen on the settings page, seen at once, and reme
     K2Processor other(false);
     Panel again(other);
     CHECK(isIndigo(again));
-    CHECK(click(again, "Black") && !isIndigo(again));
+    CHECK(click(again, "Slate") && !isIndigo(again));
 }
 
 TEST(app_panel_arrows) {  // hollow for Chan/Bank, filled for the cursor, as on the real one
@@ -1032,6 +1062,63 @@ TEST(app_settings_from_two_threads) {  // the DAW prepares the plugin while its 
     while (!done) wrong += p.settings().getValue("darkDisplay") != "1";
     daw.join();
     CHECK_EQ(wrong, 0);
+}
+
+TEST(app_panel_says_unofficial) {  // the identity is on the panel, and the panel is drawn without ROMs too
+    Folder f(false);
+    K2Processor p(false);
+    p.prepareToPlay(48000, 480);
+    CHECK(p.getName().contains("Unofficial"));
+    Panel panel(p);
+    const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile("build-app/panels");
+    dir.createDirectory();
+    const auto keep = [&](const char* name) {
+        const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), false, 2);
+        const auto file = dir.getChildFile(name);
+        file.deleteFile();
+        juce::FileOutputStream out(file);
+        CHECK(juce::PNGImageFormat().writeImageToStream(image, out));
+        return image;
+    };
+    panel.setSize(1200, 560);
+    auto image = keep("without-roms.png");
+    int amber = 0;  // the word itself
+    for (int x = 200; x < 440; ++x)
+        for (int y = 30; y < 72; ++y) amber += image.getPixelAt(x, y).getHue() > .06f && image.getPixelAt(x, y).getHue() < .14f && image.getPixelAt(x, y).getBrightness() > .6f;
+    CHECK(amber > 300);
+    p.settings().setValue("indigo", true);
+    panel.timerCallback();
+    keep("indigo.png");
+    panel.settingsPage().open();
+    keep("settings.png");
+}
+
+TEST(app_rom_folder) {  // other engine ROMs are named, also inside a .zip, and nothing is taken for a ROM that it isn't
+    Folder f(false);
+    const auto dir = f.dir.getChildFile("roms");
+    CHECK(dir.createDirectory().wasOk());
+    CHECK(RomFolder::scan(dir).found.empty() && RomFolder::scan(dir).hint().isEmpty() && RomFolder::scan(dir.getChildFile("none")).found.empty());
+    std::vector<uint8_t> image(0x100000);
+    image[1] = 2, image[6] = 4;  // stack and start
+    const char text[] = "K2000 v3.87J";
+    std::copy(text, text + sizeof text, image.begin() + 0x7000);
+    juce::MemoryBlock halves[2];
+    for (size_t i = 0; i < image.size(); ++i) halves[i & 1].append(&image[i], 1);
+    juce::ZipFile::Builder zip;
+    zip.addEntry(std::make_unique<juce::MemoryInputStream>(halves[0], false), 9, "K2000/HI.BIN", juce::Time());
+    zip.addEntry(std::make_unique<juce::MemoryInputStream>(halves[1], false), 9, "K2000/LO.BIN", juce::Time());
+    {
+        juce::FileOutputStream out(dir.getChildFile("k2000 387J.zip"));
+        CHECK(zip.writeToStream(out, nullptr));
+    }
+    CHECK(dir.getChildFile("broken.zip").replaceWithText("PK nonsense") && dir.getChildFile("notes.txt").replaceWithText("not a ROM"));
+    const auto scan = RomFolder::scan(dir);
+    CHECK(scan.found.empty() && scan.others.size() == 1 && scan.others[0] == "v3.87J" && scan.hint().contains("Janis"));
+    K2Processor p(false);
+    p.prepareToPlay(48000, 480);
+    juce::String err;
+    CHECK(!p.setRomFolder(dir, err) && err.contains("pcm1h") && err.contains("v3.87J"));
+    std::printf("  %s\n", err.toRawUTF8());
 }
 
 TEST(app_panel_screen) {

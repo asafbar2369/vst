@@ -1,0 +1,144 @@
+# K2000 Unofficial (the folder kurzweil-k2000): Windows VST3, app, installer and ZIP, and all checks on Windows and Linux.
+# Checks that need the K2000's ROMs count as skipped; the ROMs are never here.
+name: K2000 Unofficial
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['kurzweil-k2000/**', '.github/workflows/k2000-unofficial.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k2000-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: kurzweil-k2000
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: kurzweil-k2000
+    steps:
+      - uses: actions/checkout@v4
+      - name: Steinberg's ASIO SDK
+        working-directory: .
+        run: |
+          Invoke-WebRequest https://www.steinberg.net/asiosdk -OutFile "$env:RUNNER_TEMP\asio.zip"
+          Expand-Archive "$env:RUNNER_TEMP\asio.zip" "$env:RUNNER_TEMP\asio"
+          $header = Get-ChildItem "$env:RUNNER_TEMP\asio" -Recurse -Filter asio.h | Select-Object -First 1
+          if (-not $header) { throw 'No asio.h in the ASIO SDK' }
+          Get-ChildItem $header.Directory.Parent.FullName -Filter '*icen*' | ForEach-Object { $_.Name; Get-Content $_.FullName -TotalCount 25 -ErrorAction SilentlyContinue }
+          "ASIO_SDK=$($header.Directory.Parent.FullName)" >> $env:GITHUB_ENV
+      - name: NSIS
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - name: App, VST3, installer and ZIP
+        run: tools\dist.ps1 -AsioSdk $env:ASIO_SDK
+      - name: Build the checks
+        run: cmake --build build-dist --config Release -- '-m' '-v:m' '-nologo'
+      - name: Engine checks
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          build-dist\Release\k2_tests.exe | Tee-Object checks-engine.txt
+          build-dist\Release\k2_rt_tests.exe | Tee-Object checks-realtime.txt
+      - name: App checks
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          build-dist\app\k2_app_tests_artefacts\Release\k2_app_tests.exe | Tee-Object checks-app.txt
+      - name: pluginval, the strictest level
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile "$env:RUNNER_TEMP\pluginval.zip"
+          Expand-Archive "$env:RUNNER_TEMP\pluginval.zip" "$env:RUNNER_TEMP\pluginval"
+          $vst3 = (Get-ChildItem dist -Recurse -Directory -Filter '*.vst3' | Select-Object -First 1).FullName
+          & "$env:RUNNER_TEMP\pluginval\pluginval.exe" --strictness-level 10 --timeout-ms 300000 --validate $vst3 | Tee-Object checks-pluginval.txt
+          if ($LASTEXITCODE) { throw "pluginval: $LASTEXITCODE" }
+      - name: Install, load from the installed place, uninstall
+        run: |
+          $setup = (Get-ChildItem dist -Filter '*-setup.exe').FullName
+          Start-Process $setup '/S' -Wait
+          $vst3 = "$env:CommonProgramFiles\VST3\K2000 Unofficial.vst3"
+          $app = "$env:ProgramFiles\K2000 Unofficial\K2000 Unofficial.exe"
+          foreach ($f in "$vst3\Contents\x86_64-win\K2000 Unofficial.vst3", $app) { if (-not (Test-Path -LiteralPath $f)) { throw "not installed: $f" } }
+          (Get-Item -LiteralPath $app).VersionInfo | Format-List ProductName, FileVersion, FileDescription
+          $env:K2_VST3 = $vst3
+          build-dist\app\k2_app_tests_artefacts\Release\k2_app_tests.exe app_vst3 | Tee-Object checks-installed.txt
+          if ($LASTEXITCODE) { throw 'the installed VST3 did not load' }
+          $p = Start-Process -FilePath $app -PassThru
+          Start-Sleep 8
+          if ($p.HasExited) { throw "the app ended by itself: $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
+          $p.WaitForExit()
+          Start-Process "$env:ProgramFiles\K2000 Unofficial\uninstall.exe" '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $app); ++$i) { Start-Sleep 1 }
+          foreach ($f in $vst3, $app) { if (Test-Path -LiteralPath $f) { throw "left behind: $f" } }
+          'installed, loaded, started and uninstalled' | Tee-Object -Append checks-installed.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: K2000-Unofficial-windows-checks
+          path: kurzweil-k2000/checks-*.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: K2000-Unofficial-Windows-x64
+          path: |
+            kurzweil-k2000/dist/*.zip
+            kurzweil-k2000/dist/*-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb libasound2-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev
+      - name: App and VST3
+        run: BUILD=build-app tools/dist.sh
+      - name: Checks
+        run: |
+          set -o pipefail
+          cmake --build build-app
+          build-app/k2_tests | tee checks-engine.txt
+          build-app/k2_rt_tests | tee checks-realtime.txt
+          xvfb-run -a "$(find build-app -name k2_app_tests -type f -perm /111 | head -1)" | tee checks-app.txt
+      - name: Source
+        run: |
+          version=$(sed -nE 's/^ *VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' app/CMakeLists.txt | head -1)
+          git archive --format=zip --prefix="K2000 Unofficial-$version-source/" -o "dist/K2000 Unofficial-$version-source.zip" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: K2000-Unofficial-source-and-Linux
+          path: |
+            kurzweil-k2000/dist/*.zip
+            kurzweil-k2000/dist/*.tar.gz
+            kurzweil-k2000/checks-*.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  # Every instruction of the 68000 against the vectors that SingleStepTests made with the microcoded core of MAME.
+  cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vectors
+        run: |
+          git clone --depth 1 https://github.com/SingleStepTests/m68000 "$RUNNER_TEMP/vectors"
+          python3 -I tools/m68k_harte/convert_singlestep.py "$RUNNER_TEMP/vectors/v1" "$RUNNER_TEMP/m68t"
+      - name: Compare
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target m68k_harte -j4
+          tools/m68k_harte/check.sh build/m68k_harte "$RUNNER_TEMP/m68t"

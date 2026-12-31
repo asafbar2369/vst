@@ -24,7 +24,7 @@ SettingsPage::SettingsPage(K2Processor& p) : processor_(p) {
     for (size_t i = 0; i < os_.size(); ++i) {
         addAndMakeVisible(os_[i]);
         os_[i].setButtonText(std::array{"VP + ROM", "v1.0", "K2000 + ROM", "v6.0", "OS v1.0C"}[i]);
-        os_[i].setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff3f74b5));
+        os_[i].setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffa8691a));
         os_[i].onClick = [this, i] {
             processor_.setOs(kOsVersions[i]);
             setVisible(false);
@@ -40,7 +40,7 @@ SettingsPage::SettingsPage(K2Processor& p) : processor_(p) {
         };
     }
     for (size_t i = 0; i < colours_.size(); ++i) {
-        colours_[i].setButtonText(i ? "Indigo" : "Black");
+        colours_[i].setButtonText(i ? "Indigo" : "Slate");
         colours_[i].onClick = [this, i] {
             auto& s = processor_.settings();
             processor_.reloadSettings();
@@ -59,15 +59,26 @@ SettingsPage::SettingsPage(K2Processor& p) : processor_(p) {
             showChoices();
         };
     }
+    auto* converters = processor_.params().getParameter("converters");
+    for (size_t i = 0; i < converters_.size(); ++i) {
+        converters_[i].setButtonText(converters->getAllValueStrings()[int(i)]);
+        converters_[i].onClick = [this, i, converters] {
+            converters->beginChangeGesture();
+            converters->setValueNotifyingHost(converters->convertTo0to1(float(i)));
+            converters->endChangeGesture();
+            showChoices();
+        };
+    }
     const auto add = [this](auto& buttons) {
         for (auto& b : buttons) {
             addAndMakeVisible(b);
-            b.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff3f74b5));
+            b.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffa8691a));
         }
     };
     add(looks_);
     add(colours_);
     add(boosts_);
+    add(converters_);
 }
 
 SettingsPage::~SettingsPage() { setLookAndFeel(nullptr); }
@@ -75,6 +86,8 @@ SettingsPage::~SettingsPage() { setLookAndFeel(nullptr); }
 void SettingsPage::showChoices() {
     for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setToggleState(processor_.settings().getBoolValue("darkDisplay") == (i > 0), juce::dontSendNotification);
     for (size_t i = 0; i < colours_.size(); ++i) colours_[i].setToggleState(processor_.settings().getBoolValue("indigo") == (i > 0), juce::dontSendNotification);
+    const auto* converters = processor_.params().getRawParameterValue("converters");
+    for (size_t i = 0; i < converters_.size(); ++i) converters_[i].setToggleState(juce::roundToInt(converters->load()) == int(i), juce::dontSendNotification);
     const auto* boost = processor_.params().getRawParameterValue("boost");
     for (size_t i = 0; i < boosts_.size(); ++i) boosts_[i].setToggleState(juce::roundToInt(boost->load()) == int(i), juce::dontSendNotification);
 }
@@ -109,9 +122,10 @@ void SettingsPage::resized() {
     for (size_t i = 0; i < looks_.size(); ++i) looks_[i].setBounds(740 + 95 * int(i), 210, 85, 32);
     for (size_t i = 0; i < boosts_.size(); ++i) boosts_[i].setBounds(740 + 95 * int(i), 255, 85, 32);
     for (size_t i = 0; i < colours_.size(); ++i) colours_[i].setBounds(740 + 95 * int(i), 318, 85, 32);
+    for (size_t i = 0; i < converters_.size(); ++i) converters_[i].setBounds(740 + 95 * int(i), 360, 85, 32);
     restart_.setBounds(80, 272, 220, 32);
     erase_.setBounds(80, 312, 220, 32);
-    close_.setBounds(1000, 490, 120, 32);
+    close_.setBounds(1000, 512, 120, 32);
 }
 
 void SettingsPage::paint(juce::Graphics& g) {
@@ -124,7 +138,7 @@ void SettingsPage::paint(juce::Graphics& g) {
     const auto folder = processor_.romFolder();
     g.setColour(juce::Colour(0xfff2eddc));
     look_.letters->draw(g, "Settings", 80, 74, 28, false);
-    line(folder == juce::File() ? "None chosen yet. The files of one OS version are enough, v3.87C or v1.0C; their names don't matter." : folder.getFullPathName(), 80, 142, 15, 0xfff2eddc);
+    line(folder == juce::File() ? "None chosen yet. The files of one OS version are enough, v3.87C or v1.0C; their names don't matter, and .zip files are fine." : folder.getFullPathName(), 80, 142, 15, 0xfff2eddc);
     if (error_.isNotEmpty()) line(error_, 80, 170, 15, 0xffffc060);
     else line(processor_.addForOther(), 80, 170, 15, 0xfff2eddc);
     line("OS v3.87C, setup ROM", 80, 219, 15, 0xfff2eddc);
@@ -136,11 +150,13 @@ void SettingsPage::paint(juce::Graphics& g) {
     line("Of the mix. The peaks are held below full scale, except at 0 dB.", 740, 294, 15, 0xfff2eddc);
     line("Color", 660, 327, 15, 0xfff2eddc);
     line("Indigo as on the K2VX.", 940, 327, 15, 0xfff2eddc);
+    line("Output", 660, 369, 15, 0xfff2eddc);
+    line("Converters, see the guide.", 940, 369, 15, 0xfff2eddc);
     line(processor_.isStandalone() ? "Audio and MIDI devices: the Options button at the top of the window. The memory is saved every minute and on closing."
-                                   : "The K2000's memory and samples are saved in the DAW's project, and which disks are in the drives.", 80, 360, 15, 0xfff2eddc);
+                                   : "The K2000's memory and samples are saved in the DAW's project, and which disks are in the drives.", 80, 400, 15, 0xfff2eddc);
     line("On the panel: drag a held key downward to press it harder. A right click presses a button together with its neighbour (arrows, Chan/Bank, plus and minus, soft 1+2, 3+4, 5+6), "
          "or holds a foot switch. The mouse wheel over the display turns the Alpha Wheel. "
-         "Disks: click a drive below the keyboard, or drop files on the window; then load on the Disk page.", 80, 390, 15, 0xfff2eddc);
-    line("K2000 Reborn " K2_VERSION ". Copyright (C) 2026 Anthony C. Bartman. Free software under the AGPLv3, without any warranty. "
-         "Not affiliated with Kurzweil or Young Chang.", 80, 450, 14, 0xff9aa0aa);
+         "Disks: click a drive below the keyboard, or drop files on the window; then load on the Disk page.", 80, 422, 15, 0xfff2eddc);
+    line("K2000 Unofficial " K2_VERSION ", an unofficial emulator. Not made by, affiliated with or endorsed by Kurzweil or Young Chang; the names belong to their owners. "
+         "Based on K2000 Reborn 1.3.0, Copyright (C) 2026 Anthony C. Bartman. Free software under the AGPLv3, without any warranty.", 80, 466, 14, 0xff9aa0aa);
 }

@@ -1,13 +1,13 @@
-# K2000 Reborn: guide
+# K2000 Unofficial: guide
 
 ![The panel](panel.png)
 
 ## 1. ROM files
 
-K2000 Reborn runs the original software of the Kurzweil K2000. None of it is included: you need dumps of your K2000's
+K2000 Unofficial runs the original software of the Kurzweil K2000. None of it is included: you need dumps of your K2000's
 ROMs, in one folder (or one level below it).
 
-The files can have any name: they are known by their content. The first column is what K2000 Reborn calls each one, for
+The files can have any name: they are known by their content. The first column is what K2000 Unofficial calls each one, for
 example when it says what is missing. The last column is a name such dumps often have.
 
 | Name | What it is | Size | Often found as |
@@ -40,7 +40,7 @@ The RM-1 and RM-2 chips are optional. Install all four chips of a module; a part
 The expansion chips hold sample data only. The programs and setups that use them come from the Setup ROM, and the K2000 needs the Setup ROM version that matches the installed ROM blocks. These Setup ROMs are recognized; each half must come from the same version:
 
 - **v1.2TS** (128 KB each): the base 199 programs only. With it the OS never reads the expansion chips and the program list stays at 1–199.
-- **K2000 + ROM** (512 KB each): v1.2TS unchanged, plus the programs and setups 600–999 of K2VX v5.00. No such chip was ever made; you build the two files from your own dumps of v1.2TS and K2VX v5.00, with Python: `python tools/build_k2000_plus_rom.py SU_HI SU_LO K2VX_HI K2VX_LO OUTFOLDER`, from the source code of K2000 Reborn. Then put them into the ROM folder. It takes the place of v1.2TS, with the same button and the same memory; with both in the folder, K2000 + ROM is used.
+- **K2000 + ROM** (512 KB each): v1.2TS unchanged, plus the programs and setups 600–999 of K2VX v5.00. No such chip was ever made; you build the two files from your own dumps of v1.2TS and K2VX v5.00, with Python: `python tools/build_k2000_plus_rom.py SU_HI SU_LO K2VX_HI K2VX_LO OUTFOLDER`, from the source code of K2000 Unofficial. Then put them into the ROM folder. It takes the place of v1.2TS, with the same button and the same memory; with both in the folder, K2000 + ROM is used.
 - **v6.0** (256 KB each): 199 other base programs, from Acoustic Piano on.
 - **v1.0** (256 KB each): the base 199 programs plus the Orchestral 900–999 that use RM-1. Program 800 reads `Not Found`.
 - **K2VX v5.00** (512 KB each): the base programs plus 600–799, Contemporary 800–899 (needs RM-2) and Orchestral 900–999 (needs RM-1).
@@ -53,28 +53,34 @@ One OS version is enough; with both you can switch:
 - **v1.0C** needs `eng_hi` and `eng_lo`;
 - **both** need the font, the effects ROM and the eight base sample ROMs. RM-1 Orchestral and RM-2 Contemporary are optional expansions.
 
-Other versions of these ROMs, such as v3.54 or the "J" ones, are not recognized.
+Other versions of these ROMs, such as v3.54, can't be used. That includes every version with a J, such as v3.87J: Kurzweil made two
+engine boards with an operating system each, Calvin and Janis, and the J is for Janis. This emulates Calvin. A folder with
+such a ROM gets a message that names it.
+
+Kurzweil does not offer the ROMs for download. Read them from the chips of your own K2000; Kurzweil says that authorized service
+centers can order the chips' contents.
 
 A dump that was read as a larger chip, and so holds the ROM several times or behind empty space, works too.
 
-Unpack .zip files first.
+Files may stay in .zip files, and may have their bytes swapped or both halves in one file. `k2rom <folder>` lists what is there and
+what is missing, and `k2rom <folder> <empty folder>` also copies the good ones there under their usual names.
 
 ## 2. First start
 
 Press **Settings**, then **Choose the ROM folder**. A message names what is missing. The very first start sets up the
 memory and takes some seconds.
 
-The VST3: copy the folder `K2000 Reborn.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
+The VST3: copy the folder `K2000 Unofficial.vst3` to `C:\Program Files\Common Files\VST3` (Linux: `~/.vst3`, macOS:
 `~/Library/Audio/Plug-Ins/VST3`) and let your DAW scan for plugins.
 
-The Audio Unit, only on macOS, for DAWs without VST3 such as Logic Pro and GarageBand: copy `K2000 Reborn.component` to
-`~/Library/Audio/Plug-Ins/Components` and start your DAW again. It is in the list of instruments under Anthony C. Bartman.
+The Audio Unit, only on macOS, for DAWs without VST3 such as Logic Pro and GarageBand: copy `K2000 Unofficial.component` to
+`~/Library/Audio/Plug-Ins/Components` and start your DAW again. It is in the list of instruments under K2000 Unofficial.
 
 In the standalone app, choose your sound card and MIDI inputs with the **Options** button at the top.
 
 On macOS a downloaded copy is blocked at first, because it is not signed with an Apple developer ID. To allow it, open
 Terminal, type `xattr -dr com.apple.quarantine ` with a space at the end, drag the unpacked folder onto the Terminal window
-and press Return. Do this before you copy the VST3 or the Audio Unit. If macOS asks whether K2000 Reborn may read a folder, such as Documents,
+and press Return. Do this before you copy the VST3 or the Audio Unit. If macOS asks whether K2000 Unofficial may read a folder, such as Documents,
 allow it: your ROM files or disks are there.
 
 ## 3. The panel
@@ -96,20 +102,23 @@ allow it: your ROM files or disks are there.
 - **Level**: raises the mix by 6, 12 or 18 dB and holds the peaks below full scale. The K2000's programs differ a lot in
   level, by up to 20 dB between two pads; +12 or +18 dB helps with the soft ones. At 0 dB nothing is held: with the volume
   fully up, the loudest passages go over full scale. Projects saved before this choice existed open at 0 dB.
-- **Color**: black, or indigo as on the K2VX, with a blue panel and a black wheel. The sound and the display stay the same.
+- **Color**: slate with amber, or indigo. The sound and the display stay the same.
+- **Output**: Ideal, or 18 bit, which rounds each output to the word length of the K2000's converters and stops it at their full
+  scale. The word length is from the service manual; where full scale lies is inferred.
 
-The volume starts at 80 %. The outputs A to D always carry the K2000's own level.
+The volume starts at 80 %. The outputs A to D always carry the K2000's own level, and are dry: effects are in the mix only. On a K2000 a cable in a separate output
+takes that signal out of MIX. Here the mix always has everything, because DAWs can switch outputs on without being asked.
 
 ## 4. OS versions
 
-One version is enough: K2000 Reborn runs the one whose ROMs are in the folder. With both there it starts with v3.87C, and
+One version is enough: K2000 Unofficial runs the one whose ROMs are in the folder. With both there it starts with v3.87C, and
 Settings switches between them; if one is missing, Settings names the files it needs. Each has its own memory with its own
 programs, and both are kept. A DAW project opens with the version it was saved with.
 
 v3.87C has a button for each of its setup ROMs: **K2000 + ROM** (v1.2TS), **v6.0**, **v1.0** and **VP + ROM** (K2VX v5.00).
 They count as versions of their own here, each with its own memory. At the very first start v1.2TS is used when it is in the folder (the original K2000
 base bank, programs 1–199 including 127 `Touch Down`); if it is not there, K2VX v5.00 is used, then v1.0, then v6.0. The
-standalone app then stays with the setup ROM whose memory you have, until you choose another. K2000 Reborn 1.1.0 and older had
+standalone app then stays with the setup ROM whose memory you have, until you choose another. K2000 Unofficial 1.1.0 and older had
 one memory for v3.87C; it goes to the setup ROM those versions used: K2VX v5.00 if it is in the folder, else v1.0, else v1.2TS. In the
 standalone app the old files stay as they were.
 
@@ -136,14 +145,14 @@ stored in v5.00's user memory.
 
 To save, put in a disk of your own (**New floppy** or **New hard disk** make formatted ones) and press **Save**. What the
 K2000 writes goes straight into the image file, so keep copies of images you care about. A disk can't be taken out while the K2000 writes on it. An image that is
-write-protected, or open in another program or another K2000 Reborn, is read only.
+write-protected, or open in another program or another K2000 Unofficial, is read only.
 
 ## 6. What is saved where
 
 - **DAW project**: the K2000's memory, your samples, the panel's controls, and the paths of the disks. If a disk has
   moved, a message names it, and the project remembers it.
-- **Standalone app**: the memory and samples in `%APPDATA%\K2000 Reborn` (Linux: `~/.config/K2000 Reborn`, macOS:
-  `~/Library/Application Support/K2000 Reborn`), every minute and on closing.
+- **Standalone app**: the memory and samples in `%APPDATA%\K2000 Unofficial` (Linux: `~/.config/K2000 Unofficial`, macOS:
+  `~/Library/Application Support/K2000 Unofficial`), every minute and on closing.
 
 ## 7. What differs from a real K2000
 

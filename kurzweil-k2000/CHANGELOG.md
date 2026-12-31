@@ -1,5 +1,33 @@
 # Changelog
 
+Up to 1.3.0 this is the changelog of K2000 Reborn by Anthony C. Bartman. From 1.4.0 on this is K2000 Unofficial, a program of
+its own that is based on it: another name, another plugin ID and another settings folder, so both can be installed together.
+
+## 1.4.0
+
+Sound and timing:
+
+- The separate output A is dry. Before, it carried the effects too, which on a K2000 come out of MIX only (service manual 2.11,
+  and Kurzweil's own support page).
+- The effects unit calculates with 20-bit words, and its input and output pass 16-bit converters, as in the service manual.
+  Before, it calculated with floating point.
+- Loud passages with the level boost no longer lose the tops of their first waves, and switching the boost off no longer
+  clicks. The limiter now looks 1 ms ahead; all outputs are 1 ms later for it, and the DAW is told.
+- Saving no longer makes the audio thread wait while memory is allocated: a possible cause of the clicks in issue #8.
+- 68000: shifts to the right by more than the operand's width set carry and extend; the time of a division that overflows;
+  the time of ADDQ.L and SUBQ.L to an address register; the flags after an overflow.
+- New parameter "Converters": 18 bit gives every output the word length of the K2000's converters. Ideal, as before, is
+  the default.
+
+ROMs:
+
+- ROM files are also found inside .zip files, with their bytes swapped, with both halves in one file, or several in one file.
+- An engine ROM of another version is named, for example v3.87J, with the reason why it can't be used.
+- The new tool `k2rom` lists, checks and sorts ROM dumps.
+
+Also new: a look of its own, a Windows installer, and checks that play through the whole engine without any Kurzweil ROM.
+Checks that need ROMs are now counted as skipped and no longer as passed.
+
 ## 1.3.0
 
 Three corrections of the sample chip, from the fork by leonardolopezchavira (issue #8):

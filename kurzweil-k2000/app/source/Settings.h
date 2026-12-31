@@ -32,6 +32,7 @@ private:
     std::array<juce::TextButton, 2> looks_;   // of the display: light, dark
     std::array<juce::TextButton, 2> colours_;  // of the case: black, indigo
     std::array<juce::TextButton, 4> boosts_;  // as the parameter's choices
+    std::array<juce::TextButton, 2> converters_;
     std::unique_ptr<juce::FileChooser> chooser_;
     juce::String error_;
 };

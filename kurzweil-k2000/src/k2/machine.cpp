@@ -1,6 +1,7 @@
 #include "k2/machine.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace k2 {
 
@@ -204,6 +205,11 @@ void Machine::step() {
     serve();
 }
 
+double Machine::convert(double v) {
+    constexpr double kStep = Fx::kVoices / 131072;
+    return std::clamp(std::floor(v / kStep + .5), -131072., 131071.) * kStep;
+}
+
 void Machine::makeSample(double out[8], double* dryA) {
     int32_t voices[Calvin::kVoices];
     bool asleep[Calvin::kVoices];
@@ -212,6 +218,8 @@ void Machine::makeSample(double out[8], double* dryA) {
     int64_t mixed[8];
     hobbes.sample(voices, mixed);
     for (int i = 0; i < 8; ++i) out[i] = double(mixed[i]) / 2147483648.;
+    if (converters)
+        for (int i = 0; i < 8; ++i) out[i] = convert(out[i]);
     double a[2];
     fx.sample(out, a);
     double* others = others_[made_++ % Fx::kDelay];

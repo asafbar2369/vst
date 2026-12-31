@@ -142,10 +142,7 @@ void Fx::tick() {
     ++unit_;
 }
 
-// How many voices at full scale the K2000's own converters (6 V) hold. Inferred: the service manual gives .05 to .1 V of 3 V
-// for normal playing, which is .13 to .27 of a voice here; below 4 the unit clips in factory songs, and the recordings don't.
-static constexpr double kVoices = 8;
-static constexpr double kFull = kVoices * 8 / 6;  // the unit's converters reach 8 V
+static constexpr double kFull = Fx::kVoices * 8 / 6;  // the unit's converters reach 8 V
 
 void Fx::sample(const double pairA[2], double out[2]) {
     heard_[now_ % heard_.size()] = (pairA[0] + pairA[1]) / kFull;

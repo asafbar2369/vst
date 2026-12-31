@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "Panel.h"
+#include "RomFolder.h"
 #include "app/rom_id.h"
 
 namespace {
@@ -23,35 +24,7 @@ bool save(const juce::File& file, const Bytes& data) {  // whole or not at all
            temporary.overwriteTargetFileWithTemporary();
 }
 
-// Every file in the folder and one level below, whatever its name.
-std::map<juce::String, Bytes> findRoms(const juce::File& folder) {
-    std::map<juce::String, Bytes> found;
-    std::map<size_t, Bytes> hi, lo;  // of su, which comes in two sizes
-    if (!folder.isDirectory()) return found;
-    auto files = folder.findChildFiles(juce::File::findFiles, false);
-    for (const auto& below : folder.findChildFiles(juce::File::findDirectories, false))
-        files.addArray(below.findChildFiles(juce::File::findFiles, false));
-    for (const auto& f : files) {
-        const auto size = f.getSize();
-        if (size > 0x200000 || size < 1024 || !juce::isPowerOfTwo(size)) continue;
-        Bytes data = load(f);
-        const char* name = k2::app::romName(data);
-        while (!name && k2::app::halveDump(data)) name = k2::app::romName(data);
-        if (!name) continue;
-        const juce::String n(name);
-        if (n == "su_hi" || n == "su_lo") (n == "su_hi" ? hi : lo).emplace(data.size(), std::move(data));
-        else found.emplace(n, std::move(data));
-    }
-    if (const auto size = k2::app::setupPair(hi, lo)) {
-        found.emplace("su_hi", std::move(hi[size]));
-        found.emplace("su_lo", std::move(lo[size]));
-    } else if (!hi.empty()) {  // one half, so that the other one is asked for
-        found.emplace("su_hi", std::move(hi.begin()->second));
-    } else if (!lo.empty()) {
-        found.emplace("su_lo", std::move(lo.begin()->second));
-    }
-    return found;
-}
+std::map<juce::String, Bytes> findRoms(const juce::File& folder) { return RomFolder::scan(folder).found; }
 
 juce::StringArray missingFor(const std::map<juce::String, Bytes>& found, const juce::String& os) {
     juce::StringArray missing;
@@ -129,7 +102,7 @@ juce::File settingsFolder() {
 #if JUCE_MAC
     folder = folder.getChildFile("Application Support");  // JUCE gives ~/Library
 #endif
-    return folder.getChildFile("K2000 Reborn");
+    return folder.getChildFile("K2000 Unofficial");
 }
 
 juce::PropertiesFile::Options settingsOptions() {
@@ -155,6 +128,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout layout() {
             l.add(std::make_unique<juce::AudioParameterBool>(id, names[i], false));
     }
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("boost", 1), "Level Boost", juce::StringArray{"0 dB", "+6 dB", "+12 dB", "+18 dB"}, 1));
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("converters", 1), "Converters", juce::StringArray{"Ideal", "18 bit"}, 0));
     return l;
 }
 
@@ -171,7 +145,7 @@ juce::AudioProcessor::BusesProperties K2Processor::buses() {
 K2Processor::K2Processor(bool standalone)
     : AudioProcessor(buses()), standalone_(standalone), folder_(settingsFolder()),
       settings_(folder_.getChildFile("settings.xml"), settingsOptions()), params_(*this, nullptr, "PARAMETERS", layout()),
-      window_("K2000 Reborn " + juce::String::toHexString(folder_.hashCode64())), first_(standalone && window_.enter(0)),
+      window_("K2000 Unofficial " + juce::String::toHexString(folder_.hashCode64())), first_(standalone && window_.enter(0)),
       drives_([this](k2::Drive d) {
           const std::lock_guard<std::recursive_mutex> state(stateLock_);  // not while an engine is being exchanged
           const auto m = drives_.medium(d);  // before the callback lock: the drives may be reading a file
@@ -182,6 +156,7 @@ K2Processor::K2Processor(bool standalone)
     for (size_t i = 0; i < controls_.size(); ++i) controls_[i] = params_.getRawParameterValue(kControlIds[i]);
     volume_ = params_.getRawParameterValue("volume");
     boost_ = params_.getRawParameterValue("boost");
+    converters_ = params_.getRawParameterValue("converters");
     in_.ensureSize(kMidiBuffer);
     out_.ensureSize(kMidiBuffer);
     startTimer(2000);
@@ -198,7 +173,7 @@ juce::String K2Processor::message() {
     if (message_.isNotEmpty() || note_.isNotEmpty()) return message_.isNotEmpty() ? message_ : note_;
     if (const auto project = projectNote(); project.isNotEmpty()) return project;
     if (const auto disks = drives_.problem(); disks.isNotEmpty()) return disks;
-    return standalone_ && !first_ ? "K2000 Reborn is already open. Changes to the memory are not saved in this window." : "";
+    return standalone_ && !first_ ? "K2000 Unofficial is already open. Changes to the memory are not saved in this window." : "";
 }
 
 juce::File K2Processor::romFolder() {
@@ -207,9 +182,10 @@ juce::File K2Processor::romFolder() {
 }
 
 bool K2Processor::setRomFolder(const juce::File& folder, juce::String& err) {
-    const auto found = findRoms(folder);
+    const auto scan = RomFolder::scan(folder);
+    const auto& found = scan.found;
     if (std::all_of(std::begin(kOsVersions), std::end(kOsVersions), [&](const char* os) { return !missingFor(found, os).isEmpty(); })) {
-        err = "Not in this folder: " + missingText(found);
+        err = "Not in this folder: " + missingText(found) + scan.hint();
         return false;
     }
     const std::lock_guard<std::recursive_mutex> lock(stateLock_);
@@ -568,6 +544,7 @@ void K2Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer
     in_.addEvents(midi, 0, -1, 0);
 
     engine_->setVolume(volume_->load(), float(1 << juce::roundToInt(boost_->load())));
+    engine_->converters(converters_->load() > .5f);
     for (size_t i = 0; i < controls_.size(); ++i)
         engine_->set(k2::Control(i), juce::roundToInt(controls_[i]->load() * (i == size_t(k2::Control::PitchWheel) ? 16383 : 127)));
 
@@ -617,7 +594,7 @@ K2Processor::Packed K2Processor::packed() {
 }
 
 void K2Processor::getStateInformation(juce::MemoryBlock& to) {
-    juce::XmlElement xml("K2000Reborn");
+    juce::XmlElement xml("K2000Unofficial");
     xml.setAttribute("version", 1);
     xml.addChildElement(params_.copyState().createXml().release());
     xml.addChildElement(drives_.toXml().release());
@@ -642,7 +619,7 @@ void K2Processor::getStateInformation(juce::MemoryBlock& to) {
 
 void K2Processor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
-    if (!xml || !xml->hasTagName("K2000Reborn")) return;
+    if (!xml || (!xml->hasTagName("K2000Unofficial") && !xml->hasTagName("K2000Reborn"))) return;
     if (const auto* p = xml->getChildByName(params_.state.getType())) {
         auto state = juce::ValueTree::fromXml(*p);
         if (!standalone_ && !state.getChildWithProperty("id", "boost").isValid())  // an older project sounds as it did

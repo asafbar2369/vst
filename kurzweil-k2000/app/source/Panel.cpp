@@ -51,31 +51,31 @@ constexpr Label kLabels[] = {
     {"Floppy", 367, 544, Main}, {"SCSI 0", 639, 544, Main}, {"SCSI 1", 921, 544, Main},
 };
 
-// The green lines: left and right end of each, over the display, the arrows, the wheel and the numbers.
-constexpr float kLines[][2] = {{28, 728}, {742, 862}, {876, 992}, {1006, 1180}};
-constexpr float kLineTop = 43, kLineEnd = 246;
+// The sections of the panel: left, top, right and end of each. The display and its buttons, the arrows, the wheel, the numbers.
+constexpr float kSections[][4] = {{20, 44, 730, 304}, {736, 44, 868, 252}, {874, 44, 988, 252}, {994, 44, 1184, 252}};
 
 constexpr float kSliderTop = 330, kSliderEnd = 510, kTravelTop = 336, kTravelEnd = 504;  // of the sliders, and the wheels
 struct Look {
     Colour paper, ink;
 };
 const Look kLooks[] = {{Colour(0xffb9cfe8), Colour(0xff14233f)}, {Colour(0xff2f51b4), Colour(0xfff4eedd)}};  // light, dark
-// What the synth is made of: the K2000's black, and the K2VX's indigo, whose wheel, sliders and buttons are black.
+// The two looks of this emulator: slate with amber, and an indigo one like the K2VX's case.
 struct Skin {
     Colour back, panel, rim;       // the case, the panel in it, and its edge
-    Colour line, second, letters;  // the green lines, the green lettering, and the other
+    Colour line, second, letters;  // the accent, the second lettering, and the other
     Colour slot, slider, wheel, mark;  // where a slider or wheel moves, these two, and the line on them
     Colour recess, button, pressed;
     Colour ring, ringEnd, dimple, dimpleEnd, hollow, hollowEnd;  // of the Alpha Wheel, from above to below
 };
 const Skin kSkins[] = {
-    {Colour(0xff1b1d21), Colour(0xff26292e), Colour(0xff26292e), Colour(0xff4db071), Colour(0xff4db071), Colour(0xfff2eddc),
-     Colour(0xff0c0d0f), Colour(0xff8b919b), Colour(0xff6d737d), Colour(0xff0b0c0e), Colour(0xff060708), Colour(0xff2d3138), Colour(0xff6b7280),
-     Colour(0xffd2d5d8), Colour(0xffa4a8ad), Colour(0xffd2d5d8), Colour(0xffc4c8cc), Colour(0xff8d9296), Colour(0xffd4d8dc)},
+    {Colour(0xff10141a), Colour(0xff1b222b), Colour(0xff2b3541), Colour(0xffe9a13b), Colour(0xffe0b26c), Colour(0xffe9eef4),
+     Colour(0xff080b0f), Colour(0xffaab4c0), Colour(0xff8793a1), Colour(0xff10141a), Colour(0xff070a0d), Colour(0xff323d4a), Colour(0xffb87a22),
+     Colour(0xffe9a13b), Colour(0xff8a5a17), Colour(0xfff0b862), Colour(0xffd8902c), Colour(0xff9a6519), Colour(0xfff3c57d)},
     {Colour(0xff2e2c72), Colour(0xff1f2950), Colour(0xff151838), Colour(0xff3c8f80), Colour(0xff62b5a4), Colour(0xffeef0f4),
      Colour(0xff12152f), Colour(0xff1c1d22), Colour(0xff1c1d22), Colour(0xffe4e6ea), Colour(0xff0b0e20), Colour(0xff1b1c21), Colour(0xff666c7c),
      Colour(0xff34363c), Colour(0xff1a1b1f), Colour(0xff5a5d64), Colour(0xff34363c), Colour(0xff08090a), Colour(0xff2a2c31)},
 };
+constexpr const char* kDisclaimer = "An unofficial emulator of the Kurzweil K2000. Not made or endorsed by Kurzweil.";
 constexpr float kPress = 8, kPressed = 80;  // from where a key was struck, downward: pressure begins, and is full
 
 const k2::ButtonName* button(const char* id) {
@@ -230,24 +230,29 @@ void Panel::paintDrawing(juce::Graphics& g) {
     g.fillRoundedRectangle(8, 8, 1184, 300, 6);
     g.setColour(skin.panel);
     g.fillRoundedRectangle(9, 9, 1182, 298, 5);
-    g.setColour(skin.line);
-    for (const auto [left, right] : kLines) {
-        juce::Path line, tab;
-        line.startNewSubPath(left + 3, kLineTop);
-        line.lineTo(right - 8, kLineTop);
-        line.quadraticTo(right, kLineTop, right, kLineTop + 8);
-        line.lineTo(right, kLineEnd);
-        g.strokePath(line, juce::PathStrokeType(1.5f));
-        tab.addQuadrilateral(left + 4, kLineTop, left + 18, kLineTop, left + 14, kLineTop + 6, left, kLineTop + 6);
-        g.fillPath(tab);
+    for (const auto& [left, top, right, end] : kSections) {
+        const Rectangle<float> section(left, top, right - left, end - top);
+        g.setColour(skin.panel.brighter(.06f));
+        g.fillRoundedRectangle(section, 8);
+        g.setColour(skin.rim.brighter(.15f));
+        g.drawRoundedRectangle(section.reduced(.5f), 8, 1);
+        g.setColour(skin.line);
+        g.fillRoundedRectangle(section.withHeight(2).reduced(12, 0), 1);
     }
+    g.setColour(skin.line);
+    g.fillRoundedRectangle(22, 17, 4, 20, 2);
     g.setColour(skin.letters);
-    letters_->draw(g, "K2000", 28, 36, 24, false);
-    letters_->draw(g, "Reborn", 92, 36, 24, false);
+    g.setFont(letters_->bold(24));
+    g.drawSingleLineText("K2000", 34, 35);
+    g.setColour(skin.line);
+    g.drawSingleLineText("UNOFFICIAL", 104, 35);
+    g.setColour(skin.second);
+    g.setFont(letters_->regular(12));
+    if (!(on_ && message_.isNotEmpty())) g.drawSingleLineText(kDisclaimer, 1178, 32, juce::Justification::right);
     if (os_.isNotEmpty()) {
         g.setColour(skin.second);
         g.setFont(letters_->regular(14));
-        g.drawSingleLineText("OS v" + os_, 172, 36);
+        g.drawSingleLineText("OS v" + os_, 226, 34);
     }
 
     g.setColour(Colour(0xff08090a));
@@ -264,7 +269,7 @@ void Panel::paintDrawing(juce::Graphics& g) {
     if (on_ && message_.isNotEmpty()) {
         g.setColour(Colour(0xffffc060));
         g.setFont(letters_->regular(14));
-        g.drawFittedText(message_, 250, 9, 920, 32, juce::Justification::centredLeft, 2);
+        g.drawFittedText(message_, 340, 9, 836, 32, juce::Justification::centredLeft, 2);
     }
 
     for (const auto& i : kItems) {
@@ -342,7 +347,7 @@ void Panel::paintDrawing(juce::Graphics& g) {
         for (int k = 36; k <= 96; ++k) {
             if (isBlack(k) != black) continue;
             const auto r = keyArea(k);
-            g.setColour(k == key_ ? Colour(0xff7fa8d8) : black ? Colour(0xff15161a) : Colour(0xfff3f1ea));
+            g.setColour(k == key_ ? Colour(0xffe9a13b) : black ? Colour(0xff15161a) : Colour(0xfff3f1ea));
             g.fillRect(r);
             if (!black) {
                 g.setColour(Colour(0xff333333));
@@ -464,7 +469,7 @@ void Panel::mouseDrag(const juce::MouseEvent& e) {
 void Panel::mouseUp(const juce::MouseEvent&) { release(); }
 
 void Panel::tell(const juce::String& text) {
-    if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "K2000 Reborn", text, {}, this);
+    if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "K2000 Unofficial", text, {}, this);
 }
 
 void Panel::choose(const juce::String& title, const juce::String& pattern, int mode, std::function<bool(const juce::Array<juce::File>&, juce::String&)> use) {
