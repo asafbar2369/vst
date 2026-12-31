@@ -98,7 +98,7 @@ audio thread wait. Whether these were the clicks that were reported can't be sai
 
 ## What would settle the rest
 
-1. ROM dumps in `roms/`: about a third of the checks start to run, with all factory programs, both operating systems and the
+1. ROM dumps in `roms/`: a third of the engine checks and two thirds of the app checks start to run, with all factory programs, both operating systems and the
    DigiTech firmware.
 2. Recordings of a K2000's separate outputs and MIX, with the program, note and velocity of each: then null tests, spectra, envelopes
    and effect responses can be made against hardware.

@@ -73,8 +73,8 @@ With NSIS installed, `tools/dist.ps1` makes the Windows installer too. GitHub bu
 
 ## Testing
 
-`k2_tests`, `k2_rt_tests` and `k2_app_tests` print how many checks passed, were skipped and failed. Without ROMs about a third
-is skipped. The 68000 is compared with the vectors of [SingleStepTests](https://github.com/SingleStepTests/m68000):
+`k2_tests`, `k2_rt_tests` and `k2_app_tests` print how many checks passed, were skipped and failed. Without ROMs a third of the engine checks and two thirds of the app checks
+are skipped. The 68000 is compared with the vectors of [SingleStepTests](https://github.com/SingleStepTests/m68000):
 
     python tools/m68k_harte/convert_singlestep.py <m68000 checkout>/v1 <folder>
     tools/m68k_harte/check.sh build/m68k_harte <folder>
