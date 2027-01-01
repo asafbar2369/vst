@@ -558,6 +558,80 @@ static void load()
     check (x == y, "two instruments side by side don't affect each other");
 }
 
+// Every oscillator of every voice at the A above middle C, heard alone in the audio.
+static void allAt440()
+{
+    section ("A = 440 Hz: five voices, both oscillators, three units, measured in the audio");
+    for (uint32_t unit : { 1u, 2u, 77u })
+    {
+        auto e = boot (unit, 1);
+        double worst = 0; int good = 0; std::string line;
+        for (int o = 0; o < 2; ++o)
+        {
+            panel (*e, { { o ? potMixOscB : potMixOscA, 0.6 }, { potOscAFreq, 0.4 }, { potOscBFreq, 0.4 } }, 2 | 8 | 64, 0, 0);
+            for (int i = 0, seen = 0; i < 40 && seen != 31; ++i)
+            {
+                e->allKeysUp(); play (*e, 0.03);
+                e->keyOn (40 + i % 7, 100); play (*e, 0.03); e->keyOff (40 + i % 7); play (*e, 0.03); // the next voice's turn
+                e->keyOn (69, 100); play (*e, 0.05);
+                const int v = newVoice (0, ctl (*e).gates & 0x1f);
+                if (v < 0 || (seen >> v) & 1) continue;
+                seen |= 1 << v;
+                const double f = audioHz (*e, 440), c = cents (f, 440);
+                worst = std::max (worst, std::fabs (c)); good += std::fabs (c) < 5;
+                char b[40]; std::snprintf (b, sizeof b, " %d%c %.2f", v + 1, 'A' + o, f); line += b;
+            }
+        }
+        note ("unit %u, voice, oscillator, Hz:%s", unit, line.c_str());
+        check (good == 10, "unit %u: %d of 10 within 5 cents, worst %.2f", unit, good, worst);
+    }
+}
+
+// Nothing may pass 0 dBFS, and the amplifier's own limit may only show where the hardware's would.
+static void outputStage()
+{
+    section ("Output level");
+    const int chord[] = { 36, 43, 48, 52, 55 };
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        double top = 0, atTop = 0, total = 0; int clipped = 0;
+        for (int k = 0; k < 6; ++k) // the loudest settings there are
+        {
+            auto e = std::make_unique<Engine>();
+            e->setUnit (1, 1); e->prepare (rate); e->loadRoms (roms.firmware()); e->board.nvram() = roms.part[3]; e->powerOn (true);
+            e->analog.setVolume (1);
+            panel (*e, { { potMixOscA, 1 }, { potMixOscB, 1 }, { potMixNoise, k & 1 }, { potFiltResonance, 0.4 * (k / 2) }, { potFiltCutoff, k > 3 ? 0.5 : 1 }, { potFiltEnvAmt, k > 3 ? 1 : 0 } }, 1 | 2 | 8 | 16 | 32 | 64, 0, 0, k == 5);
+            for (int n : chord) e->keyOn (n, 100);
+            const Buf y = play (*e, 1.5 * rate / SR);
+            double pk = 0; for (double x : y) { pk = std::max (pk, std::fabs (x)); atTop += std::fabs (x) >= 1; ++total; }
+            top = std::max (top, pk); clipped += pk * kVoltsFullScale > 12.5;
+        }
+        check (top <= 1 && atTop < 3e-3 * total, "%6.0f Hz, VOLUME 10, all sources full: highest peak %.2f dBFS; the amplifier limits in %d of 6 settings, %.0f of %.0f samples at full scale", rate, db (top), clipped, atTop, total);
+    }
+    double top = 0; int limit = 0, which = 0;
+    auto e = boot (1, 1); e->analog.setVolume (0.8);
+    for (int p = 0; p < 40; ++p)
+    {
+        e->selectProgram (p); play (*e, 0.5); for (int n : chord) e->keyOn (n, 100);
+        const Buf y = play (*e, 1.5); double pk = 0; for (double x : y) pk = std::max (pk, std::fabs (x));
+        if (pk > top) { top = pk; which = p; } limit += pk * kVoltsFullScale > 12.5;
+        e->allKeysUp(); play (*e, 0.2);
+    }
+    check (limit == 0, "VOLUME 8, five keys on each of the 40 programs: loudest %d-%d at %.1f dBFS (%.1f V), below the amplifier's limit in all", which / 8 + 1, which % 8 + 1, db (top), top * kVoltsFullScale);
+}
+
+// The filters drift with the board's temperature, the oscillators hardly do.
+static void filterDrift()
+{
+    section ("Temperature");
+    auto e = boot (1, 1, 1);
+    panel (*e, { { potFiltResonance, 1 }, { potFiltCutoff, 0.5 } }, 64, 0, 0);
+    e->keyOn (69, 100); play (*e, 0.5);
+    const auto pole = [&] (double t) { auto& v = e->analog.voices[0]; return v.vcf.poleHz (v.pin12 * 298.15 / (298.15 + t)); };
+    const double c = cents (pole (1), pole (0));
+    check (c > 0 && c < 30, "one kelvin moves a filter at %.0f Hz by %.1f cents (an oscillator: 0.4)", pole (0), c);
+}
+
 int main (int argc, char** argv)
 {
     const char* env = std::getenv ("P5_ROMS");
@@ -578,6 +652,7 @@ int main (int argc, char** argv)
     run ("tuning2", [] { tuning (2); });
     run ("tuning3", [] { tuning (77); });
     run ("pitch", concertPitch);
+    run ("a440", allAt440);
     run ("wheel", masterTuneAndWheel);
     run ("voices", voices);
     run ("programs", programs);
@@ -587,6 +662,8 @@ int main (int argc, char** argv)
     run ("service", serviceManual);
     run ("cassette", cassette);
     run ("sound", soundQuality);
+    run ("output", outputStage);
+    run ("drift", filterDrift);
     run ("rates", rates);
     run ("load", load);
     return finish();

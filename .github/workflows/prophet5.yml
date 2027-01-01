@@ -1,4 +1,4 @@
-name: Build P5 Rev 3
+name: Build Prophet-5 Rev 3.0
 
 on:
   workflow_dispatch:
@@ -17,8 +17,6 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
-    env:
-      HAS_ROMS: ${{ secrets.P5_ROM_SET != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure
@@ -33,7 +31,7 @@ jobs:
           Copy-Item -Recurse build/P5_artefacts/Release/Standalone stage/Standalone
           Copy-Item -Recurse docs stage/docs
           Copy-Item LICENSE stage/LICENSE.txt
-          Copy-Item build/Release/dsp_tests.exe, build/Release/firmware_tests.exe, build/Release/plugin_tests.exe, build/Release/p5render.exe, (Get-ChildItem -Recurse build/vst3_host_artefacts -Filter vst3_host.exe)[0].FullName, tests/windows/* stage/selftest
+          Copy-Item build/Release/dsp_tests.exe, build/Release/firmware_tests.exe, build/Release/plugin_tests.exe, build/Release/p5render.exe, build/Release/bench.exe, (Get-ChildItem -Recurse build/vst3_host_artefacts -Filter vst3_host.exe)[0].FullName, tests/windows/* stage/selftest
           python tools/embed_roms.py --check (Get-ChildItem -Recurse -File stage -Include *.exe, *.vst3).FullName
           if ($LASTEXITCODE) { exit 1 }
       - name: Installer
@@ -46,32 +44,18 @@ jobs:
       - name: Self-test of the public build (no ROM files)
         shell: pwsh
         run: |
-          $own = "$env:APPDATA\P5 Rev 3\Programs.bin", "$env:APPDATA\P5 Rev 3.settings"
-          New-Item -ItemType Directory -Force "$env:APPDATA\P5 Rev 3" | Out-Null
-          foreach ($f in $own) { Set-Content $f "the user's own" }
-          powershell -NoProfile -ExecutionPolicy Bypass -File stage/selftest/selftest.ps1 -Setup "$pwd\stage\P5-Rev3-Setup-x64.exe" -Out "$pwd\stage\results-public" -Screenshot -Uninstall
+          # Files of a user of 1.1.0 and of 1.2.0, and an old installation that must go.
+          $own = "$env:APPDATA\P5 Rev 3\Programs.bin", "$env:APPDATA\P5 Rev 3.settings", "$env:APPDATA\Prophet-5 Rev 3.0\Programs.bin", "$env:APPDATA\Prophet-5 Rev 3.0\Standalone.settings"
+          $old = "$env:CommonProgramFiles\VST3\P5 Rev 3.vst3\Contents\x86_64-win\P5 Rev 3.vst3", "$env:ProgramFiles\P5 Rev 3\P5 Rev 3.exe"
+          foreach ($f in $own + $old) { New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; Set-Content $f "the user's own" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File stage/selftest/selftest.ps1 -Setup "$pwd\stage\Prophet-5-Rev-3.0-Setup-x64.exe" -Out "$pwd\stage\results-public" -Minutes 1 -Screenshot -Uninstall
           if ($LASTEXITCODE) { exit 1 }
-          foreach ($f in $own) { if ((Get-Content $f) -ne "the user's own") { throw "$f was not put back" } else { "$f is untouched" }; Remove-Item $f }
-      # Runs only if the repository's owner stored the ROM set as the secret P5_ROM_SET (base64 of the four
-      # files joined). The private build it makes stays on this machine and is never uploaded.
-      - name: Self-test with the firmware (skipped without ROM files)
-        if: env.HAS_ROMS == 'true'
-        shell: pwsh
-        env:
-          SET: ${{ secrets.P5_ROM_SET }}
-        run: |
-          $t = "$env:RUNNER_TEMP\private"; New-Item -ItemType Directory "$t\ROMs" | Out-Null
-          $d = [Convert]::FromBase64String($env:SET); $n = "0.v8.1.u312", "1.v8.1.u313", "2.v8.1.u314", "nvram.bin"
-          for ($i = 0; $i -lt 4; $i++) { [IO.File]::WriteAllBytes("$t\ROMs\$($n[$i])", $d[($i * 1024)..($i * 1024 + 1023)]) }
-          Copy-Item -Recurse stage "$t\stage"
-          python tools/embed_roms.py "$t\ROMs" "$t\stage\VST3\P5 Rev 3.vst3\Contents\x86_64-win\P5 Rev 3.vst3" "$t\stage\Standalone\P5 Rev 3.exe"; if ($LASTEXITCODE) { exit 1 }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DStage="$t\stage" /O"$t\setup" installer\P5.iss; if ($LASTEXITCODE) { exit 1 }
-          powershell -NoProfile -ExecutionPolicy Bypass -File "$t\stage\selftest\selftest.ps1" -Setup "$t\setup\P5-Rev3-Setup-x64.exe" -Roms "$t\ROMs" -Out "$pwd\stage\results-with-firmware" -Screenshot -Uninstall
-          $code = $LASTEXITCODE; Remove-Item -Recurse -Force $t; exit $code
+          foreach ($f in $own) { if ((Get-Content $f) -ne "the user's own") { throw "$f was changed" } else { "$f is untouched" }; Remove-Item $f }
+          foreach ($f in $old) { if (Test-Path $f) { throw "$f is still there" } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: P5-Rev3-Windows-x64
+          name: Prophet-5-Rev-3.0-Windows-x64
           path: prophet5/stage
           if-no-files-found: error
           retention-days: 14

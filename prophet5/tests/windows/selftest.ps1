@@ -21,10 +21,14 @@ function Run($name, $exe, $arguments, $log) {
     if ($code -eq 0) { Note $name "PASS" $last } elseif ($code -eq 77) { Note $name "NOT RUN" "no ROM files" } else { Note $name "FAIL" "exit code $code, $last" }
 }
 
-# pluginval presses every button at random, RECORD too. Your stored presets and settings are set aside
-# and put back at the end. If a run was cut off, the next one puts them back.
-$own = "$env:APPDATA\P5 Rev 3\Programs.bin", "$env:APPDATA\P5 Rev 3.settings"
-foreach ($f in $own) { if ((Test-Path $f) -and -not (Test-Path "$f.before-test")) { Move-Item $f "$f.before-test" } }
+# pluginval presses every button at random, RECORD too. So every program started here keeps its data in
+# a folder made for this run (P5_DATA_DIR), and your own files are only read, to show that they stay
+# as they are.
+$data = Join-Path ([IO.Path]::GetTempPath()) "Prophet-5-selftest-$PID"
+New-Item -ItemType Directory -Force $data | Out-Null
+$env:P5_DATA_DIR = $data
+function Own() { Get-ChildItem "$env:APPDATA\Prophet-5 Rev 3.0", "$env:APPDATA\P5 Rev 3", "$env:APPDATA\P5 Rev 3.settings" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash) $($_.LastWriteTimeUtc.Ticks)" } }
+$before = @(Own)
 try {
 $os = Get-CimInstance Win32_OperatingSystem; $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
 "$($os.Caption) $($os.Version), $cpu" | ForEach-Object { Write-Host $_; $_ } | Out-File -Encoding ascii (Join-Path $Out "system.txt")
@@ -34,10 +38,13 @@ Run "Circuit models" "$Tests\dsp_tests.exe" "" "dsp.txt"
 Run "Firmware, tuning, voices, programs, modulation" "$Tests\firmware_tests.exe" "`"$Tests\ROMs`"" "firmware.txt"
 Run "Plugin, MIDI, state" "$Tests\plugin_tests.exe" "" "plugin.txt"
 Run "Presets from the computer keyboard" "$Tests\plugin_tests.exe" "keys" "preset-keys.txt"
+Run "Window: lettering, controls, lights" "$Tests\plugin_tests.exe" "gui" "window.txt"
+Run "Audio thread and cost of the window" "$Tests\plugin_tests.exe" "cost" "cost.txt"
+Run "Processor load" "$Tests\bench.exe" "2" "processor-load.txt"
 Run "All 40 programs" "$Tests\plugin_tests.exe" "presets" "programs.txt"
 Run "Endurance, $Minutes minutes of music" "$Tests\plugin_tests.exe" "soak $Minutes" "endurance.txt"
 
-$app = "$env:ProgramFiles\P5 Rev 3\P5 Rev 3.exe"; $vst = "$env:CommonProgramFiles\VST3\P5 Rev 3.vst3"; $dll = "$vst\Contents\x86_64-win\P5 Rev 3.vst3"
+$app = "$env:ProgramFiles\Prophet-5 Rev 3.0\Prophet-5.exe"; $vst = "$env:CommonProgramFiles\VST3\Prophet-5.vst3"; $dll = "$vst\Contents\x86_64-win\Prophet-5.vst3"
 if ($Setup) {
     $p = Start-Process $Setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
     if ($p.ExitCode -eq 0 -and (Test-Path $app) -and (Test-Path $dll)) { Note "Installer" "PASS" "VST3 and application are in place" } else { Note "Installer" "FAIL" "exit code $($p.ExitCode)" }
@@ -63,7 +70,7 @@ try {
 } catch { Note "pluginval, strictness 10" "NOT RUN" "could not be downloaded: $($_.Exception.Message)" }
 
 if (Test-Path $app) {
-    $settings = "$env:APPDATA\P5 Rev 3.settings"
+    $settings = "$data\Standalone.settings"
     $a = Start-Process $app -PassThru; Start-Sleep 10
     if ($a.HasExited) { Note "Application" "FAIL" "it ended by itself" }
     else {
@@ -77,17 +84,16 @@ if (Test-Path $app) {
         else { Note "Application" "PASS" "starts, keeps running, closes"; Run "Application runs the firmware" "$Tests\plugin_tests.exe" "appstate `"$settings`"" "application.txt" }
     }
 }
-if ($Uninstall -and (Test-Path "$env:ProgramFiles\P5 Rev 3\unins000.exe")) {
-    Start-Process "$env:ProgramFiles\P5 Rev 3\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait; Start-Sleep 3
+if ($Uninstall -and (Test-Path "$env:ProgramFiles\Prophet-5 Rev 3.0\unins000.exe")) {
+    Start-Process "$env:ProgramFiles\Prophet-5 Rev 3.0\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait; Start-Sleep 3
     if ((Test-Path $app) -or (Test-Path $dll)) { Note "Uninstaller" "FAIL" "files are left" } else { Note "Uninstaller" "PASS" "both removed" }
 }
 } finally {
-    Get-Process "P5 Rev 3" -ErrorAction SilentlyContinue | Where-Object { $a -and $_.Id -eq $a.Id } | Stop-Process
-    foreach ($f in $own) {
-        Remove-Item $f -ErrorAction SilentlyContinue
-        if (Test-Path "$f.before-test") { Move-Item "$f.before-test" $f }
-    }
-    Remove-Item -Recurse -Force $pv -ErrorAction SilentlyContinue
+    Get-Process "Prophet-5" -ErrorAction SilentlyContinue | Where-Object { $a -and $_.Id -eq $a.Id } | Stop-Process
+    Remove-Item -Recurse -Force $pv, $data -ErrorAction SilentlyContinue
+    Remove-Item Env:P5_DATA_DIR
+    $after = @(Own)
+    if (($before -join "`n") -ceq ($after -join "`n")) { Note "Your own programs and settings" "PASS" "$($before.Count) files, none changed, none added" } else { Note "Your own programs and settings" "FAIL" "something in $env:APPDATA changed" }
 }
 $results | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Out-File -Encoding ascii (Join-Path $Out "SUMMARY.txt")
 if ($results | Where-Object { $_.Result -eq "FAIL" }) { exit 1 }

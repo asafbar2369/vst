@@ -166,10 +166,10 @@ void Engine::process (float* out, int n)
             hist[histPos] = hist[histPos + taps] = y;
             if (++histPos == taps) histPos = 0;
         }
-        const float* h = hist.data() + histPos;
-        float acc = 0;
-        for (size_t t = 0; t < taps; ++t) acc += h[t] * fir[t];
-        out[i] = acc * scale;
+        const float acc = dot (hist.data() + histPos, fir.data(), taps);
+        // Only an amplifier driven hard into its limits overshoots this, by what a band limit adds to
+        // its clipped edges.
+        out[i] = std::clamp (acc * scale, -1.0f, 1.0f);
         if (cassRec && cassRecLen < cassRecCap) cassRec[cassRecLen++] = board.cassetteOut() ? 0.5f : -0.5f;
     }
 }

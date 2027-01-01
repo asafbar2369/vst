@@ -1,4 +1,4 @@
-// Loads the finished VST3 as a host does and plays it: vst3_host <P5 Rev 3.vst3>
+// Loads the finished VST3 as a host does and plays it: vst3_host <Prophet-5.vst3>
 // Needs no window. Exit code 77: the plugin has no ROM files.
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "../engine/Engine.h"

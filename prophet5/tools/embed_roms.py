@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Puts your own ROM files inside the plugin and the application, for a private build.
 
-    embed_roms.py <folder with the ROM files> <P5 Rev 3.vst3 DLL or P5 Rev 3.exe> ...
+    embed_roms.py <folder with the ROM files> <Prophet-5.vst3 DLL or Prophet-5.exe> ...
     embed_roms.py --check <program file> ...      exit code 0 if none contains ROM files
 
 The files are identified by CRC32 and SHA-1. Don't publish a program treated this way unless you

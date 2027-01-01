@@ -65,9 +65,12 @@ struct Cem3340
     bool   high = true;      // pulse comparator
     double syncAt = -1;      // time of this sample's reset (0..1), -1 none
 
+    double holdLen = 0;      // samples the reset transistor keeps the core at its floor
+    double held = 0;         // and what is left of it
+
     enum Sync { none, reverse, reset };
 
-    void edge (double u, double dSaw, double dTriSlope, double dTri, double dPulse)
+    void edge (double u, double dSaw, double dTriSlope, double dTri, double dPulse, double dSawSlope = 0)
     {
         // u: the event's time after the previous sample; buffer positions are samples n-1..n+2
         for (int i = 0; i < 4; ++i)
@@ -80,7 +83,12 @@ struct Cem3340
                 pul[i] += dPulse * r;
                 tri[i] += dTri * r;
             }
-            if (dTriSlope != 0) tri[i] += dTriSlope * Blep::ramp (x);
+            if (dTriSlope != 0 || dSawSlope != 0)
+            {
+                const double r = Blep::ramp (x);
+                tri[i] += dTriSlope * r;
+                saw[i] += dSawSlope * r;
+            }
         }
     }
 
@@ -98,9 +106,20 @@ struct Cem3340
             const bool now = phase < pw;
             if (now != high) { edge (0, 0, 0, 0, now ? 1 : -1); high = now; }
         }
+        // Most samples hold no edge, corner or reset at all.
+        const double to = phase + step;
+        if (! syncLeft && held <= 0 && to < (phase < 0.5 ? 0.5 : 1.0) && (! high || to < pw || pw >= 1))
+        {
+            phase = to;
+            saw[2] += to;
+            tri[2] += to < 0.5 ? 2 * to : 2 - 2 * to;
+            pul[2] += high ? 1 : 0;
+            sawOut = saw[0]; triOut = tri[0]; pulOut = pul[0];
+            return;
+        }
         for (int guard = 0; guard < 16; ++guard)
         {
-            const double inv = step > 0 ? 1 / step : 1e30;
+            const double inv = held <= 0 && step > 0 ? 1 / step : 1e30;
             double tNext = 1;
             int what = 0;
             const double tWrap = t + (1 - phase) * inv;
@@ -115,10 +134,11 @@ struct Cem3340
                 const double x = t + std::max (pw - phase, 0.0) * inv;
                 if (x < tNext && pw < 1) { tNext = x; what = 3; }
             }
+            if (held > 0 && t + held < tNext) { tNext = t + held; what = 5; }
             if (syncLeft && syncIn <= tNext) { tNext = std::max (syncIn, t); what = 4; }
             if (what == 0) break;
 
-            phase += (tNext - t) * step;
+            if (held > 0) held -= tNext - t; else phase += (tNext - t) * step;
             t = tNext;
             switch (what)
             {
@@ -156,16 +176,22 @@ struct Cem3340
                     else
                     {
                         phase = 0;
-                        const double level = rising ? 2 * old : 2 - 2 * old;
+                        const double level = rising ? 2 * old : 2 - 2 * old, was = held > 0 ? 0 : step;
+                        const double is = holdLen > 0 ? 0 : step;
                         const bool h = pw > 0;
-                        edge (t, -old, rising ? 0 : 4 * step, -level, h == high ? 0 : (h ? 1 : -1));
+                        held = holdLen;
+                        edge (t, -old, 2 * is - (rising ? 2 * was : -2 * was), -level, h == high ? 0 : (h ? 1 : -1), is - was);
                         high = h;
                     }
                     break;
                 }
+                case 5:
+                    held = 0;
+                    edge (t, 0, 2 * step, 0, 0, step);
+                    break;
             }
         }
-        phase += (1 - t) * step;
+        if (held > 0) held -= 1 - t; else phase += (1 - t) * step;
         if (phase >= 1) phase -= std::floor (phase);
 
         saw[2] += phase;

@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "RomLibrary.h"
 
+static constexpr const char* kFolder = "Prophet-5 Rev 3.0"; // programs, settings and ROMs
+
 juce::File RomLibrary::userFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (P5_PRODUCT);
+    // Tests point P5_DATA_DIR at a temporary folder, so that they can't touch anybody's programs.
+    static const juce::File folder = []
+    {
+        if (const auto own = juce::SystemStats::getEnvironmentVariable ("P5_DATA_DIR", {}); own.isNotEmpty()) return juce::File (own);
+        const auto data = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+        const auto now = data.getChildFile (kFolder), before = data.getChildFile ("P5 Rev 3"); // up to version 1.1.0
+        if (! now.exists() && before.isDirectory()) before.copyDirectoryTo (now);              // the old folder stays as it is
+        return now;
+    }();
+    return folder;
 }
 
 juce::Array<juce::File> RomLibrary::searchFolders()
@@ -19,9 +30,10 @@ juce::Array<juce::File> RomLibrary::searchFolders()
         a.add (contents.getChildFile ("Resources").getChildFile ("ROMs"));
         a.add (contents.getParentDirectory().getSiblingFile ("ROMs"));
     }
-    a.add (F::getSpecialLocation (F::commonApplicationDataDirectory).getChildFile (P5_PRODUCT).getChildFile ("ROMs"));
+    a.add (F::getSpecialLocation (F::commonApplicationDataDirectory).getChildFile (kFolder).getChildFile ("ROMs"));
+    a.add (F::getSpecialLocation (F::commonApplicationDataDirectory).getChildFile ("P5 Rev 3").getChildFile ("ROMs"));
     a.add (userFolder().getChildFile ("ROMs"));
-    a.add (F::getSpecialLocation (F::userDocumentsDirectory).getChildFile (P5_PRODUCT).getChildFile ("ROMs"));
+    a.add (F::getSpecialLocation (F::userDocumentsDirectory).getChildFile (kFolder).getChildFile ("ROMs"));
     return a;
 }
 

@@ -99,19 +99,20 @@ static void oscillator()
     }
     // Sync: the slave's spectrum sits on the master's harmonics.
     const double fm = onBin (523.25);
-    for (const auto type : { Cem3340::reset, Cem3340::reverse })
+    for (const auto [type, hold] : { std::pair { Cem3340::reset, 0.0 }, { Cem3340::reset, 2.6e-6 }, { Cem3340::reverse, 0.0 } })
     {
         Cem3340 m, sl; Buf y (n); double d, worst = 0;
+        sl.holdLen = hold * fs;
         for (size_t i = 0; i < n; ++i)
         {
             m.tick (fm / fs, 0.5, -1, Cem3340::none, d, d, d); sl.tick (1377.0 / fs, 0.5, m.syncAt, type, y[i], d, d);
-            if (i > 100 && type == Cem3340::reset && m.syncAt >= 0) worst = std::max (worst, std::fabs (sl.phase - m.phase / fm * 1377));
+            if (i > 100 && type == Cem3340::reset && m.syncAt >= 0) worst = std::max (worst, std::fabs (sl.phase - std::max (0.0, m.phase / fm - hold) * 1377));
         }
         Spectrum Y (y.data() + 4000, n - 4000, fs);
         double peak = 0; for (int h = 1; h < 20; ++h) peak = std::max (peak, Y.at (fm * h));
         // reversing repeats only every other master cycle
         const double a = db (Y.worstOff (type == Cem3340::reset ? fm : fm / 2, 30, 20000) / peak);
-        check (a < -80 && worst < 1e-9, "sync 523 Hz / 1377 Hz, %s: strongest component off the pattern %.0f dB", type == Cem3340::reset ? "triangle reset through pin 10 (the Rev 3.0 circuit)" : "pin 6 reversal (not used)", a);
+        check (a < -80 && worst < 1e-9, "sync 523 Hz / 1377 Hz, %s: strongest component off the pattern %.0f dB", type == Cem3340::reverse ? "pin 6 reversal (not used)" : hold > 0 ? "triangle held down for 2.6 us through pin 10 (the Rev 3.0 circuit)" : "instant reset", a);
     }
 }
 
@@ -271,8 +272,42 @@ static void decimator()
     }
 }
 
+// The five filters calculated together must be the single filter's equations and nothing else.
+// Driven hard at high resonance this circuit is chaotic: even the single filter leaves its own path
+// after a change of 1e-12 V. So every step is compared from the same state, 2 million of them.
+static void filterBank()
+{
+    section ("Filters side by side (SIMD) against the single filter");
+    const double fs = 192000; Cem3320 one[5]; Cem3320Bank bank;
+    for (int i = 0; i < 5; ++i) { one[i].cP = (146 + 2 * i) * pF; one[i].prepare (fs); one[i].reset(); bank.prepare (i, one[i]); }
+    bank.reset();
+    Cem3320 path = one[3], nudged = path; nudged.v[0] += 1e-12;
+    double worst = 0, peak = 0, apart = 0; uint32_t r = 7;
+    for (int n = 0; n < 400000; ++n)
+    {
+        double in[kLanes], vc[kLanes], cr[kLanes], y[kLanes];
+        for (int i = 0; i < 5; ++i)
+        {
+            r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+            const double t = n / fs, level = (n / 40000) % 2 ? 140e-6 : 25e-6; // also far into the limits
+            in[i] = level * (std::sin (2 * kPi * (80 + 130 * i) * t) + ((r & 1) ? 0.3 : -0.3));
+            vc[i] = 0.10 + 0.14 * std::sin (2 * kPi * (0.7 + i) * t);
+            cr[i] = i == 4 ? 0 : 30e-6 * i * (1 + std::sin (2 * kPi * 1.1 * t));
+            for (int k = 0; k < 4; ++k) { one[i].v[k] = bank.v[k][i]; one[i].f[k] = bank.f[k][i]; one[i].lnI[k] = bank.lnI[k][i]; }
+            one[i].hp = bank.hp[i]; one[i].iRes = bank.iRes[i];
+        }
+        in[5] = in[4]; vc[5] = vc[4]; cr[5] = cr[4];
+        bank.tick (in, 1e-5, vc, cr, y);
+        for (int i = 0; i < 5; ++i) { const double w = one[i].tick (in[i], 1e-5, vc[i], cr[i]); worst = std::max (worst, std::fabs (w - y[i])); peak = std::max (peak, std::fabs (w)); }
+        apart = std::max (apart, std::fabs (path.tick (in[3], 1e-5, vc[3], cr[3]) - nudged.tick (in[3], 1e-5, vc[3], cr[3])));
+    }
+    check (std::isfinite (worst) && worst < 1e-5 && peak > 3, "moving cutoff, resonance, noise and overdrive: largest difference in a step %.2g V, peak %.1f V (%.0f dB)", worst, peak, db (worst / peak + 1e-30));
+    note ("the single filter against itself nudged by 1e-12 V: up to %.1f V apart", apart);
+}
+
 int main()
 {
     math(); roms(); timer(); oscillator(); filter(); envelope(); vca(); wholeAnalog(); decimator();
+    filterBank();
     return finish();
 }

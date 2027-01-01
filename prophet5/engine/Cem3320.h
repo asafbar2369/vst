@@ -12,7 +12,7 @@
 // buffers' swing of about 12 V p-p.
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
-#include "Parts.h"
+#include "Simd.h"
 
 namespace p5 {
 
@@ -40,6 +40,29 @@ struct Cem3320
     // sIn: mixer current into pin 1. gIn: conductance to ground there. vC: pin 12. iCr: pin 9.
     // Returns U474B's output, which feeds the final VCA.
     double tick (double sIn, double gIn, double vC, double iCr);
+};
+
+// The filters of all voices, calculated side by side with exactly the equations of Cem3320::tick.
+// Chip and parts are taken from the single filters, which the voices keep for their values.
+struct Cem3320Bank
+{
+    Cem3320Bank()
+    {
+        for (auto& x : v) for (double& y : x) y = 6.9; // as in a new Cem3320
+        for (double& y : hp) y = 6.9;
+    }
+    void prepare (int lane, const Cem3320&);   // after the filter's own prepare()
+    void reset();
+    // Arrays of kLanes: mixer current, pin 12, pin 9. gIn is common. out: U474B's outputs.
+    void tick (const double* sIn, double gIn, const double* vC, const double* iCr, double* out);
+    // One call for n samples' time, for when nobody listens.
+    void setStride (int n) { if (double (n) != stride) { stride = n; first = true; } }
+
+    Cem3320 c;                                 // what all have in common
+    double hh[kLanes] {}, v[4][kLanes], f[4][kLanes] {}, lnI[4][kLanes] {}, hp[kLanes], iRes[kLanes] {}, iBefore[kLanes] {};
+    double vcf[kLanes] {}, G[kLanes] {}, d[kLanes] {};
+    double stride = 1;
+    bool first = true;
 };
 
 } // namespace p5

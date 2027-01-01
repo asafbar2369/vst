@@ -80,6 +80,7 @@ struct Voice
     double  filtEnv = 0, ampEnv = 0, resGain = 1;
     double  driftNow[2] {}, pin12 = 0;
     double  lastI[2] { 1e9, 1e9 };
+    double  volumeTrim = 1;
 };
 
 class Analog
@@ -102,6 +103,7 @@ public:
 
     // One internal sample. Returns AUDIO OUT (J1) in volts.
     double tick (const AnalogControl& c, bool a440);
+    double output (const AnalogControl& c, bool a440, double mix); // from the final VCAs on
     // Only what the firmware's auto-tune can observe: the summers settle and the oscillator routed
     // to the tuning comparator runs.
     void   tickTuning (const AnalogControl& c);
@@ -156,7 +158,9 @@ private:
 
     // Drift and circuit noise.
     Rng    rng { 1 };
-    double driftAmount = 1, boardT = 0, oscDrift[kVoices][2] {};
+    int idleCount = 0;
+    Cem3320Bank filters;    // calculates voices[].vcf together
+    double driftAmount = 1, boardT = 0, filterT = 1, oscDrift[kVoices][2] {};
     int    driftCount = 0;
     double filterNoise = 0, masterNoise = 0;
     UnitSpread unit;

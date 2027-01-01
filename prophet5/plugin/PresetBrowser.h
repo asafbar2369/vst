@@ -2,13 +2,14 @@
 // navigation: arrows move a selection, Enter loads it. Nothing changes in the instrument until then.
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
+#include "PanelArt.h"
 #include "Processor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 class PresetBrowser : public juce::Component, public juce::KeyListener
 {
 public:
-    explicit PresetBrowser (Processor& p) : proc (p)
+    PresetBrowser (Processor& p, const panel::Art& a) : proc (p), art (a)
     {
         setWantsKeyboardFocus (true);
         setTitle ("Presets");
@@ -21,6 +22,7 @@ public:
 
     void move (int step) { select ((chosen + step + 40) % 40); }
     void select (int p)  { chosen = p; moved = true; repaint(); }
+    void step (int by) { chosen = active(); move (by); loadSelected(); } // the bar's two arrows load at once
     void loadSelected()
     {
         proc.requestProgram (chosen);
@@ -63,32 +65,35 @@ public:
     void paint (juce::Graphics& g) override
     {
         using namespace juce;
-        const auto amber = Colour (0xffffb000);
+        const auto amber = Colour (0xffffb000), red = Colour (0xffd8281c), text = Colour (0xffb9bec6), dim = Colour (0xff8f959e);
         for (int p = 0; p < 40; ++p)
         {
-            const auto c = cell (p).toFloat().reduced (1.0f);
-            g.setColour (p == active() ? Colours::red.darker (0.2f) : Colours::black.withAlpha (0.25f));
-            g.fillRect (c);
-            if (p == chosen && chosen != active()) { g.setColour (amber); g.drawRect (c, 1.5f); }
-            g.setColour (p == active() ? Colours::white : p == chosen ? amber : Colours::lightgrey);
-            g.setFont (FontOptions (11.0f, p == active() || p == chosen ? Font::bold : Font::plain));
+            const auto c = cell (p).toFloat().reduced (2.0f, 1.0f);
+            const bool on = p == active(), pick = p == chosen && ! on;
+            g.setColour (on ? red : pick ? amber.withAlpha (0.14f) : Colour (0xff202327)); g.fillRoundedRectangle (c, 2.5f);
+            if (pick) { g.setColour (amber); g.drawRoundedRectangle (c.reduced (0.6f), 2.5f, 1.2f); }
+            g.setColour (on ? Colours::white : pick ? amber : text);
+            g.setFont (art.font (16));
             g.drawText (name (p), c, Justification::centred, false);
         }
-        auto side = getLocalBounds().withTrimmedLeft (5 * kCellW + 8);
-        const auto line = [&] (const String& t, float size, Colour col, int h) { g.setColour (col); g.setFont (FontOptions (size, size > 12 ? Font::bold : Font::plain)); g.drawFittedText (t, side.removeFromTop (h), Justification::centredLeft, 2, 1.0f); };
-        line ("Active", 11, Colours::lightgrey, 13);
-        line (name (active()), 20, Colours::red.brighter (0.3f), 22);
-        line ("Selected", 11, Colours::lightgrey, 13);
-        line (name (chosen), 20, chosen == active() ? Colours::lightgrey : amber, 22);
-        line (! keys ? "Click for arrow keys" : chosen == active() ? "Arrows select" : "Enter loads", 11, keys ? Colours::white : Colours::grey, 30);
+        const auto box = [&] (int x, const String& title, int p, Colour col)
+        {
+            g.setColour (dim); g.setFont (art.font (16)); g.drawText (title, x, 6, 130, 18, Justification::centredLeft, false);
+            g.setColour (col); g.setFont (Font (FontOptions (art.wide).withHeight (56))); g.drawText (name (p), x, 24, 130, 54, Justification::centredLeft, false);
+        };
+        box (kGridW + 34, "ACTIVE", active(), Colour (0xffff4332));
+        box (kGridW + 184, "SELECTED", chosen, chosen == active() ? dim : amber);
+        g.setColour (keys ? text : dim); g.setFont (art.font (17));
+        g.drawText (! keys ? "Click a program to use the arrow keys" : chosen == active() ? "Up / Down: program    Left / Right: bank" : "Enter loads the selected program    Esc cancels", kGridW + 34, 94, 330, 22, Justification::centredLeft, false);
     }
 
 private:
-    static constexpr int kCellW = 38;
+    static constexpr int kGridW = 840, kCellW = kGridW / 5;
     juce::Rectangle<int> cell (int p) const { const int h = getHeight() / 8; return { (p / 8) * kCellW, (p % 8) * h, kCellW, h }; }
     int at (juce::Point<int> q) const { for (int p = 0; p < 40; ++p) if (cell (p).contains (q)) return p; return -1; }
 
     Processor& proc;
+    const panel::Art& art;
     int chosen = 0, settle = 0, drawn = -1;
     bool moved = false, keys = false;
 public:

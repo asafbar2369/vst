@@ -1,0 +1,22 @@
+Sync reset, SD431: Q401 on pin 10 with the CEM3340's triangle as a 1 nF core buffered by a weak source
+VB saw 0 PULSE(10 0 10u 50n 50n 400u 800u)
+C4107 saw a 200p
+R4297 a b 10k
+R4296 b p9 47k
+VP9 p9 0 5
+Q401 cm b e0 QP
+VM cm 0 -5
+* pin 10: the triangle at mid height from a 1K buffer, clamped at ground by the chip
+VT t 0 0.3
+RT t e0 10k
+DC 0 e0 DI
+.model DI D(IS=1e-12 N=0.3)
+.model QP PNP(IS=5e-15 BF=250 CJE=8p CJC=6p TF=0.4n TR=50n)
+.tran 20n 40u
+.control
+run
+meas tran t1 when v(e0)=0.1 fall=1
+meas tran t2 when v(e0)=0.1 rise=1
+quit
+.endc
+.end

@@ -5,6 +5,9 @@
 #include "../plugin/Processor.h"
 #include "../plugin/RomLibrary.h"
 #include "testing.h"
+#include <atomic>
+#include <ctime>
+#include <new>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <chrono>
 #include <thread>
@@ -146,7 +149,7 @@ static void presetKeys()
         // With the focus on a knob, a button and a list the arrows still navigate and change nothing else.
         juce::MemoryBlock s0, s1; const auto values = [&] (juce::MemoryBlock& m) { m.reset(); juce::MemoryOutputStream os (m, false); x.p.params.copyState().writeToStream (os); };
         int good = 0, tried = 0;
-        for (auto* c : ed->getChildren())
+        for (auto* c : dynamic_cast<Editor&> (*ed).controls().getChildren())
         {
             const bool kind = dynamic_cast<juce::Slider*> (c) || dynamic_cast<juce::Button*> (c) || dynamic_cast<juce::ComboBox*> (c) || dynamic_cast<juce::MidiKeyboardComponent*> (c);
             if (! kind || ! c->isVisible() || c->getWidth() == 0) continue;
@@ -177,6 +180,182 @@ static int appState (const char* file)
     return 0;
 }
 
+// The drawn panel against the manual's inventory, and that nothing printed touches anything else.
+static void panelChecks()
+{
+    section ("The panel");
+    Host x; x.run (0.3);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (x.p.createEditor());
+    auto& e = dynamic_cast<Editor&> (*ed);
+    int knobs = 0, wheels = 0, switches = 0, white = 0, black = 0; Keys* keys = nullptr;
+    std::vector<std::pair<juce::String, juce::Rectangle<float>>> solid;
+    for (auto* c : e.controls().getChildren())
+    {
+        if (auto* k = dynamic_cast<Knob*> (c)) { ++knobs; solid.push_back ({ k->getTitle(), juce::Rectangle<float> (2 * 16.2f, 2 * 16.2f).withCentre ({ k->place.x, k->place.y }) }); }
+        if (dynamic_cast<Wheel*> (c)) ++wheels;
+        if (auto* s = dynamic_cast<PanelSwitch*> (c)) { ++switches; solid.push_back ({ s->getTitle(), juce::Rectangle<float> (panel::kCapW, panel::kCapH).withCentre ({ s->place.x, s->place.y }) }); }
+        if (auto* k = dynamic_cast<Keys*> (c)) keys = k;
+    }
+    for (int n = keys->getRangeStart(); n <= keys->getRangeEnd(); ++n) ++(juce::MidiMessage::isMidiNoteBlack (n) ? black : white);
+    check (knobs == 26 && switches == 37 && wheels == 2, "%d rotary knobs, %d switches, %d wheels (26, 37, 2)", knobs, switches, wheels);
+    check (white == 36 && black == 25, "%d keys: %d white, %d black", white + black, white, black);
+    solid.push_back ({ "display", panel::kDisplay });
+
+    const auto& art = e.artwork(); juce::String clash; int pairs = 0;
+    const auto hit = [&] (const juce::String& a, const juce::String& b) { clash << a << " / " << b << "; "; };
+    const auto& w = art.prints();
+    float least = 1e9f;
+    for (size_t i = 0; i < w.size(); ++i)
+    {
+        for (size_t j = i + 1; j < w.size(); ++j, ++pairs) if (w[i].ink.expanded (0.5f).intersects (w[j].ink)) hit (w[i].text, w[j].text);
+        for (const auto& s : solid) { ++pairs; if (w[i].ink.expanded (0.5f).intersects (s.second)) hit (w[i].text, s.first); }
+        for (const auto& o : art.outlines())
+        {
+            const auto& b = o.box; ++pairs;
+            const juce::Rectangle<float> edges[] = { { b.getX(), b.getY() - 0.85f, o.gapFrom - b.getX(), 1.7f }, { o.gapTo, b.getY() - 0.85f, b.getRight() - o.gapTo, 1.7f }, { b.getX(), b.getBottom() - 0.85f, b.getWidth(), 1.7f }, { b.getX() - 0.85f, b.getY(), 1.7f, b.getHeight() }, { b.getRight() - 0.85f, b.getY(), 1.7f, b.getHeight() } };
+            for (const auto& edge : edges) if (w[i].ink.expanded (0.5f).intersects (edge)) hit (w[i].text, "outline");
+        }
+        for (const auto& l : art.lines()) { ++pairs; if (w[i].ink.expanded (0.5f).intersects (juce::Rectangle<float> ({ l.x1, l.y1 }, { l.x2, l.y2 }).expanded (0.5f))) hit (w[i].text, "line"); }
+        least = std::min (least, w[i].ink.getHeight());
+    }
+    for (size_t i = 0; i < solid.size(); ++i) for (size_t j = i + 1; j < solid.size(); ++j) if (solid[i].second.intersects (solid[j].second)) hit (solid[i].first, solid[j].first);
+    check (clash.isEmpty(), "%d words and numerals, %d pairs compared: no lettering touches other lettering, a control or a line. %s", int (w.size()), pairs, clash.toRawUTF8());
+    check (least >= 5.9f, "smallest capitals or numerals %.1f units high (%.1f pixels in a 1636 pixel window)", double (least), double (least));
+
+    // Every control by mouse, and back from the host.
+    const auto mouse = [] (juce::Component& c, juce::Point<float> at, juce::ModifierKeys m, juce::Point<float> from)
+    {
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, m, 0, 0, 0, 0, 0, &c, &c, now, from, now, 1, at != from);
+    };
+    using Mod = juce::ModifierKeys;
+    int turned = 0, wheeled = 0, fine = 0, followed = 0, all = 0;
+    for (auto* c : e.controls().getChildren())
+        if (auto* k = dynamic_cast<Turner*> (c))
+        {
+            ++all;
+            juce::RangedAudioParameter* par = nullptr;
+            for (int i = 0; i < Processor::kControls; ++i) if (x.p.control (i)->getName (40) == k->getTitle()) par = x.p.control (i);
+            const auto set = [&] (float v) { par->setValueNotifyingHost (v); juce::MessageManager::getInstance()->runDispatchLoopUntil (5); };
+            const auto drag = [&] (float dy, int mods) { const juce::Point<float> a (20, 20), b (20, 20 + dy); k->mouseDown (mouse (*k, a, Mod (Mod::leftButtonModifier | mods), a)); k->mouseDrag (mouse (*k, b, Mod (Mod::leftButtonModifier | mods), a)); const float v = par->getValue(); k->mouseUp (mouse (*k, b, Mod (mods), a)); return v; };
+            set (0.5f); const float up = drag (-20, 0) - 0.5f; for (int i = 0; i < 30; ++i) if (auto* wh = dynamic_cast<Wheel*> (k)) wh->animate();
+            turned += up > 0.05f && up < 0.3f;
+            set (0.5f); const float little = drag (-20, Mod::shiftModifier) - 0.5f; for (int i = 0; i < 30; ++i) if (auto* wh = dynamic_cast<Wheel*> (k)) wh->animate();
+            fine += std::fabs (little * 10 - up) < 0.01f;
+            set (0.5f); k->mouseWheelMove (mouse (*k, { 20, 20 }, Mod(), { 20, 20 }), { 0, -0.2f, false, false, false });
+            wheeled += std::fabs (par->getValue() - 0.48f) < 0.002f;
+            set (0.25f); followed += std::fabs (k->valueToProportionOfLength (k->getValue()) - 0.25) < 1e-3;
+            par->setValueNotifyingHost (par->getDefaultValue());
+        }
+    check (all == 28 && turned == 28 && wheeled == 28 && fine == 28 && followed == 28, "of %d knobs and wheels: %d turn by mouse, %d by the mouse wheel, %d ten times finer with Shift, %d follow the host", all, turned, wheeled, fine, followed);
+    auto* bend = x.p.control (Processor::kPitch);
+    for (auto* c : e.controls().getChildren())
+        if (auto* wh = dynamic_cast<Wheel*> (c); wh != nullptr && wh->getTitle() == bend->getName (40))
+        {
+            wh->mouseDown (mouse (*wh, { 10, 60 }, Mod (Mod::leftButtonModifier), { 10, 60 })); wh->mouseDrag (mouse (*wh, { 10, 20 }, Mod (Mod::leftButtonModifier), { 10, 60 }));
+            const float held = bend->getValue(); wh->mouseUp (mouse (*wh, { 10, 20 }, Mod(), { 10, 60 }));
+            int frames = 0; while (wh->isReturning() && frames < 100) { wh->animate(); ++frames; }
+            check (held > 0.8f && std::fabs (bend->getValue() - 0.5f) < 1e-6f && frames < 15, "the pitch wheel springs back to the exact middle in %d frames of 1/60 s", frames);
+        }
+    int lit = 0; for (const auto& b : kButtons) lit += b.led >= 0;
+    check (lit == 36, "%d switches have a light (BANK SELECT has none on the hardware)", lit);
+    if (! x.p.running()) { std::printf ("  the buttons' effect needs the firmware: NOT RUN\n"); return; }
+    // Each button through the window: press it, and see the scanned matrix act on its own light.
+    int acted = 0, tried = 0; juce::String bad;
+    for (auto* c : e.controls().getChildren())
+        if (auto* s = dynamic_cast<PanelSwitch*> (c))
+        {
+            const juce::String id (s->place.id);
+            if (id.contains ("Cass") || id == "swTune" || id == "swRecord" || id.startsWith ("swPs") || id == "swBank" || id == "swPreset") continue;
+            int led = -1; for (const auto& b : kButtons) if (id == b.id) led = b.led;
+            ++tried; x.run (0.1); const bool was = x.p.light (led) > 0.03f;
+            s->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (40); x.run (0.05); juce::MessageManager::getInstance()->runDispatchLoopUntil (160); x.run (0.25);
+            if ((x.p.light (led) > 0.03f) != was) ++acted; else bad << id << " ";
+        }
+    check (acted == tried, "%d of %d panel switches toggle their light through the firmware %s", acted, tried, bad.toRawUTF8());
+}
+
+// Pictures of the window as it is drawn on screens of different density.
+static void shots (const juce::File& dir)
+{
+    dir.createDirectory();
+    Host x; x.run (0.5);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (x.p.createEditor());
+    auto& e = dynamic_cast<Editor&> (*ed);
+    const auto settle = [&] (double s) { for (double t = 0; t < s; t += 0.05) { x.run (0.05); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); } };
+    const auto save = [&] (const char* name, double zoom, float density, bool browser)
+    {
+        e.showBrowser (browser); e.setZoom (zoom); settle (0.3);
+        const auto im = e.createComponentSnapshot (e.getLocalBounds(), false, density);
+        juce::FileOutputStream os (dir.getChildFile (name)); os.setPosition (0); os.truncate();
+        juce::PNGImageFormat().writeImageToStream (im, os);
+        std::printf ("  %s %d x %d\n", name, im.getWidth(), im.getHeight());
+    };
+    if (x.p.running())
+    {
+        x.run (0.3, { M::programChange (1, 10) }); settle (0.6);
+        x.run (0.2, { M::noteOn (1, 48, 1.0f), M::noteOn (1, 55, 1.0f), M::noteOn (1, 64, 1.0f), M::noteOn (1, 70, 1.0f) });
+        e.presetBrowser().select (21);
+    }
+    save ("window-1636.png", 1, 1, true);
+    save ("window-1080p.png", 1900.0 / Editor::kStageW, 1, false);
+    save ("window-small-1309.png", 0.8, 1, true);
+    save ("window-4k.png", 1920.0 / Editor::kStageW, 2, false);
+    save ("window-4k-browser.png", 1920.0 / Editor::kStageW, 2, true);
+    // The instrument alone, 3840 pixels wide.
+    const float s = 3840.0f / panel::kWidth;
+    juce::Image master (juce::Image::RGB, 3840, juce::roundToInt (panel::kHeight * s), true);
+    { juce::Graphics g (master); g.addTransform (juce::AffineTransform::scale (s)); e.artwork().paint (g); }
+    juce::FileOutputStream os (dir.getChildFile ("panel-master-4k.png")); os.setPosition (0); os.truncate();
+    juce::PNGImageFormat().writeImageToStream (master, os);
+}
+
+// What the audio thread must not do, and what the window costs.
+static thread_local bool countNews = false;
+static std::atomic<int> news { 0 };
+void* operator new (std::size_t n) { if (countNews) ++news; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
+void* operator new[] (std::size_t n) { return operator new (n); }
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete[] (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
+
+static void cost()
+{
+    section ("The audio thread, and what the window costs");
+    Processor p;
+    if (! p.running()) { std::printf ("NOT RUN: no ROM files\n"); std::exit (77); }
+    const int block = 128;
+    p.setPlayConfigDetails (0, 2, 48000, block); p.prepareToPlay (48000, block);
+    juce::AudioBuffer<float> b (2, block);
+    juce::MidiBuffer midi; midi.ensureSize (4096);
+    const auto go = [&] (int n) { for (int i = 0; i < n; ++i) { b.clear(); p.processBlock (b, midi); midi.clear(); } };
+    go (400);
+    news = 0;
+    for (int i = 0; i < 1500; ++i)
+    {
+        if (i % 50 == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 40 + i / 50, 1.0f), 5);
+        if (i % 50 == 30) midi.addEvent (juce::MidiMessage::noteOff (1, 40 + i / 50), 9);
+        if (i % 7 == 0) midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, i % 128), 11);
+        if (i % 300 == 299) midi.addEvent (juce::MidiMessage::programChange (1, i / 300), 0);
+        countNews = true; p.processBlock (b, midi); countNews = false;
+        midi.clear();
+    }
+    check (news == 0, "4 s of notes, wheel and program changes: %d memory allocations in processBlock", news.load());
+
+    const auto load = [&] (int ms) { const auto c = std::clock(); const auto t = juce::Time::getMillisecondCounterHiRes(); juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); return 100.0 * double (std::clock() - c) / CLOCKS_PER_SEC / ((juce::Time::getMillisecondCounterHiRes() - t) / 1000); };
+    const double closed = load (1500);
+    double open = 0;
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());
+        e->addToDesktop (juce::ComponentPeer::windowHasTitleBar); e->setVisible (true);
+        load (1500);
+        open = load (3000);
+    }
+    const double after = load (1500);
+    check (open - closed < 4 && after - closed < 0.5, "window open and at rest: %.1f %% of a core more than closed; closed again: %.1f %% more (the empty message loop itself: %.1f %%)", open - closed, after - closed, closed);
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -184,6 +363,9 @@ int main (int argc, char** argv)
     {
         if (juce::String (argv[1]) == "appstate" && argc > 2) return appState (argv[2]);
         if (juce::String (argv[1]) == "keys") { presetKeys(); return finish(); }
+        if (juce::String (argv[1]) == "cost") { cost(); return finish(); }
+        if (juce::String (argv[1]) == "gui") { panelChecks(); return finish(); }
+        if (juce::String (argv[1]) == "shots" && argc > 2) { shots (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); return 0; }
         { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } }
         if (juce::String (argv[1]) == "presets") presets(); else soak (argc > 2 ? std::atof (argv[2]) : 10);
         return finish();

@@ -123,4 +123,116 @@ double Cem3320::tick (double sIn, double gIn, double vC, double iCr)
     return out;
 }
 
+// --------------------------------------------------------------------------------- all voices at once
+
+static Vec knee (const Vec& x, double lo, double hi, double k, Vec& slope)
+{
+    const Vec above = Vec (hi - k) < x, below = x < Vec (lo + k);
+    slope = Vec (1.0);
+    Vec y = x;
+    if (any (above)) { const Vec e = vexp ((Vec (hi - k) - x) * Vec (1 / k)); slope = select (above, e, slope); y = select (above, Vec (hi) - Vec (k) * e, y); }
+    if (any (below)) { const Vec e = vexp ((x - Vec (lo + k)) * Vec (1 / k)); slope = select (below, e, slope); y = select (below, Vec (lo) + Vec (k) * e, y); }
+    return y;
+}
+
+void Cem3320Bank::prepare (int lane, const Cem3320& one)
+{
+    c = one;
+    for (int i = lane; i < kLanes; ++i) hh[i] = one.h * 0.5; // the spare lane follows the last voice
+    first = true;
+}
+
+void Cem3320Bank::reset()
+{
+    c.reset();
+    for (int i = 0; i < kLanes; ++i)
+    {
+        for (int k = 0; k < 4; ++k) { v[k][i] = c.v[k]; f[k][i] = 0; lnI[k][i] = 0; }
+        hp[i] = c.hp; iRes[i] = iBefore[i] = 0;
+    }
+    first = true;
+}
+
+void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12, const double* pin9, double* output)
+{
+    const double rF1 = 1 / c.rF, rC1 = 1 / c.rC, rB1 = 1 / c.rB, rOut1 = 1 / c.rOut;
+    const Vec HH = Vec::load (hh) * Vec (stride), zero (0.0), one (1.0);
+    bool moved = first;
+    for (int i = 0; i < kLanes; ++i) moved |= pin12[i] != vcf[i];
+    if (moved)
+    {
+        first = false;
+        std::copy (pin12, pin12 + kLanes, vcf);
+        const Vec g = Vec (c.aIO) * vexp (vmin (vmax (Vec::load (pin12) * Vec (-1 / kVT), Vec (-40.0)), Vec (15.0)));
+        const Vec r = g * Vec (1 / c.gMax), r2 = r * r;
+        const Vec gg = g / vsqrt (vsqrt (one + r2 * r2));
+        gg.store (G);
+        (one / (one + HH * gg * Vec (c.gF))).store (d);
+    }
+    const Vec GG = Vec::load (G), D = Vec::load (d), s = Vec::load (sInput), cr = Vec::load (pin9);
+    const Vec hG = HH * GG, bC = zero - hG * D * Vec (rC1), kQ (c.iRef + c.vQ * rOut1), HP = Vec::load (hp);
+
+    Vec vn[4], alpha[4], V[4], F[4];
+    for (int k = 0; k < 4; ++k)
+    {
+        V[k] = Vec::load (v[k]); F[k] = Vec::load (f[k]);
+        vn[k] = Vec (c.vDiode) + Vec (kVT) * Vec::load (lnI[k]);
+        Vec q = kQ + vn[k] * Vec (rF1);
+        q = k == 0 ? q + Vec (gInput) * vn[0] - s : q + vn[k] * Vec (rC1 + rB1) - Vec (kVminus * rB1);
+        alpha[k] = (V[k] + HH * F[k] + hG * q) * D;
+    }
+    const Vec b0 = zero - hG * D;
+    Vec A = alpha[0], B = b0;
+    for (int k = 1; k < 4; ++k) { A = alpha[k] + bC * A; B = B * bC; }
+
+    Vec I = zero;
+    const Vec sounding = zero < cr;
+    if (any (sounding))
+    {
+        const Vec gain (c.gainOut), div (c.resDiv);
+        // Newton's method from a straight line through the last two samples. Near the solution each
+        // step squares the error, so after one of 1e-8 A or less nothing above 1e-13 A is left.
+        const Vec last = Vec::load (iRes);
+        I = (last + last - Vec::load (iBefore)) & sounding;
+        for (int it = 0; it < 8; ++it)
+        {
+            Vec slope;
+            const Vec u = knee (gain * (A + B * I - HP), -c.satOut, c.satOut, 0.5, slope);
+            const Vec t = vtanh (div * u);
+            const Vec step = (I + cr * t) / (one + cr * (one - t * t) * div * slope * gain * B);
+            I = I - step;
+            if (! any (Vec (1e-8) < vabs (step))) break;
+        }
+    }
+    std::copy (iRes, iRes + kLanes, iBefore);
+    I.store (iRes);
+
+    Vec u = I;
+    for (int k = 0; k < 4; ++k)
+    {
+        const Vec x0 = alpha[k] + (k == 0 ? b0 : bC) * u;
+        Vec iIn = (x0 - vn[k]) * Vec (rF1) + (x0 - Vec (c.vQ)) * Vec (rOut1);
+        iIn = k == 0 ? iIn + s - Vec (gInput) * vn[0] + u : iIn + (u - vn[k]) * Vec (rC1) + (Vec (kVminus) - vn[k]) * Vec (rB1);
+        Vec cell = GG * (Vec (c.iRef) - iIn), x = x0;
+        const Vec off = iIn < zero;
+        if (any (off))
+        {
+            const Vec full = GG * Vec (c.iRef);
+            cell = select (off, full, cell);
+            x = select (off, V[k] + HH * (F[k] + full), x);
+            iIn = select (off, zero, iIn);
+        }
+        Vec slope;
+        x = knee (x, c.vLo, c.vHi, 0.3, slope);
+        x.store (v[k]);
+        (cell * slope).store (f[k]);
+        vlog (vmax (iIn, Vec (1e-10)) * Vec (1 / c.iRef)).store (lnI[k]);
+        u = x;
+    }
+    const Vec h2 = HP + Vec (c.kHp * stride) * (u - HP);
+    h2.store (hp);
+    Vec slope;
+    knee (Vec (c.gainOut) * (u - h2), -c.satOut, c.satOut, 0.5, slope).store (output);
+}
+
 } // namespace p5

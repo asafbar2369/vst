@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(P5Rev3 VERSION 1.1.0 LANGUAGES C CXX)
+project(P5Rev3 VERSION 1.2.0 LANGUAGES C CXX)
 
 option(P5_BUILD_PLUGIN "Build the VST3 and the standalone application (needs JUCE)" ON)
 option(P5_BUILD_TESTS "Build the test programs" ON)
 set(P5_JUCE_DIR "" CACHE PATH "A local JUCE 9.0.4 checkout; fetched from GitHub when empty")
-set(P5_PRODUCT "P5 Rev 3")
+set(P5_PRODUCT "Prophet-5")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,25 +55,34 @@ if(P5_BUILD_PLUGIN)
         PLUGIN_MANUFACTURER_CODE InAR
         PLUGIN_CODE P5r3
         PRODUCT_NAME "${P5_PRODUCT}"
-        DESCRIPTION "Hardware emulation of a five-voice 1980 analog synthesizer, running its original firmware"
+        DESCRIPTION "Prophet-5 Rev 3.0 hardware emulation, running the original firmware"
         IS_SYNTH TRUE
         NEEDS_MIDI_INPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE
         FORMATS VST3 Standalone
         VST3_CATEGORIES Instrument Synth)
-    target_sources(P5 PRIVATE plugin/Processor.cpp plugin/Editor.cpp plugin/RomLibrary.cpp)
+    juce_add_binary_data(P5Assets HEADER_NAME P5Assets.h NAMESPACE P5Assets SOURCES
+        assets/P5PanelWide.ttf assets/P5PanelNarrow.ttf assets/UncialAntiqua.ttf assets/walnut.jpg)
+    target_sources(P5 PRIVATE plugin/Processor.cpp plugin/Editor.cpp plugin/PanelArt.cpp plugin/RomLibrary.cpp)
     target_compile_definitions(P5 PUBLIC
         P5_PRODUCT="${P5_PRODUCT}"
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0 JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_ASIO=1 JUCE_WASAPI=1 JUCE_DIRECTSOUND=1)
-    target_link_libraries(P5 PRIVATE p5engine juce::juce_audio_utils
+    target_link_libraries(P5 PRIVATE P5Assets p5engine juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    target_sources(P5_Standalone PRIVATE plugin/Standalone.cpp)
+    target_compile_definitions(P5_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
 
     if(P5_BUILD_TESTS)
         add_executable(plugin_tests tests/plugin_tests.cpp)
         target_link_libraries(plugin_tests PRIVATE P5 p5engine juce::juce_audio_utils)
         target_include_directories(plugin_tests PRIVATE $<TARGET_PROPERTY:P5,INCLUDE_DIRECTORIES>)
         target_compile_definitions(plugin_tests PRIVATE $<TARGET_PROPERTY:P5,COMPILE_DEFINITIONS>)
+        add_executable(bench tests/bench.cpp)
+        target_link_libraries(bench PRIVATE P5 p5engine juce::juce_audio_utils)
+        target_include_directories(bench PRIVATE $<TARGET_PROPERTY:P5,INCLUDE_DIRECTORIES>)
+        target_compile_definitions(bench PRIVATE $<TARGET_PROPERTY:P5,COMPILE_DEFINITIONS>)
         juce_add_console_app(vst3_host PRODUCT_NAME vst3_host)
         target_sources(vst3_host PRIVATE tests/vst3_host.cpp)
         target_link_libraries(vst3_host PRIVATE p5engine juce::juce_audio_processors juce::juce_dsp juce::juce_recommended_config_flags)

@@ -133,8 +133,16 @@ void Analog::setUnit (const UnitSpread& u)
                        - kVT * std::log (p.filtCp / (150 * pF)) + p.filtOffset;
         v.resGain = p.resGain;
         v.vcf.prepare (fs);
+        filters.prepare (i, v.vcf);
+        // B's saw falls 10 V and C4107 pulls Q401's base from pin 9's 5 V to -5 V behind R4297. The
+        // transistor holds A's core down until that current has decayed to what R4296 47K supplies.
+        v.osc[0].holdLen = 200 * pF * 10 * K * std::log ((4.4 / (10 * K)) / (5.6 / (47 * K))) * fs;
         v.lastI[0] = v.lastI[1] = 1e9;
     }
+    // Service procedure 4-22: with oscillator A alone, the louder voices are turned down to the softest.
+    double softest = 1e9;
+    for (const auto& v : voices) softest = std::min (softest, v.mixGain[0]);
+    for (auto& v : voices) v.volumeTrim = softest / v.mixGain[0];
     cvDirty = true;
 }
 
@@ -183,6 +191,7 @@ void Analog::setNoiseSeed (uint64_t seed)
         for (auto& o : v.osc) { o.phase = rng.uni(); o.high = true; }
     lfoPhase = rng.uni();
     boardT = 0;
+    filterT = 1;
     for (auto& d : oscDrift) for (auto& x : d) x = 0;
 }
 
@@ -199,6 +208,7 @@ void Analog::reset()
         for (auto& o : v.osc)
             for (int i = 0; i < 4; ++i) o.saw[i] = o.tri[i] = o.pul[i] = 0;
     }
+    filters.reset();
     for (Lag* l : { &modNoiseLag, &pitchLag, &sumALag, &sumBLag, &filtSumLag, &noiseHp, &a440Lag, &shelfLag, &outHp }) l->y = 0;
     glide = 0;
     wmod = 0;
@@ -337,6 +347,9 @@ void Analog::commonControls (const AnalogControl& c, bool full)
         const double k = 4096 * dtS / 600, n = std::sqrt (2 * k);
         boardT += -boardT * k + n * rng.gauss();
         for (auto& v : oscDrift) for (auto& x : v) x += -x * k + n * rng.gauss();
+        // "There is also no temperature compensation" (service manual, 4-20): the CEM3320's cutoff
+        // follows exp (-V / V_T), and V_T the absolute temperature. 13 cents per kelvin at 1 kHz.
+        filterT = 298.15 / (298.15 + driftAmount * boardT);
     }
 
     // Glide, U381A: an OTA charging C376. sinh(dv / 2V_T) decays exponentially, so this is exact.
@@ -359,13 +372,16 @@ void Analog::commonControls (const AnalogControl& c, bool full)
     {
         lfoPhase += lfoFreq * dtS;
         if (lfoPhase >= 1) lfoPhase -= std::floor (lfoPhase);
-        const double t = lfoPhase < 0.5 ? 2 * lfoPhase : 2 - 2 * lfoPhase;
-        const double lfo = lSaw * lfoPhase + (lfoPhase < 0.5 ? lSqr : 0) + lTri * (lfoTriScale * t + lfoTriOffset);
-        // U374B: 0 / -15 V noise through R395 47K and R394 300K into R393 100K, clipped at 13 V,
-        // centred by its trimmer, low-passed by C372.
-        constexpr double nMin = -5.0, nMax = 13.0;
-        const double n = modNoiseLag ((modNoise.tick() - 0.5) * (nMax - nMin));
-        w = i2vWheel * (ota (iLfoVca, lfo) + ota (iModNoiseVca, n * divider (20 * K, 330.0)));
+        if (i2vWheel > 0) // with the wheel down nothing of this arrives
+        {
+            const double t = lfoPhase < 0.5 ? 2 * lfoPhase : 2 - 2 * lfoPhase;
+            const double lfo = lSaw * lfoPhase + (lfoPhase < 0.5 ? lSqr : 0) + lTri * (lfoTriScale * t + lfoTriOffset);
+            // U374B: 0 / -15 V noise through R395 47K and R394 300K into R393 100K, clipped at 13 V,
+            // centred by its trimmer, low-passed by C372.
+            constexpr double nMin = -5.0, nMax = 13.0;
+            const double n = modNoiseLag ((modNoise.tick() - 0.5) * (nMax - nMin));
+            w = i2vWheel * (ota (iLfoVca, lfo) + ota (iModNoiseVca, n * divider (20 * K, 330.0)));
+        }
     }
     wmod = w;
 
@@ -428,32 +444,45 @@ void Analog::tickTuning (const AnalogControl& c)
     osc.phase = before + step >= 1 ? before + step - 1 : before + step;
 }
 
+// U481, the output amplifier: a follower on +-15 V that swings 26 V peak to peak into R4544's 1K
+// (NE5534 data sheet, typical; 24 V at least). Reached with VOLUME near 10 and loud chords.
+static double ne5534 (double v)
+{
+    constexpr double top = 13, knee = 0.5;
+    const double a = std::fabs (v);
+    return a < top - knee ? v : std::copysign (top - knee * std::exp (-(a - (top - knee)) / knee), v);
+}
+
 double Analog::tick (const AnalogControl& c, bool a440)
 {
     edgeCount = 0;
     commonControls (c, true);
 
     // White noise, U430B: far into the OTA's limits, 10K load.
-    const double nRaw = (0.5 - audioNoise.tick()) * 15;
-    const double nAc = nRaw - noiseHp (nRaw);
-    const double noiseV = iMixNoise > 0 ? 10 * K * ota (iMixNoise, nAc * divider (200 * K, 10 * K)) : 0;
+    double noiseV = 0;
+    if (iMixNoise > 0)
+    {
+        const double nRaw = (0.5 - audioNoise.tick()) * 15;
+        noiseV = 10 * K * ota (iMixNoise, (nRaw - noiseHp (nRaw)) * divider (200 * K, 10 * K));
+    }
 
     const bool pF = c.prog1 & 1, pP = c.prog1 & 2, pC = c.prog1 & 4;
     const bool sync = c.prog0 & 4;
     const double nIn = noiseV / kR4367;
 
-    double mix = 0;
+    // Per voice for the parts worked out together; the spare lane repeats the last voice.
+    double oscA[kLanes] {}, oscB[kLanes] {}, in[kLanes], pin12[kLanes], iCr[kLanes], ae[kLanes], y[kLanes];
     for (int i = 0; i < kVoices; ++i)
     {
         auto& v = voices[i];
         const double fe = v.filtEnv = v.filtEg.tick();
-        const double ae = v.ampEnv = v.ampEg.tick();
+        ae[i] = v.ampEnv = v.ampEg.tick();
 
         oscFreqs (v, i, c, pF ? v.pmod / (301 * K) : 0); // R4357
 
         // Oscillator B first: the fall of its saw goes through U446C, C4107 200 pF and R4297 10K to
         // Q401, which pulls A's triangle (pin 10) to ground and restarts it. Pin 6, the chip's own hard
-        // sync that only reverses the triangle, is not connected (SD431).
+        // sync that only reverses the triangle, is not connected (SD431). It stays down for 2.6 us.
         const double stepB = std::min (v.freq[1] * dtS, 0.49), stepA = std::min (v.freq[0] * dtS, 0.49);
         const double beforeA = v.osc[0].phase, beforeB = v.osc[1].phase;
         double sB, tB, pB, sA, tA, pA;
@@ -476,11 +505,10 @@ double Analog::tick (const AnalogControl& c, bool a440)
         v.pmod = pm * 30 * K;
 
         // Mixer OTAs U464A and U464B: their output currents and the noise meet at U469 pin 1.
-        double in = nIn;
-        if (iMix[0] > 0) in += ota (iMix[0] * v.mixGain[0], aSaw * sA - aPul * pA);
-        if (iMix[1] > 0) in += ota (iMix[1] * v.mixGain[1], bSaw * sB - bPul * pB - bTri * tV);
+        oscA[i] = aSaw * sA - aPul * pA;
+        oscB[i] = bSaw * sB - bPul * pB - bTri * tV;
         prngState ^= prngState << 13; prngState ^= prngState >> 17; prngState ^= prngState << 5;
-        in += filterNoise * 1.732 * (double (prngState) * (2.0 / 4294967296.0) - 1);
+        in[i] = nIn + filterNoise * 1.732 * (double (prngState) * (2.0 / 4294967296.0) - 1);
 
         // Cutoff: U433B sums and inverts, R4458/R4459 and FILT OFFSET set pin 12.
         const double iCut = (filtSum + c.cv[size_t (cvFilt1 + i)]) / (100 * K)
@@ -488,14 +516,43 @@ double Analog::tick (const AnalogControl& c, bool a440)
                           + (pC ? v.pmod / (54.9 * K) : 0);          // R4181
         v.pin12 = v.cutoffLag (-std::clamp (iCut * v.cutoffGain, -13.5, 13.5)) * v.cutoffScale + v.cutoffOffset;
 
-        const double f = v.vcf.tick (in, 1 / kR4367, v.pin12, iRes * v.resGain);
-
-        // Final VCA U477A, its current from Q410 through R4496 3.3K.
-        const double iAmp = vcaCurrent (ae);
-        v.vca = iAmp > 0 ? v.finalVca (iAmp, f) : 0;
-        mix += v.vca;
+        pin12[i] = v.pin12 * filterT;
+        iCr[i] = iRes * v.resGain;
     }
+    // With every final VCA shut off nothing of the filters is heard. They keep running, at a quarter of
+    // the rate, so that a new note finds them in a live state and not in a stale one.
+    bool shut = true;
+    for (int i = 0; i < kVoices; ++i) shut &= ! (vcaCurrent (ae[i]) > 0) && ! voices[i].ampEg.gate;
+    idleCount = shut ? idleCount + 1 : 0;
+    const bool rest = idleCount > 64;
+    filters.setStride (rest ? 4 : 1);
+    if (rest && (idleCount & 3)) return output (c, a440, 0);
 
+    for (const int o : { 0, 1 })
+        if (iMix[o] > 0)
+        {
+            double t[kLanes];
+            vtanh (Vec::load (o ? oscB : oscA) * Vec (1 / (2 * kVT))).store (t);
+            for (int i = 0; i < kVoices; ++i) in[i] += kCa3280Iout * iMix[o] * voices[i].mixGain[o] * t[i];
+        }
+    for (int i = kVoices; i < kLanes; ++i) { in[i] = in[kVoices - 1]; pin12[i] = pin12[kVoices - 1]; iCr[i] = iCr[kVoices - 1]; }
+    filters.tick (in, 1 / kR4367, pin12, iCr, y);
+
+    double mix = 0;
+    for (int i = 0; i < kVoices; ++i)
+    {
+        auto& v = voices[i];
+        v.vcf.out = y[i];
+        // Final VCA U477A, its current from Q410 through R4496 3.3K.
+        const double iAmp = vcaCurrent (ae[i]);
+        v.vca = iAmp > 0 ? v.finalVca (iAmp, y[i]) : 0;
+        mix += v.vca * v.volumeTrim;
+    }
+    return output (c, a440, mix);
+}
+
+double Analog::output (const AnalogControl& c, bool a440, double mix)
+{
     // U480B and the output amplifier.
     const double tone = a440Lag ((c.a440 && a440) ? kV5 : 0) * a440Gain;
     const double vs = mix * voiceGain;
@@ -505,7 +562,7 @@ double Analog::tick (const AnalogControl& c, bool a440)
     // voices closed. 4 q I over half the sample rate.
     const double hiss = iMaster > 0 ? masterNoise * std::sqrt (iMaster) * 1.732 * rng.bi() : 0;
     const double o = par (20 * K, 100 * K) * (masterVca (iMaster, sum) + hiss); // R4562, R4543 behind C4189
-    return o - outHp (o);
+    return ne5534 (o - outHp (o));
 }
 
 } // namespace p5
