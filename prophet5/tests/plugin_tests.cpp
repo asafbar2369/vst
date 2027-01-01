@@ -47,14 +47,17 @@ static void presets()
         shown += h.p.shownProgram() == p;
         const auto a = h.run (2, { M::noteOn (1, 48, 1.0f), M::noteOn (1, 55, 1.0f), M::noteOn (1, 60, 1.0f), M::noteOn (1, 64, 1.0f), M::noteOn (1, 67, 1.0f) });
         h.run (4, { M::allNotesOff (1) });
+        juce::MemoryBlock m; h.p.getStateInformation (m);
+        const auto state = juce::ValueTree::readFromData (m.getData(), m.getSize());
+        p5::Engine::Saved s; std::memcpy (&s, state["machine"].getBinaryData()->getData(), sizeof s);
         const double tail = level (h.run (0.2)), peak = double (a.getMagnitude (0, a.getNumSamples()));
         finite += std::isfinite (peak) && std::isfinite (level (a));
-        sounding += level (a) > 1e-3; quiet += tail < level (a);
+        sounding += level (a) > 1e-3; quiet += (s.board.control.gates & 0x1f) == 0;
         std::printf ("  %d-%d      %7.1f   %7.1f   %7.1f\n", p / 8 + 1, p % 8 + 1, db (peak), db (level (a)), db (tail + 1e-9));
     }
     check (shown == 40, "%d of 40 are recalled and shown", shown);
     check (sounding == 40 && finite == 40, "%d of 40 sound, %d finite", sounding, finite);
-    check (quiet == 40, "%d of 40 fall after key-up", quiet);
+    check (quiet == 40, "%d of 40 close all five voice gates at key-up (RELEASE 10 then rings for more than 20 s, as on the hardware)", quiet);
 }
 
 // Dense random playing with everything moving, for the given time of music.
@@ -98,6 +101,68 @@ static void soak (double minutes)
     check (level (h.run (0.5, { M::noteOn (1, 57, 1.0f) })) > 1e-3, "and still plays");
 }
 
+// The window with real key dispatch. Needs a display; Wine can't show the window.
+static void presetKeys()
+{
+    section ("Presets from the computer keyboard");
+    {
+        using K = juce::KeyPress;
+        Host x; x.run (0.3);
+        const bool full = x.p.running();
+        if (! full) std::printf ("  no ROM files: selecting and passing keys on is tested, loading is NOT RUN\n");
+        std::unique_ptr<juce::AudioProcessorEditor> ed (x.p.createEditor());
+        auto& b = dynamic_cast<Editor&> (*ed).presetBrowser();
+        b.testing = true;
+        juce::DocumentWindow win ("host", juce::Colours::black, 0);
+        win.setUsingNativeTitleBar (true); win.setContentNonOwned (ed.get(), true); win.setVisible (true);
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        wait (300);
+        check (! b.hasKeyboardFocus (true), "opening the window in a host doesn't take the keyboard focus");
+        b.grabKeyboardFocus(); wait (200);
+        auto* peer = ed->getPeer();
+        const auto key = [&] (int code, juce::ModifierKeys m = {}) { return peer->handleKeyPress (K (code, m, 0)); };
+        const auto now = [&] { return (PresetBrowser::name (b.selected()) + " selected, " + PresetBrowser::name (b.active()) + " active"); };
+        bool used = key (K::downKey) && key (K::downKey);
+        check (used && b.selected() == 2 && b.active() == 0, "Down, Down: %s", now().toRawUTF8());
+        used = key (K::upKey);
+        check (used && b.selected() == 1, "Up: %s", now().toRawUTF8());
+        used = key (K::rightKey) && key (K::rightKey) && key (K::leftKey);
+        check (used && b.selected() == 9, "Right, Right, Left: %s", now().toRawUTF8());
+        x.run (0.6); wait (200);
+        check (x.p.shownProgram() == 0 && b.selected() == 9, "nothing is loaded before Enter");
+        used = key (K::returnKey); x.run (0.6); wait (200);
+        if (full) check (used && x.p.shownProgram() == 9 && b.selected() == 9, "Enter: %s", now().toRawUTF8());
+        const int home = b.active();
+        b.select (0); key (K::upKey); const int top = b.selected(); key (K::downKey); key (K::leftKey);
+        check (top == 39 && b.selected() == 32, "both directions wrap around (1-1 up to 5-8, 1-1 left to 5-1)");
+        used = key (K::escapeKey);
+        check (used && b.selected() == home && ! key (K::escapeKey), "Escape drops a selection, and passes to the host when there is none");
+        juce::String taken;
+        using Mod = juce::ModifierKeys;
+        for (int c : { int (K::spaceKey), int (K::F5Key), int ('z'), int ('q'), int (K::deleteKey), int (K::homeKey) }) if (key (c)) taken << c << " ";
+        for (int c : { int (K::upKey), int (K::downKey), int (K::leftKey), int (K::rightKey), int (K::returnKey) })
+            for (int m : { int (Mod::ctrlModifier), int (Mod::shiftModifier), int (Mod::altModifier) }) if (key (c, Mod (m))) taken << c << "+" << m << " ";
+        check (taken.isEmpty() && b.selected() == home, "space, F5, letters, Delete, Home and every modified arrow or Enter go on to the host %s", taken.toRawUTF8());
+        // With the focus on a knob, a button and a list the arrows still navigate and change nothing else.
+        juce::MemoryBlock s0, s1; const auto values = [&] (juce::MemoryBlock& m) { m.reset(); juce::MemoryOutputStream os (m, false); x.p.params.copyState().writeToStream (os); };
+        int good = 0, tried = 0;
+        for (auto* c : ed->getChildren())
+        {
+            const bool kind = dynamic_cast<juce::Slider*> (c) || dynamic_cast<juce::Button*> (c) || dynamic_cast<juce::ComboBox*> (c) || dynamic_cast<juce::MidiKeyboardComponent*> (c);
+            if (! kind || ! c->isVisible() || c->getWidth() == 0) continue;
+            c->grabKeyboardFocus(); if (juce::Component::getCurrentlyFocusedComponent() != c) continue;
+            ++tried; b.select (9); values (s0); key (K::downKey); values (s1);
+            good += b.selected() == 10 && s0 == s1;
+        }
+        check (tried > 40 && good == tried, "the same with the focus on any of %d knobs, buttons, lists and the keyboard (%d right)", tried, good);
+        if (! full) return;
+        const auto hold = x.run (0.5, { M::noteOn (1, 60, 1.0f) }); b.grabKeyboardFocus(); key (K::downKey); key (K::rightKey);
+        check (level (x.run (0.5)) > level (hold) * 0.2, "a held MIDI note keeps sounding while presets are browsed");
+        x.run (0.6, { M::programChange (1, 20) }); key (K::escapeKey); wait (200);
+        check (b.selected() == 20 && b.active() == 20, "a MIDI program change moves both marks: %s", now().toRawUTF8());
+    }
+}
+
 // What the standalone application left in its settings file when it was closed.
 static int appState (const char* file)
 {
@@ -118,6 +183,7 @@ int main (int argc, char** argv)
     if (argc > 1)
     {
         if (juce::String (argv[1]) == "appstate" && argc > 2) return appState (argv[2]);
+        if (juce::String (argv[1]) == "keys") { presetKeys(); return finish(); }
         { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } }
         if (juce::String (argv[1]) == "presets") presets(); else soak (argc > 2 ? std::atof (argv[2]) : 10);
         return finish();
@@ -234,58 +300,6 @@ int main (int argc, char** argv)
         check (ed != nullptr && ed->getWidth() > 0, "the window opens (%d x %d)", ed->getWidth(), ed->getHeight());
         const auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
         if (const auto f = juce::SystemStats::getEnvironmentVariable ("P5_SCREENSHOT", {}); f.isNotEmpty()) { juce::File out (f); out.deleteFile(); juce::FileOutputStream os (out); juce::PNGImageFormat().writeImageToStream (shot, os); }
-    }
-    section ("Presets from the computer keyboard");
-    {
-        using K = juce::KeyPress;
-        Host x; x.run (0.3);
-        std::unique_ptr<juce::AudioProcessorEditor> ed (x.p.createEditor());
-        auto& b = dynamic_cast<Editor&> (*ed).presetBrowser();
-        juce::DocumentWindow win ("host", juce::Colours::black, 0);
-        win.setUsingNativeTitleBar (true); win.setContentNonOwned (ed.get(), true); win.setVisible (true);
-        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
-        wait (300);
-        check (! b.hasKeyboardFocus (true), "opening the window in a host doesn't take the keyboard focus");
-        b.grabKeyboardFocus(); wait (200);
-        auto* peer = ed->getPeer();
-        const auto key = [&] (int code, juce::ModifierKeys m = {}) { return peer->handleKeyPress (K (code, m, 0)); };
-        const auto now = [&] { return (PresetBrowser::name (b.selected()) + " selected, " + PresetBrowser::name (b.active()) + " active"); };
-        bool used = key (K::downKey) && key (K::downKey);
-        check (used && b.selected() == 2 && b.active() == 0, "Down, Down: %s", now().toRawUTF8());
-        used = key (K::upKey);
-        check (used && b.selected() == 1, "Up: %s", now().toRawUTF8());
-        used = key (K::rightKey) && key (K::rightKey) && key (K::leftKey);
-        check (used && b.selected() == 9, "Right, Right, Left: %s", now().toRawUTF8());
-        x.run (0.6); wait (200);
-        check (x.p.shownProgram() == 0 && b.selected() == 9, "nothing is loaded before Enter");
-        used = key (K::returnKey); x.run (0.6); wait (200);
-        check (used && x.p.shownProgram() == 9 && b.selected() == 9, "Enter: %s", now().toRawUTF8());
-        b.select (0); key (K::upKey); const int top = b.selected(); key (K::downKey); key (K::leftKey);
-        check (top == 39 && b.selected() == 32, "both directions wrap around (1-1 up to 5-8, 1-1 left to 5-1)");
-        used = key (K::escapeKey);
-        check (used && b.selected() == 9 && ! key (K::escapeKey), "Escape drops a selection, and passes to the host when there is none");
-        juce::String taken;
-        using Mod = juce::ModifierKeys;
-        for (int c : { int (K::spaceKey), int (K::F5Key), int ('z'), int ('q'), int (K::deleteKey), int (K::homeKey) }) if (key (c)) taken << c << " ";
-        for (int c : { int (K::upKey), int (K::downKey), int (K::leftKey), int (K::rightKey), int (K::returnKey) })
-            for (int m : { int (Mod::ctrlModifier), int (Mod::shiftModifier), int (Mod::altModifier) }) if (key (c, Mod (m))) taken << c << "+" << m << " ";
-        check (taken.isEmpty() && b.selected() == 9, "space, F5, letters, Delete, Home and every modified arrow or Enter go on to the host %s", taken.toRawUTF8());
-        // With the focus on a knob, a button and a list the arrows still navigate and change nothing else.
-        juce::MemoryBlock s0, s1; const auto values = [&] (juce::MemoryBlock& m) { m.reset(); juce::MemoryOutputStream os (m, false); x.p.params.copyState().writeToStream (os); };
-        int good = 0, tried = 0;
-        for (auto* c : ed->getChildren())
-        {
-            const bool kind = dynamic_cast<juce::Slider*> (c) || dynamic_cast<juce::Button*> (c) || dynamic_cast<juce::ComboBox*> (c) || dynamic_cast<juce::MidiKeyboardComponent*> (c);
-            if (! kind || ! c->isVisible()) continue;
-            c->grabKeyboardFocus(); if (juce::Component::getCurrentlyFocusedComponent() != c) continue;
-            ++tried; b.select (9); values (s0); key (K::downKey); values (s1);
-            good += b.selected() == 10 && s0 == s1;
-        }
-        check (tried > 40 && good == tried, "the same with the focus on any of %d knobs, buttons, lists and the keyboard (%d right)", tried, good);
-        const auto hold = x.run (0.5, { M::noteOn (1, 60, 1.0f) }); b.grabKeyboardFocus(); key (K::downKey); key (K::rightKey);
-        check (level (x.run (0.5)) > level (hold) * 0.2, "a held MIDI note keeps sounding while presets are browsed");
-        x.run (0.6, { M::programChange (1, 20) }); key (K::escapeKey); wait (200);
-        check (b.selected() == 20 && b.active() == 20, "a MIDI program change moves both marks: %s", now().toRawUTF8());
     }
     return finish();
 }

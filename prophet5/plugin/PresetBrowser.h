@@ -34,7 +34,7 @@ public:
     bool keyPressed (const juce::KeyPress& k, juce::Component*) override
     {
         using K = juce::KeyPress;
-        if (! proc.running() || k.getModifiers().isAnyModifierKeyDown()) return false;
+        if (! (proc.running() || testing) || k.getModifiers().isAnyModifierKeyDown()) return false;
         if (dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr) return false;
         if (k.isKeyCode (K::upKey))          move (-1);
         else if (k.isKeyCode (K::downKey))   move (1);
@@ -91,4 +91,6 @@ private:
     Processor& proc;
     int chosen = 0, settle = 0, drawn = -1;
     bool moved = false, keys = false;
+public:
+    bool testing = false; // lets the tests check the keys without ROM files
 };

@@ -17,6 +17,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      HAS_ROMS: ${{ secrets.P5_ROM_SET != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure
@@ -46,12 +48,12 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File stage/selftest/selftest.ps1 -Setup "$pwd\stage\P5-Rev3-Setup-x64.exe" -Out "$pwd\stage\results-public" -Screenshot -Uninstall
       # Runs only if the repository's owner stored the ROM set as the secret P5_ROM_SET (base64 of the four
       # files joined). The private build it makes stays on this machine and is never uploaded.
-      - name: Self-test with the firmware
+      - name: Self-test with the firmware (skipped without ROM files)
+        if: env.HAS_ROMS == 'true'
         shell: pwsh
         env:
           SET: ${{ secrets.P5_ROM_SET }}
         run: |
-          if (-not $env:SET) { "NOT RUN: this build has no ROM files"; "::notice::Self-test with the firmware: NOT RUN, no ROM files"; exit 0 }
           $t = "$env:RUNNER_TEMP\private"; New-Item -ItemType Directory "$t\ROMs" | Out-Null
           $d = [Convert]::FromBase64String($env:SET); $n = "0.v8.1.u312", "1.v8.1.u313", "2.v8.1.u314", "nvram.bin"
           for ($i = 0; $i -lt 4; $i++) { [IO.File]::WriteAllBytes("$t\ROMs\$($n[$i])", $d[($i * 1024)..($i * 1024 + 1023)]) }

@@ -6,11 +6,12 @@ scans the keys and knobs, recalls programs, assigns voices and tunes the oscilla
 boards are modelled from the Rev 3.0 schematics.
 
 **The firmware is not included here.** Bring your own ROM files: `docs/ROM_MANIFEST.md`.
+`tools/embed_roms.py` puts them into a private build that starts without any setup.
 
 | | |
 |---|---|
 | `engine/` | the instrument, without any plugin code: `Board` (Z80, memory, 8253, DAC/ADC, latches), `Analog` (voices, modulation, output), one header per chip |
-| `plugin/` | VST3 and standalone wrapper, ROM search, program memory, a plain control window |
+| `plugin/` | VST3 and standalone wrapper, ROM loading, program memory, a plain control window with a preset browser |
 | `tests/` | `dsp_tests`, `firmware_tests`, `plugin_tests`, `p5render`, `spice/` |
 | `docs/` | user manual, accuracy report, circuit research, source audit, build guide, FL Studio test |
 | `patches/` | this project's own INIT program memory |

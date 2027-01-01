@@ -10,10 +10,13 @@ Not run by the developer. Please go through it and note the result of each step.
 5. Draw notes in the piano roll with pitch bend and modulation; both wheels move.
 6. Automate Filter Cutoff (right-click > Create automation clip) and play.
 7. Change program, turn some knobs, save the project, close FL Studio, open it again: same program, same sound.
-8. Add three more instances; play all. Watch the CPU meter.
-9. Change the sample rate to 44.1, 96 and 192 kHz and the buffer to 64 and 2048: pitch stays the same.
-10. Render to WAV twice. Level and pitch agree. The files are not identical bit for bit, because the
+8. Click into the plugin window. Down, Down, Right select preset 2-3 (amber) and the sound stays; Enter loads it (red).
+   Press the space bar: FL Studio starts or stops. Hold a key on your MIDI keyboard while you use the arrows: the note goes on.
+9. Click into the playlist. The arrows now do nothing in the plugin.
+10. Add three more instances; play all. Watch the CPU meter.
+11. Change the sample rate to 44.1, 96 and 192 kHz and the buffer to 64 and 2048: pitch stays the same.
+12. Render to WAV twice. Level and pitch agree. The files are not identical bit for bit, because the
     oscillators run free.
-11. Bypass, mute, clone and delete the channel.
+13. Bypass, mute, clone and delete the channel.
 
 If something fails, note the step, the buffer size and the sample rate.

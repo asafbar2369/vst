@@ -2,13 +2,14 @@
 
 ## Install
 
-Unpack the ZIP, keep the `ROMs` folder next to `P5-Rev3-Setup-x64.exe`, and run the setup program. It
-installs the VST3 to `C:\Program Files\Common Files\VST3`, the application to `C:\Program Files\P5 Rev 3`
-and the ROM files to `C:\ProgramData\P5 Rev 3\ROMs`. The programs are not code-signed, so Windows
-SmartScreen may ask for confirmation.
+Run `P5-Rev3-Setup-x64.exe`. It installs the VST3 to `C:\Program Files\Common Files\VST3` and the application
+to `C:\Program Files\P5 Rev 3`. Windows SmartScreen may ask for confirmation, because the programs are not
+code-signed. Without the setup program: copy the folder `P5 Rev 3.vst3` to `C:\Program Files\Common Files\VST3`;
+the EXE runs from anywhere.
 
-By hand: copy `P5 Rev 3.vst3` (the whole folder) to `C:\Program Files\Common Files\VST3`, and the ROM
-files to `C:\ProgramData\P5 Rev 3\ROMs`.
+In the **private build** your ROM files are inside the plugin and the application. There is nothing to load.
+The **public build** has none: put them in a `ROMs` folder next to the setup program before you run it (see
+`ROM_MANIFEST.md`).
 
 ## Start
 
@@ -26,6 +27,23 @@ In the application choose the audio device and the MIDI input under *Options*. A
 - Right-click a knob for MIDI learn.
 - The original scans its keyboard every 6 to 11 ms, so a note starts up to 20 ms after its key. That is the
   firmware's own timing and is kept.
+
+## Choosing presets with the computer keyboard
+
+| Key | |
+|---|---|
+| Up / Down | previous / next preset; goes on into the neighbouring bank |
+| Left / Right | the same preset in the previous / next bank |
+| Enter | loads the selected preset |
+| Esc | drops a selection that is not loaded yet |
+
+The *Presets* panel shows all 40: the **active** one on red, the **selected** one in an amber frame. Nothing changes in
+the sound until Enter. A click selects, a double click loads.
+
+The keys work when the instrument's window has the focus: click into it once. (The application has it from the
+start.) The plugin never takes the focus by itself, and it uses only these keys without Ctrl, Shift or Alt. Everything else,
+such as the space bar, letters and function keys, goes on to the DAW. While you type a value into a knob's number field, the
+arrows and Enter belong to that field. If you click the on-screen piano, letter keys play notes until you click elsewhere.
 
 ## Programs
 

@@ -22,12 +22,13 @@ function Run($name, $exe, $arguments, $log) {
 }
 
 $os = Get-CimInstance Win32_OperatingSystem; $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
-"$($os.Caption) $($os.Version), $cpu" | Tee-Object (Join-Path $Out "system.txt")
+"$($os.Caption) $($os.Version), $cpu" | ForEach-Object { Write-Host $_; $_ } | Out-File -Encoding ascii (Join-Path $Out "system.txt")
 if ($Roms) { New-Item -ItemType Directory -Force "$Tests\ROMs" | Out-Null; Copy-Item "$Roms\*" "$Tests\ROMs" -Force }
 
 Run "Circuit models" "$Tests\dsp_tests.exe" "" "dsp.txt"
 Run "Firmware, tuning, voices, programs, modulation" "$Tests\firmware_tests.exe" "`"$Tests\ROMs`"" "firmware.txt"
-Run "Plugin, MIDI, state, preset keys" "$Tests\plugin_tests.exe" "" "plugin.txt"
+Run "Plugin, MIDI, state" "$Tests\plugin_tests.exe" "" "plugin.txt"
+Run "Presets from the computer keyboard" "$Tests\plugin_tests.exe" "keys" "preset-keys.txt"
 Run "All 40 programs" "$Tests\plugin_tests.exe" "presets" "programs.txt"
 Run "Endurance, $Minutes minutes of music" "$Tests\plugin_tests.exe" "soak $Minutes" "endurance.txt"
 
@@ -76,6 +77,6 @@ if ($Uninstall -and (Test-Path "$env:ProgramFiles\P5 Rev 3\unins000.exe")) {
     if ((Test-Path $app) -or (Test-Path $dll)) { Note "Uninstaller" "FAIL" "files are left" } else { Note "Uninstaller" "PASS" "both removed" }
 }
 Remove-Item -Recurse -Force $pv -ErrorAction SilentlyContinue
-$results | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Tee-Object (Join-Path $Out "SUMMARY.txt")
+$results | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Out-File -Encoding ascii (Join-Path $Out "SUMMARY.txt")
 if ($results | Where-Object { $_.Result -eq "FAIL" }) { exit 1 }
 exit 0
