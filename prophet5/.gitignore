@@ -1,0 +1,9 @@
+# Original firmware is copyrighted: never commit it.
+*.u312
+*.u313
+*.u314
+nvram.bin
+*.rom
+ROMs/*
+!ROMs/PUT_ROM_FILES_HERE.txt
+build/
