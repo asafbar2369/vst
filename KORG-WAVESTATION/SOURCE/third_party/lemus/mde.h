@@ -3,7 +3,8 @@
 //  - effect 2 occupies words 0-56 and effect 1 words 60-116 (M1: 57-113), the router 117-127
 //  - a word that reads the T latch as its operand still sees the value from before the previous word's latch; the WAVESTATION's
 //    programs latch and read in adjacent words and only then pass signals at the documented levels, equally left and right
-//  - the LFO unit as a constant and the fraction in CR, which tune the filters of the Parametric EQ, Overdrive and Distortion; one limit for all words
+//  - the LFO unit delivers 1/16 and a CR load multiplies by 16; before a slot's first phase word the unit is a constant; its triangle program also
+//    has a sawtooth (pitch shifters); the fraction in CR, which tunes the filters of the Parametric EQ, Overdrive and Distortion; one limit for all words
 //  - the session state code is left out; silence() added
 //
 // Korg M1 MDE (MB87405), the effect DSP: the instruction set decoded from the OS (docs/mde.md).
@@ -42,6 +43,8 @@ public:
 	float peak() const;
 	// empties the delay memory and the registers, keeps the program (WAVESTATION)
 	void silence();
+	// the state after a long time without input: the programs' internal constants have settled, the delay lines are empty (WAVESTATION)
+	void settle();
 
 private:
 	struct Ins
@@ -54,6 +57,7 @@ private:
 		uint8_t gl;   // the latches the next word asks for (CR 1, MOD 2, AR or CR <- frac 4)
 		bool plain;   // none of the above, no LFO, no b10: the loop's short path
 		uint8_t kind; // a plain word's shape for that path: (operand 0-6, the buses 3-6) x 4 + op, x 2 + write
+		bool constant;        // reads the LFO unit before the slot's first phase word: a constant (mde.cpp, decodeAll)
 		bool special, fraction; // in a slot that uses the LFO unit as a constant (mde.cpp, decodeAll)
 	};
 	void decodeWord(int k);

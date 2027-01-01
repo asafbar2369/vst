@@ -40,7 +40,7 @@ void ChipEffects::send() {
     for (int i = 0; i < kFxBlockSize; ++i) cpu.patchRom(uint32_t(2 * (kFactory + half * kPerfSize + kFxOffset + i)), current[i]);                  // the first bank is every other byte
     midi[midiCount++] = 0xC0; midi[midiCount++] = uint8_t(50 + half); sinceLoad = 0;
 }
-void ChipEffects::settle() { for (int i = 0; i < 2 * kSettleTicks && good && (waiting || sinceLoad < kSettleTicks); ++i) tick(); silence(); }
+void ChipEffects::settle() { for (int i = 0; i < 2 * kSettleTicks && good && (waiting || sinceLoad < kSettleTicks); ++i) tick(); chip.settle(); quiet = 0; }
 void ChipEffects::setSources(const FxMods& m) { for (size_t i = 1; i < source.size(); ++i) source[i] = uint8_t(std::clamp(int(m[i] * 127 + 0.5f), 0, 127)); }
 
 void ChipEffects::tick() {
@@ -65,7 +65,7 @@ void ChipEffects::process(const float* const* bus, const FxMods& m, float* const
         if ((clock += 1) >= kFramesPerTick) { clock -= kFramesPerTick; tick(); }
         const float in[4] = { bus[0][i], bus[2][i], bus[1][i], bus[3][i] };                                    // the buses A, B, C, D are wired to the chip's inputs 1, 3, 2, 4
         const bool still = in[0] == 0 && in[1] == 0 && in[2] == 0 && in[3] == 0; float o[4] = {};
-        if (!still || quiet < kQuiet) { chip.sample(in, o); if (still && std::abs(o[0]) + std::abs(o[1]) + std::abs(o[2]) + std::abs(o[3]) < 1e-6f) { if (++quiet == kQuiet) chip.silence(); } else quiet = 0; }
+        if (!still || quiet < kQuiet) { chip.sample(in, o); if (still && std::abs(o[0]) + std::abs(o[1]) + std::abs(o[2]) + std::abs(o[3]) < 1e-6f) { ++quiet; } else quiet = 0; }
         for (int c = 0; c < 4; ++c) out[c][i] = bypass ? bus[c][i] : o[c];
     }
 }

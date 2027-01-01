@@ -7,7 +7,10 @@
 namespace korgm1 {
 
 namespace {
-constexpr float kModScale = 256.0f;   // samples per unit of MOD (docs/mde.md)
+constexpr float kModScale = 4096.0f;   // samples per unit of MOD (docs/mde.md: 256 for a unit of the LFO, which is 1/16 here)
+// The LFO unit delivers 1/16 of full scale and a CR load multiplies by 16. With that one pair of numbers the filters, the chorus, the
+// tremolo and the pitch shifters all come out as documented: the largest shift moves 896 samples in a cycle of 896, one octave.
+constexpr float kLfoScale = 1.0f / 16;
 constexpr int kFx1 = 60;   // the first word of effect 1 in the WAVESTATION's layout
 constexpr float kTwoPi = 6.28318530717958647692f;
 constexpr float kRail = 4.0f;   // the limit of the data path, two bits above the outputs' full scale
@@ -19,6 +22,27 @@ Mde::Mde() : m_mem(65536, 0.0f)
 }
 
 void Mde::reset() { silence(); }
+
+void Mde::settle()
+{
+	silence();
+	const float none[4] = {};
+	float out[4];
+	for (int i = 0; i < 4096; ++i)
+		sample(none, out);
+	// the constants swing in and may send a click down the delay lines: keep only what the last frames wrote
+	std::vector<std::pair<size_t, float>> keep;
+	for (const Ins& i : m_ins)
+		if (i.wr)
+			for (int age = 0; age < 8; ++age)
+			{
+				const size_t a = size_t(uint16_t(i.A + m_base + age)) % m_mem.size();
+				keep.emplace_back(a, m_mem[a]);
+			}
+	std::fill(m_mem.begin(), m_mem.end(), 0.0f);
+	for (const auto& [a, v] : keep)
+		m_mem[a] = v;
+}
 
 void Mde::silence()
 {
@@ -80,9 +104,9 @@ void Mde::decodeAll()
 {
 	for (int k = 0; k < 128; k++)
 		decodeWord(k);
-	// A slot whose program reads the LFO unit (src 3) without a phase word (H with bit 1) uses it as a constant: the loop
+	// A word that reads the LFO unit (src 3) before the slot's first phase word (H with bit 1) gets a constant: the loop
 	// v = v_prev + S3 runs up to the limit and stays there, and v times the coefficient that the OS writes gives the frequency of the
-	// slot's tunable filter (Parametric EQ, and in front of Overdrive and Distortion). The first CR load keeps the fraction of 16 x ACC:
+	// slot's tunable filter (Parametric EQ, and in front of Overdrive and Distortion) or the pitch shifter's amount. The first CR load keeps the fraction of 16 x ACC:
 	// the OS writes the setting as a value modulo 2 that way, and only so do the filters tune over their range without a jump.
 	// Rules read from the programs of Overdrive, Distortion, Compressor and Vocoder, which hold for all of them and for the M1's two:
 	//  - H 4 takes the operand's magnitude and latches its sign, H C takes the magnitude only, H 8 multiplies the operand by the latched sign
@@ -91,7 +115,7 @@ void Mde::decodeAll()
 	for (int slot = 0; slot < 2; slot++)
 	{
 		const int b = slot ? kFx1 : 0;
-		bool special = false, phase = false;
+		bool special = false, phase = false, begun = false;
 		for (int k = b; k <= b + 56; k++)
 		{
 			const Ins &i = m_ins[k];
@@ -103,6 +127,9 @@ void Mde::decodeAll()
 		for (int k = b; k <= b + 56; k++)
 		{
 			Ins &i = m_ins[k];
+			if (i.H != 0 && i.H != 1 && (i.H & 2))
+				begun = true;
+			i.constant = i.src == 3 && !begun;
 			i.special = special && !phase;
 			i.fraction = false;
 			if (!i.special)
@@ -215,14 +242,16 @@ void Mde::sample(const float bus[4], float out[4])
 		case 2: X = Tx0; break;
 		case 3:
 		{
-			if (i.special)
+			if (i.constant)
 			{
-				X = 1.0f;
+				X = kLfoScale;
 				break;
 			}
 			const uint16_t ph = uint16_t((m_ph[lfoSel] >> 4) + lfoOff[lfoSel]);
 			const float x = ph / 65536.0f;
-			X = i.tri ? 1.0f - std::fabs(2.0f * x - 1.0f) : 0.5f - 0.5f * std::cos(kTwoPi * x);
+			// unipolar; the triangle program with H 4 and without H 8 reads the phase itself, a sawtooth (the pitch shifters' positions; their
+			// windows are the triangle)
+			X = kLfoScale * (!i.tri ? 0.5f - 0.5f * std::cos(kTwoPi * x) : (i.H & 0xc) == 4 ? x : 1.0f - std::fabs(2.0f * x - 1.0f));
 			break;
 		}
 		default: X = bus[i.src - 4]; break;
@@ -261,7 +290,7 @@ void Mde::sample(const float bus[4], float out[4])
 		if (gl & 1)
 		{
 			low = false;
-			CR = !i.special ? acc : i.fraction ? 16 * acc - std::floor(16 * acc) : std::clamp(16 * acc, -1.0f, 1.0f);
+			CR = i.fraction ? 16 * acc - std::floor(16 * acc) : std::clamp(16 * acc, -1.0f, 1.0f);
 		}
 		if (gl & 2)
 		{
