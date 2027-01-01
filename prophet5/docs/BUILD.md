@@ -31,6 +31,6 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
 Exit code 77 means "not run, no ROM files".
 
 `tests/windows/selftest.ps1` runs all of this on a Windows computer, with the setup program, pluginval and the
-application, and writes PASS, FAIL or NOT RUN for each. The GitHub workflow uses it. It also runs it with the firmware if the
+application, and writes PASS, FAIL or NOT RUN for each. Stored presets and settings are put back afterwards. The GitHub workflow uses it. It also runs it with the firmware if the
 repository's owner stores the four files, joined and in base64, as the Actions secret `P5_ROM_SET`; that
 private build stays on the machine and is not uploaded.

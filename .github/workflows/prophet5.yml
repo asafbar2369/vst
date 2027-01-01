@@ -45,7 +45,13 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: Self-test of the public build (no ROM files)
         shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File stage/selftest/selftest.ps1 -Setup "$pwd\stage\P5-Rev3-Setup-x64.exe" -Out "$pwd\stage\results-public" -Screenshot -Uninstall
+        run: |
+          $own = "$env:APPDATA\P5 Rev 3\Programs.bin", "$env:APPDATA\P5 Rev 3.settings"
+          New-Item -ItemType Directory -Force "$env:APPDATA\P5 Rev 3" | Out-Null
+          foreach ($f in $own) { Set-Content $f "the user's own" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File stage/selftest/selftest.ps1 -Setup "$pwd\stage\P5-Rev3-Setup-x64.exe" -Out "$pwd\stage\results-public" -Screenshot -Uninstall
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($f in $own) { if ((Get-Content $f) -ne "the user's own") { throw "$f was not put back" } else { "$f is untouched" }; Remove-Item $f }
       # Runs only if the repository's owner stored the ROM set as the secret P5_ROM_SET (base64 of the four
       # files joined). The private build it makes stays on this machine and is never uploaded.
       - name: Self-test with the firmware (skipped without ROM files)

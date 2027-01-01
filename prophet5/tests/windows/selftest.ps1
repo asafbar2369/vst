@@ -21,6 +21,11 @@ function Run($name, $exe, $arguments, $log) {
     if ($code -eq 0) { Note $name "PASS" $last } elseif ($code -eq 77) { Note $name "NOT RUN" "no ROM files" } else { Note $name "FAIL" "exit code $code, $last" }
 }
 
+# pluginval presses every button at random, RECORD too. Your stored presets and settings are set aside
+# and put back at the end. If a run was cut off, the next one puts them back.
+$own = "$env:APPDATA\P5 Rev 3\Programs.bin", "$env:APPDATA\P5 Rev 3.settings"
+foreach ($f in $own) { if ((Test-Path $f) -and -not (Test-Path "$f.before-test")) { Move-Item $f "$f.before-test" } }
+try {
 $os = Get-CimInstance Win32_OperatingSystem; $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
 "$($os.Caption) $($os.Version), $cpu" | ForEach-Object { Write-Host $_; $_ } | Out-File -Encoding ascii (Join-Path $Out "system.txt")
 if ($Roms) { New-Item -ItemType Directory -Force "$Tests\ROMs" | Out-Null; Copy-Item "$Roms\*" "$Tests\ROMs" -Force }
@@ -59,7 +64,6 @@ try {
 
 if (Test-Path $app) {
     $settings = "$env:APPDATA\P5 Rev 3.settings"
-    if (Test-Path $settings) { Copy-Item $settings "$Out\settings-before.xml" }
     $a = Start-Process $app -PassThru; Start-Sleep 10
     if ($a.HasExited) { Note "Application" "FAIL" "it ended by itself" }
     else {
@@ -77,7 +81,14 @@ if ($Uninstall -and (Test-Path "$env:ProgramFiles\P5 Rev 3\unins000.exe")) {
     Start-Process "$env:ProgramFiles\P5 Rev 3\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait; Start-Sleep 3
     if ((Test-Path $app) -or (Test-Path $dll)) { Note "Uninstaller" "FAIL" "files are left" } else { Note "Uninstaller" "PASS" "both removed" }
 }
-Remove-Item -Recurse -Force $pv -ErrorAction SilentlyContinue
+} finally {
+    Get-Process "P5 Rev 3" -ErrorAction SilentlyContinue | Where-Object { $a -and $_.Id -eq $a.Id } | Stop-Process
+    foreach ($f in $own) {
+        Remove-Item $f -ErrorAction SilentlyContinue
+        if (Test-Path "$f.before-test") { Move-Item "$f.before-test" $f }
+    }
+    Remove-Item -Recurse -Force $pv -ErrorAction SilentlyContinue
+}
 $results | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Out-File -Encoding ascii (Join-Path $Out "SUMMARY.txt")
 if ($results | Where-Object { $_.Result -eq "FAIL" }) { exit 1 }
 exit 0
