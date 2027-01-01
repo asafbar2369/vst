@@ -104,6 +104,17 @@ int main()
         check (tuning && ! x.p.isTuning(), "TUNE runs Auto-Tune and returns to playing");
     }
 
+    {
+        // RECORD held with TO CASSETTE parks the firmware in its tape routine; no tape is connected here.
+        Host x; x.run (0.3);
+        const auto hold = [&] (const char* id, float v) { x.p.params.getParameter (id)->setValueNotifyingHost (v); x.run (0.15); };
+        hold ("swRecord", 1); hold ("swToCass", 1); hold ("swToCass", 0); hold ("swRecord", 0);
+        const double stuck = level (x.run (0.5, { M::noteOn (1, 57, 1.0f) })); x.run (0.1, { M::noteOff (1, 57) });
+        x.p.restart(); x.run (0.3);
+        const double back = level (x.run (0.5, { M::noteOn (1, 57, 1.0f) }));
+        check (back > 1e-3 && back > stuck * 3, "power off/on brings the instrument back from the tape routine (%.0f, then %.1f dBFS)", db (stuck + 1e-9), db (back));
+    }
+
     section ("State and hosts");
     {
         Host x; x.run (1.0, { M::programChange (1, 21) }); x.p.control (12)->setValueNotifyingHost (0.33f); x.run (0.4);

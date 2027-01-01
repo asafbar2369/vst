@@ -88,6 +88,12 @@ void Processor::setUnitNumber (int u)
     if (ready) engine.powerOn (true); // another unit needs its own Auto-Tune
 }
 
+void Processor::restart()
+{
+    const juce::SpinLock::ScopedLockType sl (lock);
+    if (ready) engine.powerOn (true);
+}
+
 void Processor::prepareToPlay (double sampleRate, int)
 {
     const juce::SpinLock::ScopedLockType sl (lock);

@@ -96,6 +96,7 @@ UnitSpread UnitSpread::make (uint32_t seed, double amount)
         v.filtOffset = 0.0004 * amount * r.bi();                       // FILT OFFSET residue, volts at pin 12
         v.ctlBleed   = 0.002 * amount * r.bi();                        // FILT ENV BAL residue
         v.vcaBleed   = 0.0008 * amount * r.bi();                       // VCA BAL residue
+        v.resGain    = 1 + 0.03 * amount * r.bi();                     // resonance OTA; the manual allows voices 1.5 marks apart
     }
     return u;
 }
@@ -120,13 +121,17 @@ void Analog::setUnit (const UnitSpread& u)
         // U433B's summer and the network into pin 12. FILT SCALE (R4133 in series with R4145 162K)
         // for one octave per volt: 100K inputs, 187K / 1.82K || 249K+R4501 after it.
         constexpr double r4458 = 187 * K, r4459 = 1.82 * K;
-        constexpr double rOff = 249 * K + 82 * K; // R4502 + R4501 as the service procedure leaves it
+        // R4502 + R4501 as service procedure 4-20 leaves it: FILT CV 2 V, key A3, the filter
+        // oscillating at 440 Hz. The trimmer also takes out the voice's own capacitors.
+        constexpr double rOff = 249 * K + 75.6 * K;
         const double atten = divider (r4458, par (r4459, rOff));
         const double rFb = 100 * K * (kVT * std::log (2.0)) / atten * p.filtScale;
         v.cutoffGain = rFb;
         v.cutoffLag.set (fs, rFb * 0.001 * uF); // C464
         v.cutoffScale = atten;
-        v.cutoffOffset = kVplus * divider (rOff, par (r4458, r4459)) + p.filtOffset;
+        v.cutoffOffset = kVplus * divider (rOff, par (r4458, r4459))
+                       - kVT * std::log (p.filtCp / (150 * pF)) + p.filtOffset;
+        v.resGain = p.resGain;
         v.vcf.prepare (fs);
         v.lastI[0] = v.lastI[1] = 1e9;
     }
@@ -147,7 +152,7 @@ void Analog::prepare (double rate)
     sumBLag.set (rate, 100 * K * 0.01 * uF);      // R360, C362
     filtSumLag.set (rate, 100 * K * 0.01 * uF);   // R357, C363
     noiseHp.set (rate, 210 * K * 0.1 * uF);       // R4131+R4132, C458
-    outHp.set (rate, 100 * K * 2.2 * uF);         // R4543, C4189
+    outHp.set (rate, (20 * K + 100 * K) * 2.2 * uF); // R4562, R4543, C4189
     masterVca.set (68 * K, 15 * K, 15 * K, 0);    // R4561, R4564, R4563
 
     // Passive voice summing into U480B with the volume trimmers full up (update_voice_volume()).
@@ -446,14 +451,16 @@ double Analog::tick (const AnalogControl& c, bool a440)
 
         oscFreqs (v, i, c, pF ? v.pmod / (301 * K) : 0); // R4357
 
-        // Oscillator B first: its reset is A's sync.
+        // Oscillator B first: the fall of its saw goes through U446C, C4107 200 pF and R4297 10K to
+        // Q401, which pulls A's triangle (pin 10) to ground and restarts it. Pin 6, the chip's own hard
+        // sync that only reverses the triangle, is not connected (SD431).
         const double stepB = std::min (v.freq[1] * dtS, 0.49), stepA = std::min (v.freq[0] * dtS, 0.49);
         const double beforeA = v.osc[0].phase, beforeB = v.osc[1].phase;
         double sB, tB, pB, sA, tA, pA;
         v.osc[1].tick (stepB, std::clamp (pwBsum, 0.0, 5.0) * 0.2, -1, Cem3340::none, sB, tB, pB);
         const double syncAt = v.osc[1].syncAt;
         const double pwAv = 52.3 * (pwA / 100 + (pP ? v.pmod / 30.1 : 0)); // R4162, R4163, R4172
-        v.osc[0].tick (stepA, std::clamp (pwAv, 0.0, 5.0) * 0.2, syncAt, sync ? Cem3340::reverse : Cem3340::none, sA, tA, pA);
+        v.osc[0].tick (stepA, std::clamp (pwAv, 0.0, 5.0) * 0.2, syncAt, sync ? Cem3340::reset : Cem3340::none, sA, tA, pA);
         if (c.tuneOsc >= 0 && (c.tuneOsc >> 1) == i)
         {
             const int o = c.tuneOsc & 1;
@@ -481,7 +488,7 @@ double Analog::tick (const AnalogControl& c, bool a440)
                           + (pC ? v.pmod / (54.9 * K) : 0);          // R4181
         v.pin12 = v.cutoffLag (-std::clamp (iCut * v.cutoffGain, -13.5, 13.5)) * v.cutoffScale + v.cutoffOffset;
 
-        const double f = v.vcf.tick (in, 1 / kR4367, v.pin12, iRes);
+        const double f = v.vcf.tick (in, 1 / kR4367, v.pin12, iRes * v.resGain);
 
         // Final VCA U477A, its current from Q410 through R4496 3.3K.
         const double iAmp = vcaCurrent (ae);
@@ -494,10 +501,10 @@ double Analog::tick (const AnalogControl& c, bool a440)
     const double vs = mix * voiceGain;
     const double shelf = (vs - shelfLag (vs)) * shelfGain;
     const double sum = vs + shelf + tone;
-    // U477B's shot noise, with the output amplifier's 20K resistor: all that is heard with the
+    // U477B's shot noise into the same load: all that is heard with the
     // voices closed. 4 q I over half the sample rate.
     const double hiss = iMaster > 0 ? masterNoise * std::sqrt (iMaster) * 1.732 * rng.bi() : 0;
-    const double o = 20 * K * (masterVca (iMaster, sum) + hiss); // R4562
+    const double o = par (20 * K, 100 * K) * (masterVca (iMaster, sum) + hiss); // R4562, R4543 behind C4189
     return o - outHp (o);
 }
 

@@ -28,6 +28,8 @@ endif()
 
 if(P5_BUILD_TESTS)
     enable_testing()
+    add_executable(filter_trace tests/spice/filter_trace.cpp)
+    target_link_libraries(filter_trace PRIVATE p5engine)
     foreach(t dsp_tests firmware_tests p5render)
         add_executable(${t} tests/${t}.cpp)
         target_link_libraries(${t} PRIVATE p5engine)

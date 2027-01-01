@@ -25,7 +25,7 @@ private:
     juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> attachments;
     juce::OwnedArray<juce::TextButton> buttons;
     juce::ComboBox programs, unit;
-    juce::TextButton load { "Load programs..." }, save { "Save programs..." };
+    juce::TextButton load { "Load programs..." }, save { "Save programs..." }, power { "Power off/on" };
     juce::Label display, status;
     juce::TextEditor missing;
     juce::TextButton search { "Search again" };

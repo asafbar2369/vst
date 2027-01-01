@@ -2,6 +2,7 @@
 // Without the ROM files they are skipped (exit code 77), never replaced by something else.
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "testing.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -383,6 +384,74 @@ static void envelopes()
     check (std::fabs (d - g) > 1, "release footswitch: %.2f V pressed, %.2f V released", d, g);
 }
 
+// The normal indications of the Rev 3.0 service manual (TM1000D.2, section 4), run on the emulated
+// instrument with its nominal parts and with one unit's tolerances.
+static void serviceManual()
+{
+    section ("Service manual, section 4: normal indications");
+    const auto voiceOf = [] (Engine& e) { const int v = newVoice (0, ctl (e).gates & 0x1f); return v < 0 ? 0 : v; };
+    const auto wait = [] (Engine& e, double limit, auto done) { int n = 0; while (n < SR * limit && ! done()) { float x[8]; e.process (x, 8); n += 8; } return n / SR; };
+    {
+        auto e = boot (1, 0);
+        // 4-20: FILT CV 2.000 V, resonance up, mixer down: A3 oscillates at 440 Hz, A4 at 880 Hz
+        panel (*e, { { potFiltResonance, 1 }, { potFiltCutoff, 0.2 } }, 0, 64, 0, true);
+        double knob = 0.2, err = 9;
+        for (double x = 0.15; x < 0.25; x += 0.0025) { e->board.setPot (potFiltCutoff, x); play (*e, 0.06); const double d = std::fabs (ctl (*e).cv[cvFiltCutoff] - 2); if (d < err) { err = d; knob = x; } }
+        e->board.setPot (potFiltCutoff, knob);
+        double hz[2];
+        for (int i : { 0, 1 }) { e->keyOn (81 + 12 * i, 100); play (*e, 1); hz[i] = audioHz (*e, 440 << i); e->keyOff (81 + 12 * i); play (*e, 0.3); }
+        check (std::fabs (1200 * std::log2 (hz[0] / 440)) < 10 && std::fabs (1200 * std::log2 (hz[1] / 880)) < 10, "4-20 FILTER TUNING: FILT CV %.4f V, A3 %.1f Hz, A4 %.1f Hz (440, 880)", ctl (*e).cv[cvFiltCutoff], hz[0], hz[1]);
+
+        // 4-4: both oscillators at FREQ 4 are two octaves up from 0; the wheel moves at least a fifth; glide
+        const auto f0 = [&] (int o) { return e->analog.voice (0).freq[o]; };
+        panel (*e, { { potMixOscA, 0.6 } }, 2 | 64, 0, 0, true); e->keyOn (60, 100); play (*e, 0.3); const double a0 = f0 (0), b0 = f0 (1);
+        e->board.setPot (potOscAFreq, 0.4); e->board.setPot (potOscBFreq, 0.4); play (*e, 0.3);
+        check (std::fabs (std::log2 (f0 (0) / a0) - 2) < 0.01 && std::fabs (std::log2 (f0 (1) / b0) - 2) < 0.01, "4-4.2 OSC FREQ 4: A %.3f, B %.3f octaves above 0 (two)", std::log2 (f0 (0) / a0), std::log2 (f0 (1) / b0));
+        const double mid = f0 (0); e->analog.setPitchWheel (1); play (*e, 0.1); const double up = f0 (0); e->analog.setPitchWheel (-1); play (*e, 0.1); const double dn = f0 (0); e->analog.setPitchWheel (0);
+        check (up / mid > 1.495 && mid / dn > 1.495, "4-4.7 PITCH wheel: +%.2f / -%.2f semitones (at least a fifth)", 12 * std::log2 (up / mid), 12 * std::log2 (mid / dn));
+        e->keyOff (60); play (*e, 0.1);
+        e->board.setPot (potGlide, 1); play (*e, 0.1); e->keyOn (96, 100);
+        const double top = mid * 8, low = mid / 4;
+        play (*e, 0.2); wait (*e, 60, [&] { return f0 (0) > top * 0.99; });
+        e->keyOn (36, 100); const double slew = wait (*e, 60, [&] { return f0 (0) < low * 1.01; });
+        check (slew >= 5 && slew < 60, "4-4.12 GLIDE 10: %.1f s for five octaves (at least 5 s)", slew);
+        e->keyOff (96); e->keyOff (36);
+
+        // 4-5, 4-6: envelope times
+        const auto env = [&] (int knobId, double x) { panel (*e, { { potMixOscA, 0.6 }, { knobId, x }, { potAmpSustain, knobId == potAmpDecay ? 0.0 : 1.0 } }, 2 | 64, 0, 0); if (! (e->board.ram()[0x81] & 0x80)) press (*e, swRelease); play (*e, 0.5); e->keyOn (60, 100); wait (*e, 1, [&] { return (ctl (*e).gates & 0x1f) != 0; }); return &e->analog.voice (voiceOf (*e)).ampEnv; };
+        const double* v = env (potAmpAttack, 0.6); const double atk = wait (*e, 20, [&] { return *v >= 4.95; }); e->keyOff (60); play (*e, 0.3);
+        v = env (potAmpDecay, 0.6); wait (*e, 1, [&] { return *v >= 4.9; }); const double dec = wait (*e, 20, [&] { return *v < 0.25; }); e->keyOff (60); play (*e, 0.3);
+        v = env (potAmpRelease, 0.6); play (*e, 0.3); e->keyOff (60); const double rel = wait (*e, 20, [&] { return *v < 0.25; });
+        check (atk > 0.5 && atk < 2 && dec > 0.5 && dec < 2 && rel > 0.5 && rel < 2, "4-5/4-6 knobs at 6: attack %.2f s, decay %.2f s, release %.2f s (to 5 %%; about 1 s)", atk, dec, rel);
+        v = env (potAmpRelease, 1); play (*e, 0.3); e->keyOff (60); play (*e, 20, 512);
+        check (*v > 0.005, "4-6.9 RELEASE 10: %.2f V of 5 V left after 20 s (more than 20 s)", *v);
+        press (*e, swRelease);
+
+        // 4-2: OSC B in LO FREQ
+        panel (*e, {}, 64, 0, 32, true); e->keyOn (60, 100); play (*e, 0.3); const double lo = f0 (1); e->keyOff (60); play (*e, 0.1);
+        panel (*e, { { potOscBFreq, 1 } }, 0, 0, 32, true); play (*e, 0.3); const double fixedHi = f0 (1); e->board.setPot (potOscBFreq, 0); play (*e, 0.3);
+        check (f0 (1) < 0.2 && fixedHi > 30 && fixedHi < 80, "4-2 OSC B LO FREQ, KBD off: %.2f - %.1f Hz (.1 - 40 Hz)", f0 (1), fixedHi); (void) lo;
+    }
+    // 4-5.8: where each filter starts to oscillate
+    for (uint32_t u : { 1u, 2u, 3u })
+    {
+        auto e = boot (u);
+        panel (*e, { { potFiltResonance, 1 }, { potFiltCutoff, 0.6 } }, 0, 0, 0);
+        for (int n : { 48, 52, 55, 60, 64 }) e->keyOn (n, 100);
+        play (*e, 0.3);
+        double on[5] { 10, 10, 10, 10, 10 };
+        for (double x = 1; x > 0.55; x -= 0.02)
+        {
+            e->board.setPot (potFiltResonance, x); play (*e, 0.5);
+            double pk[5] {};
+            for (int i = 0; i < 960; ++i) { float y; e->process (&y, 1); for (int k = 0; k < 5; ++k) pk[k] = std::max (pk[k], std::fabs (e->analog.voice (k).vcf.out)); }
+            for (int k = 0; k < 5; ++k) if (pk[k] > 0.05) on[k] = x * 10;
+        }
+        const double mn = *std::min_element (on, on + 5), mx = *std::max_element (on, on + 5);
+        check (mn >= 6.9 && mx <= 9.5 && mx - mn <= 1.5, "4-5.8 unit %u: filters oscillate from RESONANCE %.1f %.1f %.1f %.1f %.1f (7 to 9-1/2, within 1-1/2)", u, on[0], on[1], on[2], on[3], on[4]);
+    }
+}
+
 static void cassette()
 {
     section ("Cassette interface");
@@ -515,6 +584,7 @@ int main (int argc, char** argv)
     run ("state", state);
     run ("modulation", modulation);
     run ("envelopes", envelopes);
+    run ("service", serviceManual);
     run ("cassette", cassette);
     run ("sound", soundQuality);
     run ("rates", rates);

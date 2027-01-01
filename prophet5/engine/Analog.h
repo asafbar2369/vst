@@ -27,7 +27,7 @@ struct Rng
 // Parts spread of one particular instrument after calibration.
 struct UnitSpread
 {
-    struct VoiceParts { double oscCf[2], oscRr[2], oscScale[2], filtCp, filtScale, filtOffset, envCx[2], ctlBleed, vcaBleed, mixGain[2]; };
+    struct VoiceParts { double oscCf[2], oscRr[2], oscScale[2], filtCp, filtScale, filtOffset, envCx[2], ctlBleed, vcaBleed, mixGain[2], resGain; };
     VoiceParts voice[kVoices] {};
     // seed: which unit. amount: 0 all parts nominal, 1 the parts list's tolerances.
     static UnitSpread make (uint32_t seed, double amount);
@@ -77,7 +77,7 @@ struct Voice
     double  triB = 0, sawB = 0, pulB = 0;
     double  pmod = 0;       // U431A's output, volts
     double  vca = 0;        // final VCA output current, amperes
-    double  filtEnv = 0, ampEnv = 0;
+    double  filtEnv = 0, ampEnv = 0, resGain = 1;
     double  driftNow[2] {}, pin12 = 0;
     double  lastI[2] { 1e9, 1e9 };
 };

@@ -46,6 +46,7 @@ public:
     int  ccFor (int knob) const;
     int  unitNumber() const { return unit.load(); }
     void setUnitNumber (int);
+    void restart();                             // power off and on
     bool loadPrograms (const juce::File&);
     bool savePrograms (const juce::File&);
 

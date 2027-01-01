@@ -1,0 +1,43 @@
+* CEM3320 with the Prophet-5 Rev 3.0 network, voice 1 (U469, U474B). Cells from the data sheet:
+* output current (I_REF - I_IN) A exp(-V_C/V_T) into 150 pF, input a forward biased junction.
+.param icr=@ICR@
+.param rp={3k*3.6k/(3k+3.6k)} vlin=0.0874
+Is 0 p1 dc 0 sin(0 @AMP@ @HZ@)
+Vee vee 0 -15
+* 63 uA at 0.65 V, thermal voltage 25.7 mV as in the engine.
+.model junction D(IS=6.534899e-16 N=0.993624)
+.subckt cell pin out
+* Input: a forward biased junction that takes all the current. Cap node c, unity buffer to out.
+D1 pin s junction
+Vs s 0 0
+Cpin pin 0 2p
+Rf out pin 100k
+* Finite output resistance of the cell, referred to the input: 1 M from the quiescent 6.9 V.
+Bc 0 c I=@G@*(63u-I(Vs)-(V(c)-6.9)/1e6)
+Cp c 0 150p
+Ebuf out 0 c 0 1
+.ends
+X1 p1 o1 cell
+R2 o1 p2 91k
+Rb2 p2 vee 240k
+X2 p2 o2 cell
+R3 o2 p3 91k
+Rb3 p3 vee 240k
+X3 p3 o3 cell
+R4 o3 p4 91k
+Rb4 p4 vee 240k
+X4 p4 o4 cell
+Ch o4 h 2.2u
+Rh h 0 68k
+Eo out 0 h 0 3.4
+Bres 0 p1 I={-icr}*tanh(V(out)*{rp/(51k+rp)}/{vlin})
+.nodeset v(o1)=6.9 v(o2)=6.9 v(o3)=6.9 v(o4)=6.9 v(p1)=.65 v(p2)=.65 v(p3)=.65 v(p4)=.65
+.options gmin=1e-15 reltol=1e-5 abstol=1e-12 vntol=1e-7 method=trap
+.tran 2u @T@ 0 1u
+.control
+run
+linearize v(out)
+wrdata @OUT@ v(out)
+quit
+.endc
+.end

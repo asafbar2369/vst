@@ -99,12 +99,20 @@ static void oscillator()
     }
     // Sync: the slave's spectrum sits on the master's harmonics.
     const double fm = onBin (523.25);
-    Cem3340 m, sl; Buf y (n); double d;
-    for (size_t i = 0; i < n; ++i) { m.tick (fm / fs, 0.5, -1, Cem3340::none, d, d, d); sl.tick (1377.0 / fs, 0.5, m.syncAt, Cem3340::reverse, y[i], d, d); }
-    Spectrum Y (y.data() + 4000, n - 4000, fs);
-    double peak = 0; for (int h = 1; h < 20; ++h) peak = std::max (peak, Y.at (fm * h));
-    const double a = db (Y.worstOff (fm / 2, 30, 20000) / peak);
-    check (a < -80, "hard sync 523 Hz / 1377 Hz: strongest component off the pattern %.0f dB", a);
+    for (const auto type : { Cem3340::reset, Cem3340::reverse })
+    {
+        Cem3340 m, sl; Buf y (n); double d, worst = 0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            m.tick (fm / fs, 0.5, -1, Cem3340::none, d, d, d); sl.tick (1377.0 / fs, 0.5, m.syncAt, type, y[i], d, d);
+            if (i > 100 && type == Cem3340::reset && m.syncAt >= 0) worst = std::max (worst, std::fabs (sl.phase - m.phase / fm * 1377));
+        }
+        Spectrum Y (y.data() + 4000, n - 4000, fs);
+        double peak = 0; for (int h = 1; h < 20; ++h) peak = std::max (peak, Y.at (fm * h));
+        // reversing repeats only every other master cycle
+        const double a = db (Y.worstOff (type == Cem3340::reset ? fm : fm / 2, 30, 20000) / peak);
+        check (a < -80 && worst < 1e-9, "sync 523 Hz / 1377 Hz, %s: strongest component off the pattern %.0f dB", type == Cem3340::reset ? "triangle reset through pin 10 (the Rev 3.0 circuit)" : "pin 6 reversal (not used)", a);
+    }
 }
 
 // Small-signal response of the modelled filter, from its parts.

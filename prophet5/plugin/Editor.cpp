@@ -52,11 +52,13 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
     unit.onChange = [this] { proc.setUnitNumber (unit.getSelectedId()); };
     load.onClick = [this] { chooser = std::make_unique<FileChooser> ("Load a 1024 byte program memory", File(), "*.bin"); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c) { if (c.getResult().existsAsFile() && ! proc.loadPrograms (c.getResult())) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Programs", "That file isn't a 1024 byte program memory."); }); };
     save.onClick = [this] { chooser = std::make_unique<FileChooser> ("Save the program memory", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Programs.bin"), "*.bin"); chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { if (c.getResult() != File()) proc.savePrograms (c.getResult()); }); };
+    power.setTooltip ("Restarts the instrument: firmware start and Auto-Tune. Programs are kept.");
+    power.onClick = [this] { proc.restart(); };
     display.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 28.0f, Font::bold));
     display.setColour (Label::textColourId, Colours::red);
     display.setColour (Label::backgroundColourId, Colours::black);
     display.setJustificationType (Justification::centred);
-    for (auto* c : std::initializer_list<Component*> { &programs, &unit, &load, &save, &display, &status, &keys }) addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<Component*> { &programs, &unit, &load, &save, &power, &display, &status, &keys }) addAndMakeVisible (c);
     keys.setAvailableRange (p5::kLowestNote, p5::kLowestNote + p5::kKeys - 1);
     missing.setMultiLine (true);
     missing.setReadOnly (true);
@@ -142,8 +144,9 @@ void Editor::resized()
     display.setBounds (px, 2 * kRowH + 12, 70, 36);
     programs.setBounds (px + 76, 2 * kRowH + 18, 130, 24);
     unit.setBounds (px + 76, 2 * kRowH + 46, 130, 24);
-    load.setBounds (px, 2 * kRowH + 76, 206, 24);
-    save.setBounds (px, 2 * kRowH + 104, 206, 24);
+    load.setBounds (px, 2 * kRowH + 76, 101, 24);
+    save.setBounds (px + 105, 2 * kRowH + 76, 101, 24);
+    power.setBounds (px, 2 * kRowH + 104, 206, 24);
     status.setBounds (px, 2 * kRowH + 130, 250, 20);
     for (int i : { Processor::kPitch, Processor::kMod })
     {
