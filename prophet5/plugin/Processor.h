@@ -23,10 +23,11 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 10; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Panel"; }
+    // The host's preset list. In a VST3 this is also the way MIDI program changes arrive.
+    int getNumPrograms() override { return 40; }
+    int getCurrentProgram() override { return hostProgram.load(); }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int p) override { return juce::String (p / 8 + 1) + "-" + juce::String (p % 8 + 1); }
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
@@ -72,6 +73,8 @@ private:
     double rate = 48000;
     juce::String report;
     std::atomic<bool> ready { false }, tuningNow { false };
+    std::atomic<int> hostProgram { 0 };         // what the host was told, or asked for
+    int    hostSettle = 0, hostTold = 0;
     std::atomic<int> program { 0 }, programRequest { -1 }, learning { -1 }, unit { 1 };
     std::atomic<float> lights[56] {};
     std::atomic<uint32_t> clicks[kNumButtons] {};

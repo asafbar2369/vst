@@ -23,7 +23,7 @@ In the application choose the audio device and the MIDI input under *Options*. A
 
 - Keys C1 to C6 (MIDI 36 to 96), the original's 61 keys. Velocity has no effect: the original has none.
 - Pitch bend moves the pitch wheel, CC 1 the mod wheel, CC 64 is the release footswitch.
-- Program change 0 to 39 selects 1-1 to 5-8.
+- Program change 0 to 39 selects 1-1 to 5-8. The host's own preset list shows the same 40 programs.
 - Right-click a knob for MIDI learn.
 - The original scans its keyboard every 6 to 11 ms, so a note starts up to 20 ms after its key. That is the
   firmware's own timing and is kept.

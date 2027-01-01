@@ -54,6 +54,7 @@ try {
     }
     $what = "pluginval 1.0.4, strictness 10, " + $(if ($inside) { "firmware running" } else { "without firmware" })
     Run $what "$pv\pluginval.exe" "--strictness-level 10 --validate-in-process --validate `"$vst`"" "pluginval.txt"
+    Run "The installed VST3 in a host" "$Tests\vst3_host.exe" "`"$vst`"" "vst3-host.txt"
 } catch { Note "pluginval, strictness 10" "NOT RUN" "could not be downloaded: $($_.Exception.Message)" }
 
 if (Test-Path $app) {

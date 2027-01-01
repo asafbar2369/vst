@@ -24,6 +24,7 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
     plugin_tests presets                   every program through the plugin, with levels
     plugin_tests keys                      preset navigation in a real window
     plugin_tests soak <minutes>            random playing with everything moving
+    vst3_host "P5 Rev 3.vst3"              loads the finished plugin as a host does and plays it
     python3 tests/spice/compare.py <filter_trace>     the filter against ngspice
     p5render <ROM folder> 1-1 out.wav 48,55,64        plays a program into a WAV file
 

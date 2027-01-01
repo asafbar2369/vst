@@ -233,7 +233,21 @@ void Processor::timerCallback()
             written[i] = v;
             controls[i]->setValueNotifyingHost (controls[i]->convertTo0to1 (v));
         }
+    // Tell the host when the program changed here. The firmware steps through the banks on its way,
+    // so only a program that stays for a moment counts.
+    if (const int p = program.load(); programRequest.load() < 0 && p != hostProgram.load())
+    {
+        if (++hostSettle >= 4) { hostProgram = p; hostSettle = 0; }
+    }
+    else hostSettle = 0;
+    if (const int p = hostProgram.load(); p != hostTold) { hostTold = p; updateHostDisplay (ChangeDetails().withProgramChanged (true)); }
     rememberPrograms();
+}
+
+void Processor::setCurrentProgram (int p)
+{
+    if (p < 0 || p >= 40 || hostProgram.exchange (p) == p) return; // a host repeating the present one must not undo edits
+    programRequest = p;
 }
 
 // The program memory outlives the session like the battery backed one: what RECORD or the cassette
@@ -317,6 +331,9 @@ void Processor::setStateInformation (const void* data, int size)
         engine.restore (s);
         // A project brings its own programs; they don't replace the user's stored ones.
         storedPrograms = engine.board.nvram();
+        program = engine.currentProgram();
+        hostProgram = program.load();
+        programRequest = -1;
     }
 }
 
