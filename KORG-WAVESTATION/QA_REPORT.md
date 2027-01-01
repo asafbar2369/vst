@@ -45,6 +45,7 @@ it was measured. Windows means Windows Server 2022 on GitHub's runners, without 
 |---|---|
 | Files | SR, EX and A/D firmware and EX waves equal MAME's checksums (ROM_MANIFEST.json) |
 | SR factory library | 550 performances, 385 patches, 352 sequence slots; no checksum error, no value out of range, no bank reference unresolved |
+| Names against the independent list at [bobbyblues.recup.ch](https://bobbyblues.recup.ch/korg_ws/ws_soundbanks.html) | RAM1, RAM2, RAM3 (WPC-12) and ROM11: all 200 performances and 140 patches at the same number. Wave sequences: the same in RAM1 (one spelling differs on the page), RAM3 and ROM11. RAM2: the page lists none; the supplied file has a copy of RAM1's names there, which no patch of RAM1 or RAM2 uses |
 | Preset bank from the EX and A/D firmware | the same in all three versions; 32,672 of 32,744 bytes as in the SR |
 | Waves | 462 in use, 119 loaded: 76 performances complete, 114 in part, 360 without any |
 | Exported again | byte for byte the same |

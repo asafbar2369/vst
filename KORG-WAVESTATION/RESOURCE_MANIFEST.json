@@ -364,6 +364,32 @@
    "model": "EX",
    "relevance": "the same two files as before; preset bank ROM11",
    "limitations": ""
+  },
+  {
+   "name": "korgwssr.zip",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "5e3f7912ec4703bf937766ea224d7d8cf2c99228d9deeb387837fa64c815099f",
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "the two SR firmware files again",
+   "limitations": "no new data; 814 to 817 are not in it"
+  },
+  {
+   "name": "Bobby Blues, WS soundbanks",
+   "url": "https://bobbyblues.recup.ch/korg_ws/ws_soundbanks.html",
+   "status": "read, patch lists only; no bank downloaded",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": null,
+   "licence": null,
+   "model": "all",
+   "relevance": "names and order of the factory banks",
+   "limitations": null
   }
  ]
 }
