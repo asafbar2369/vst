@@ -1,10 +1,12 @@
 // The plugin itself, without a host: MIDI, parameters, buttons, state, programs, threads.
 // Works without the ROM files too (it must stay silent and say what is missing).
 // SPDX-License-Identifier: AGPL-3.0-only
+#include "../plugin/Editor.h"
 #include "../plugin/Processor.h"
 #include "../plugin/RomLibrary.h"
 #include "testing.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <chrono>
 #include <thread>
 using namespace t;
 
@@ -32,9 +34,94 @@ struct Host
 };
 using M = juce::MidiMessage;
 
-int main()
+// Every program: five keys, two seconds. The table is for reading and for comparing builds.
+static void presets()
+{
+    section ("All 40 programs through the plugin");
+    Host h; h.run (0.3);
+    int shown = 0, sounding = 0, finite = 0, quiet = 0;
+    std::printf ("  program  peak dBFS  rms dBFS  4 s after key-up\n");
+    for (int p = 0; p < 40; ++p)
+    {
+        h.run (0.6, { M::programChange (1, p) });
+        shown += h.p.shownProgram() == p;
+        const auto a = h.run (2, { M::noteOn (1, 48, 1.0f), M::noteOn (1, 55, 1.0f), M::noteOn (1, 60, 1.0f), M::noteOn (1, 64, 1.0f), M::noteOn (1, 67, 1.0f) });
+        h.run (4, { M::allNotesOff (1) });
+        const double tail = level (h.run (0.2)), peak = double (a.getMagnitude (0, a.getNumSamples()));
+        finite += std::isfinite (peak) && std::isfinite (level (a));
+        sounding += level (a) > 1e-3; quiet += tail < level (a);
+        std::printf ("  %d-%d      %7.1f   %7.1f   %7.1f\n", p / 8 + 1, p % 8 + 1, db (peak), db (level (a)), db (tail + 1e-9));
+    }
+    check (shown == 40, "%d of 40 are recalled and shown", shown);
+    check (sounding == 40 && finite == 40, "%d of 40 sound, %d finite", sounding, finite);
+    check (quiet == 40, "%d of 40 fall after key-up", quiet);
+}
+
+// Dense random playing with everything moving, for the given time of music.
+static void soak (double minutes)
+{
+    section ("Endurance");
+    Host h (48000, 256); auto& rnd = juce::Random::getSystemRandom(); rnd.setSeed (1980);
+    h.run (0.3);
+    const int blocks = int (minutes * 60 * 48000 / 256);
+    juce::AudioBuffer<float> b (2, 256);
+    double peak = 0, worst = 0, sum = 0; bool finite = true; int events = 0, late = 0;
+    using C = std::chrono::steady_clock;
+    for (int i = 0; i < blocks; ++i)
+    {
+        juce::MidiBuffer m;
+        const int at = rnd.nextInt (256);
+        switch (rnd.nextInt (24))
+        {
+            case 0: case 1: case 2: m.addEvent (M::noteOn (1, 36 + rnd.nextInt (61), 1.0f), at); break;
+            case 3: case 4: case 5: m.addEvent (M::noteOff (1, 36 + rnd.nextInt (61)), at); break;
+            case 6: m.addEvent (M::pitchWheel (1, rnd.nextInt (16384)), at); break;
+            case 7: m.addEvent (M::controllerEvent (1, rnd.nextBool() ? 1 : 64, rnd.nextInt (128)), at); break;
+            case 8: h.p.control (rnd.nextInt (24))->setValueNotifyingHost (rnd.nextFloat()); break;
+            case 9: if (rnd.nextInt (20) == 0) m.addEvent (M::programChange (1, rnd.nextInt (40)), at); break;
+            case 10: if (rnd.nextInt (400) == 0) { juce::MemoryBlock s; h.p.getStateInformation (s); h.p.setStateInformation (s.getData(), int (s.getSize())); } break;
+            default: break;
+        }
+        events += m.getNumEvents();
+        const auto t0 = C::now();
+        h.p.processBlock (b, m);
+        const double took = std::chrono::duration<double> (C::now() - t0).count() * 48000 / 256;
+        worst = std::max (worst, took); sum += took; late += took > 1;
+        const double q = double (b.getMagnitude (0, 256));
+        finite = finite && std::isfinite (q); peak = std::max (peak, q);
+    }
+    check (finite, "%.0f minutes of music, %d MIDI events: every sample finite, peak %.1f dBFS", minutes, events, db (peak));
+    std::printf ("        average load %.1f %%, worst 5.3 ms block %.0f %%, %d of %d blocks late (on a machine shared with other work)\n", 100 * sum / blocks, 100 * worst, late, blocks);
+    h.run (3, { M::allNotesOff (1), M::controllerEvent (1, 64, 0), M::pitchWheel (1, 8192), M::controllerEvent (1, 1, 0) });
+    h.run (1, { M::programChange (1, 0) }); h.run (20);
+    check (h.p.shownProgram() == 0 && level (h.run (0.5)) < 1e-3, "all keys up: silent again (%.0f dBFS)", db (level (h.run (0.5)) + 1e-9));
+    check (level (h.run (0.5, { M::noteOn (1, 57, 1.0f) })) > 1e-3, "and still plays");
+}
+
+// What the standalone application left in its settings file when it was closed.
+static int appState (const char* file)
+{
+    const auto xml = juce::parseXML (juce::File (file));
+    juce::MemoryBlock m;
+    if (xml != nullptr) for (auto* v : xml->getChildIterator()) if (v->getStringAttribute ("name") == "filterState") m.fromBase64Encoding (v->getStringAttribute ("val"));
+    const auto t = juce::ValueTree::readFromData (m.getData(), m.getSize());
+    const auto* machine = t["machine"].getBinaryData();
+    if (machine == nullptr || machine->getSize() != sizeof (p5::Engine::Saved)) { std::printf ("the application ran without its firmware\n"); return 77; }
+    p5::Engine::Saved s; std::memcpy (&s, machine->getData(), sizeof s);
+    std::printf ("the application ran the firmware; program %d-%d\n", s.board.ram[0x90] + 1, s.board.ram[0x91] + 1);
+    return 0;
+}
+
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (argc > 1)
+    {
+        if (juce::String (argv[1]) == "appstate" && argc > 2) return appState (argv[2]);
+        { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } }
+        if (juce::String (argv[1]) == "presets") presets(); else soak (argc > 2 ? std::atof (argv[2]) : 10);
+        return finish();
+    }
     Host h;
     section ("Plugin");
     check (h.p.params.processor.getParameters().size() == 28 + 37, "%d parameters: 26 knobs, 2 wheels, 37 buttons", h.p.params.processor.getParameters().size());
@@ -147,6 +234,58 @@ int main()
         check (ed != nullptr && ed->getWidth() > 0, "the window opens (%d x %d)", ed->getWidth(), ed->getHeight());
         const auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
         if (const auto f = juce::SystemStats::getEnvironmentVariable ("P5_SCREENSHOT", {}); f.isNotEmpty()) { juce::File out (f); out.deleteFile(); juce::FileOutputStream os (out); juce::PNGImageFormat().writeImageToStream (shot, os); }
+    }
+    section ("Presets from the computer keyboard");
+    {
+        using K = juce::KeyPress;
+        Host x; x.run (0.3);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (x.p.createEditor());
+        auto& b = dynamic_cast<Editor&> (*ed).presetBrowser();
+        juce::DocumentWindow win ("host", juce::Colours::black, 0);
+        win.setUsingNativeTitleBar (true); win.setContentNonOwned (ed.get(), true); win.setVisible (true);
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        wait (300);
+        check (! b.hasKeyboardFocus (true), "opening the window in a host doesn't take the keyboard focus");
+        b.grabKeyboardFocus(); wait (200);
+        auto* peer = ed->getPeer();
+        const auto key = [&] (int code, juce::ModifierKeys m = {}) { return peer->handleKeyPress (K (code, m, 0)); };
+        const auto now = [&] { return (PresetBrowser::name (b.selected()) + " selected, " + PresetBrowser::name (b.active()) + " active"); };
+        bool used = key (K::downKey) && key (K::downKey);
+        check (used && b.selected() == 2 && b.active() == 0, "Down, Down: %s", now().toRawUTF8());
+        used = key (K::upKey);
+        check (used && b.selected() == 1, "Up: %s", now().toRawUTF8());
+        used = key (K::rightKey) && key (K::rightKey) && key (K::leftKey);
+        check (used && b.selected() == 9, "Right, Right, Left: %s", now().toRawUTF8());
+        x.run (0.6); wait (200);
+        check (x.p.shownProgram() == 0 && b.selected() == 9, "nothing is loaded before Enter");
+        used = key (K::returnKey); x.run (0.6); wait (200);
+        check (used && x.p.shownProgram() == 9 && b.selected() == 9, "Enter: %s", now().toRawUTF8());
+        b.select (0); key (K::upKey); const int top = b.selected(); key (K::downKey); key (K::leftKey);
+        check (top == 39 && b.selected() == 32, "both directions wrap around (1-1 up to 5-8, 1-1 left to 5-1)");
+        used = key (K::escapeKey);
+        check (used && b.selected() == 9 && ! key (K::escapeKey), "Escape drops a selection, and passes to the host when there is none");
+        juce::String taken;
+        using Mod = juce::ModifierKeys;
+        for (int c : { int (K::spaceKey), int (K::F5Key), int ('z'), int ('q'), int (K::deleteKey), int (K::homeKey) }) if (key (c)) taken << c << " ";
+        for (int c : { int (K::upKey), int (K::downKey), int (K::leftKey), int (K::rightKey), int (K::returnKey) })
+            for (int m : { int (Mod::ctrlModifier), int (Mod::shiftModifier), int (Mod::altModifier) }) if (key (c, Mod (m))) taken << c << "+" << m << " ";
+        check (taken.isEmpty() && b.selected() == 9, "space, F5, letters, Delete, Home and every modified arrow or Enter go on to the host %s", taken.toRawUTF8());
+        // With the focus on a knob, a button and a list the arrows still navigate and change nothing else.
+        juce::MemoryBlock s0, s1; const auto values = [&] (juce::MemoryBlock& m) { m.reset(); juce::MemoryOutputStream os (m, false); x.p.params.copyState().writeToStream (os); };
+        int good = 0, tried = 0;
+        for (auto* c : ed->getChildren())
+        {
+            const bool kind = dynamic_cast<juce::Slider*> (c) || dynamic_cast<juce::Button*> (c) || dynamic_cast<juce::ComboBox*> (c) || dynamic_cast<juce::MidiKeyboardComponent*> (c);
+            if (! kind || ! c->isVisible()) continue;
+            c->grabKeyboardFocus(); if (juce::Component::getCurrentlyFocusedComponent() != c) continue;
+            ++tried; b.select (9); values (s0); key (K::downKey); values (s1);
+            good += b.selected() == 10 && s0 == s1;
+        }
+        check (tried > 40 && good == tried, "the same with the focus on any of %d knobs, buttons, lists and the keyboard (%d right)", tried, good);
+        const auto hold = x.run (0.5, { M::noteOn (1, 60, 1.0f) }); b.grabKeyboardFocus(); key (K::downKey); key (K::rightKey);
+        check (level (x.run (0.5)) > level (hold) * 0.2, "a held MIDI note keeps sounding while presets are browsed");
+        x.run (0.6, { M::programChange (1, 20) }); key (K::escapeKey); wait (200);
+        check (b.selected() == 20 && b.active() == 20, "a MIDI program change moves both marks: %s", now().toRawUTF8());
     }
     return finish();
 }

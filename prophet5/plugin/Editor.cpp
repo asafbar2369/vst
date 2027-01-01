@@ -13,7 +13,8 @@ const Group rows[3][5] = {
 constexpr int kKnobW = 74, kRowH = 156;
 }
 
-Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyboard, MidiKeyboardComponent::horizontalKeyboard)
+Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyboard, MidiKeyboardComponent::horizontalKeyboard), presets (p),
+      focusAtStart (p.wrapperType == AudioProcessor::wrapperType_Standalone)
 {
     for (int i = 0; i < Processor::kControls; ++i)
     {
@@ -58,7 +59,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
     display.setColour (Label::textColourId, Colours::red);
     display.setColour (Label::backgroundColourId, Colours::black);
     display.setJustificationType (Justification::centred);
-    for (auto* c : std::initializer_list<Component*> { &programs, &unit, &load, &save, &power, &display, &status, &keys }) addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<Component*> { &programs, &unit, &load, &save, &power, &display, &status, &keys, &presets }) addAndMakeVisible (c);
     keys.setAvailableRange (p5::kLowestNote, p5::kLowestNote + p5::kKeys - 1);
     missing.setMultiLine (true);
     missing.setReadOnly (true);
@@ -66,12 +67,22 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
     addChildComponent (missing);
     addChildComponent (search);
     search.onClick = [this] { proc.searchForRoms(); timerCallback(); };
+    // Arrows and Enter work from wherever the focus is in this window; a listener comes before the
+    // control's own use of the key. In a host the window never takes the focus by itself.
+    setWantsKeyboardFocus (true);
+    addKeyListener (&presets);
+    for (auto* c : getChildren()) if (c != &missing) c->addKeyListener (&presets);
     setSize (1215, 3 * kRowH + 150);
     startTimerHz (20);
     timerCallback();
 }
 
-Editor::~Editor() { stopTimer(); }
+Editor::~Editor()
+{
+    stopTimer();
+    removeKeyListener (&presets);
+    for (auto* c : getChildren()) c->removeKeyListener (&presets);
+}
 
 void Editor::knobMenu (int i)
 {
@@ -101,6 +112,8 @@ void Editor::timerCallback()
     const int p = proc.shownProgram();
     programs.setSelectedId (p + 1, dontSendNotification);
     unit.setSelectedId (proc.unitNumber(), dontSendNotification);
+    if (focusAtStart && isShowing()) { focusAtStart = false; presets.grabKeyboardFocus(); }
+    presets.refresh (hasKeyboardFocus (true));
     display.setText (String (p / 8 + 1) + String (p % 8 + 1), dontSendNotification);
     const int k = proc.learningKnob();
     status.setText (k >= 0 ? "Move a controller for " + proc.control (k)->getName (40) : proc.isTuning() ? "Auto-Tune is running" : "", dontSendNotification);
@@ -140,6 +153,9 @@ void Editor::resized()
         }
         y += kRowH;
     }
+    const Rectangle<int> box { 898, 6 + kRowH, 308, kRowH - 6 };
+    titles.add ({ "Presets", box });
+    presets.setBounds (box.reduced (6, 4).withTrimmedTop (18));
     const int px = 1000;
     display.setBounds (px, 2 * kRowH + 12, 70, 36);
     programs.setBounds (px + 76, 2 * kRowH + 18, 130, 24);

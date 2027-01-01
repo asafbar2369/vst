@@ -1,6 +1,6 @@
-; Installs the VST3 and the standalone application. If a folder called ROMs lies next to the setup
-; program, its files are installed too, so the instrument starts without any further setup. The
-; setup program itself contains no ROM data.
+; Installs the VST3 and the standalone application. The public build contains no ROM data: it takes
+; the files of a ROMs folder next to the setup program, if there is one. For a private build, run
+; tools/embed_roms.py on the two staged binaries first; the setup program is then complete in itself.
 #define Name "P5 Rev 3"
 #ifndef Stage
   #define Stage "..\stage"
@@ -8,7 +8,7 @@
 [Setup]
 AppId={{6E7D9C52-5B0E-4C43-9B0B-7D0F5A3C5E31}
 AppName={#Name}
-AppVersion=1.0.0
+AppVersion=1.1.0
 AppPublisher=Independent Audio Research
 DefaultDirName={autopf}\{#Name}
 DisableProgramGroupPage=yes

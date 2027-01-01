@@ -23,32 +23,17 @@ jobs:
         run: cmake -S . -B build -A x64
       - name: Build
         run: cmake --build build --config Release --parallel
-      - name: Tests (circuit models; the plugin without its firmware)
-        shell: pwsh
-        run: |
-          build/Release/dsp_tests.exe; if ($LASTEXITCODE) { exit 1 }
-          build/Release/firmware_tests.exe; if ($LASTEXITCODE -ne 77) { exit 1 }
-          build/Release/plugin_tests.exe; if ($LASTEXITCODE -ne 77) { exit 1 }
-          exit 0
-      - name: pluginval, strictness 10
-        shell: pwsh
-        run: |
-          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pv.zip
-          Expand-Archive pv.zip pv
-          $exe = (Get-ChildItem pv -Filter pluginval.exe -Recurse)[0].FullName
-          $p = Start-Process $exe -ArgumentList '--strictness-level 10 --validate-in-process --validate "build\P5_artefacts\Release\VST3\P5 Rev 3.vst3"' -Wait -PassThru -NoNewWindow -RedirectStandardOutput pv.log
-          Get-Content pv.log
-          exit $p.ExitCode
       - name: Stage
         shell: pwsh
         run: |
-          New-Item -ItemType Directory stage, stage/tests | Out-Null
+          New-Item -ItemType Directory stage, stage/selftest | Out-Null
           Copy-Item -Recurse build/P5_artefacts/Release/VST3 stage/VST3
           Copy-Item -Recurse build/P5_artefacts/Release/Standalone stage/Standalone
           Copy-Item -Recurse docs stage/docs
           Copy-Item LICENSE stage/LICENSE.txt
-          Copy-Item build/Release/dsp_tests.exe, build/Release/firmware_tests.exe, build/Release/plugin_tests.exe, build/Release/p5render.exe stage/tests
-          Copy-Item pv.log stage/tests/pluginval.log
+          Copy-Item build/Release/dsp_tests.exe, build/Release/firmware_tests.exe, build/Release/plugin_tests.exe, build/Release/p5render.exe, tests/windows/* stage/selftest
+          python tools/embed_roms.py --check (Get-ChildItem -Recurse -File stage -Include *.exe, *.vst3).FullName
+          if ($LASTEXITCODE) { exit 1 }
       - name: Installer
         shell: pwsh
         run: |
@@ -56,18 +41,27 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           & $iscc /DStage="$pwd\stage" /O"$pwd\stage" installer\P5.iss
           if ($LASTEXITCODE) { exit 1 }
-      - name: Installer puts the files where hosts look
+      - name: Self-test of the public build (no ROM files)
         shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File stage/selftest/selftest.ps1 -Setup "$pwd\stage\P5-Rev3-Setup-x64.exe" -Out "$pwd\stage\results-public" -Screenshot -Uninstall
+      # Runs only if the repository's owner stored the ROM set as the secret P5_ROM_SET (base64 of the four
+      # files joined). The private build it makes stays on this machine and is never uploaded.
+      - name: Self-test with the firmware
+        shell: pwsh
+        env:
+          SET: ${{ secrets.P5_ROM_SET }}
         run: |
-          New-Item -ItemType Directory inst/ROMs | Out-Null
-          Copy-Item stage/P5-Rev3-Setup-x64.exe inst
-          Set-Content inst/ROMs/probe.txt "not a ROM"
-          Start-Process inst/P5-Rev3-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
-          foreach ($f in "$env:CommonProgramFiles\VST3\P5 Rev 3.vst3\Contents\x86_64-win\P5 Rev 3.vst3", "$env:ProgramFiles\P5 Rev 3\P5 Rev 3.exe", "$env:ProgramData\P5 Rev 3\ROMs\probe.txt") { if (-not (Test-Path $f)) { throw "$f is missing" } ; "installed: $f" }
-          $a = Start-Process "$env:ProgramFiles\P5 Rev 3\P5 Rev 3.exe" -PassThru; Start-Sleep 8
-          if ($a.HasExited) { throw "the application ended by itself" }
-          "the application starts and keeps running"; Stop-Process $a
+          if (-not $env:SET) { "NOT RUN: this build has no ROM files"; "::notice::Self-test with the firmware: NOT RUN, no ROM files"; exit 0 }
+          $t = "$env:RUNNER_TEMP\private"; New-Item -ItemType Directory "$t\ROMs" | Out-Null
+          $d = [Convert]::FromBase64String($env:SET); $n = "0.v8.1.u312", "1.v8.1.u313", "2.v8.1.u314", "nvram.bin"
+          for ($i = 0; $i -lt 4; $i++) { [IO.File]::WriteAllBytes("$t\ROMs\$($n[$i])", $d[($i * 1024)..($i * 1024 + 1023)]) }
+          Copy-Item -Recurse stage "$t\stage"
+          python tools/embed_roms.py "$t\ROMs" "$t\stage\VST3\P5 Rev 3.vst3\Contents\x86_64-win\P5 Rev 3.vst3" "$t\stage\Standalone\P5 Rev 3.exe"; if ($LASTEXITCODE) { exit 1 }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DStage="$t\stage" /O"$t\setup" installer\P5.iss; if ($LASTEXITCODE) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$t\stage\selftest\selftest.ps1" -Setup "$t\setup\P5-Rev3-Setup-x64.exe" -Roms "$t\ROMs" -Out "$pwd\stage\results-with-firmware" -Screenshot -Uninstall
+          $code = $LASTEXITCODE; Remove-Item -Recurse -Force $t; exit $code
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: P5-Rev3-Windows-x64
           path: prophet5/stage

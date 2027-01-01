@@ -3,6 +3,7 @@
 // parameters and to Processor's public functions.
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
+#include "PresetBrowser.h"
 #include "Processor.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -13,6 +14,7 @@ public:
     ~Editor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    PresetBrowser& presetBrowser() { return presets; }
 
 private:
     struct Knob : juce::Slider { std::function<void()> menu; void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (menu) menu(); } else juce::Slider::mouseDown (e); } };
@@ -30,6 +32,8 @@ private:
     juce::TextEditor missing;
     juce::TextButton search { "Search again" };
     juce::MidiKeyboardComponent keys;
+    PresetBrowser presets;
+    bool focusAtStart;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TooltipWindow tips { this };
     struct Title { juce::String text; juce::Rectangle<int> area; };

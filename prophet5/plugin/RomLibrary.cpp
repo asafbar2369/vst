@@ -57,9 +57,33 @@ void RomLibrary::scanFolder (const juce::File& folder, p5::RomCollection& roms)
     }
 }
 
+// A private build carries the owner's ROM files behind the end of the program file:
+// 1024-byte parts, then "P5R3-ROM-SET" and their total length (32 bits, little endian).
+bool RomLibrary::embedded (p5::RomCollection& roms)
+{
+    constexpr int kTrailer = 16;
+    juce::FileInputStream in (juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+    if (! in.openedOk() || in.getTotalLength() < kTrailer) return false;
+    char t[12];
+    in.setPosition (in.getTotalLength() - kTrailer);
+    if (in.read (t, 12) != 12 || std::memcmp (t, "P5R3-ROM-SET", 12) != 0) return false;
+    const int size = in.readInt();
+    if (size <= 0 || size > 4096 || size % 1024 != 0 || in.getTotalLength() < kTrailer + size) return false;
+    in.setPosition (in.getTotalLength() - kTrailer - size);
+    for (int i = 0; i < size; i += 1024)
+    {
+        uint8_t part[1024];
+        if (in.read (part, 1024) != 1024) return false;
+        roms.offer (part, 1024); // checked like any other file
+    }
+    return roms.complete();
+}
+
 p5::RomCollection RomLibrary::find (juce::String* log)
 {
     p5::RomCollection roms;
+    const bool own = embedded (roms);
+    if (log != nullptr) *log << "  " << (own ? "inside this program" : "inside this program  (none: a build without ROM files)") << "\n";
     for (const auto& f : searchFolders())
     {
         if (! (roms.complete() && roms.have[3])) scanFolder (f, roms);
