@@ -69,33 +69,50 @@ out. Large differences (4-4: 14 dB, 2-3: 9 dB, 4-1: 7 dB, 4-3: 6 dB) are on prog
 already oscillates. The service manual supports this project's behaviour there. Programs with noise or free-running
 modulation differ from one run to the next and are not compared in detail. MAME is another model, not the hardware.
 
-## 6. Plugin and Windows
+## 6. Plugin and Windows (version 1.1.0)
 
-| Test | Where | Result |
-|---|---|---|
-| Build, VST3 and EXE | Windows Server, GitHub Actions | succeeded |
-| `dsp_tests`, 48 checks | Windows; Linux | all pass |
-| `firmware_tests`, 83 checks, with the ROM files | Linux; the Windows programs under Wine 9 | all pass |
-| `plugin_tests`, 19 checks, with the ROM files | Linux; the Windows programs under Wine 9 | all pass |
-| pluginval 1.0.4, strictness 10 | Windows, without ROM files | success, 25 of 25 groups |
-| pluginval 1.0.4, strictness 10, firmware running | Linux, 3 seeds, 3 times each | success, 25 of 25 groups |
-| pluginval 1.0.4, strictness 10, firmware running | Windows VST3 under Wine | 21 groups succeed. The window groups time out under Wine, with and without ROM files |
-| Installer: files in place, `ROMs` folder copied, application starts | Windows, with a stand-in for the ROM files | succeeded |
-| AddressSanitizer and UBSan, five firmware groups | Linux | no reports |
-| Sample rates 44.1, 48, 96, 192 kHz | Linux | pitch within 0.1 cent, level equal |
-| CPU, five voices at 48 kHz | 2.1 GHz Xeon, Linux | 15 to 29 % of one core; Windows build under Wine 18 to 31 % |
-| Latency | | 0.38 ms at 48 kHz, reported to the host |
-| State | both | program, knobs, tuning table and program memory restored; output independent of block size to the bit |
+"Firmware" says whether the original ROM files were running during the test. Wine runs the same Windows programs on
+Linux. It is not Windows.
 
-Wine is not Windows. The GitHub machines are real Windows but never had the ROM files, so on real Windows the sounding
-instrument has not been run by the developer.
+| Test | Where | Firmware | Result |
+|---|---|---|---|
+| Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | succeeded |
+| `dsp_tests`, 48 checks | Windows Server 2025; Wine; Linux | not needed | pass |
+| `firmware_tests`, 83 checks: boot, Auto-Tune, tuning, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | pass |
+| `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | pass |
+| `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | pass |
+| `plugin_tests soak`: random playing with everything moving | Linux, 20 minutes; Windows program under Wine, 5 minutes | yes | pass: every sample finite, silent after the last key-up. 3 of 225000 blocks late on a shared test machine |
+| `plugin_tests keys`: preset navigation, 12 checks | Linux | yes | pass |
+| the same, 9 checks that need no firmware | Windows Server 2025 | no | pass |
+| `vst3_host`, 14 checks: the finished VST3 loaded as a host does, four sample rates, presets, program change, projects | installed Windows VST3 under Wine; Linux | yes, embedded | pass |
+| pluginval 1.0.4, strictness 10, 25 groups | Windows Server 2025 | no | success |
+| the same | Linux, 3 seeds | yes | success |
+| the same without the window groups, 21 groups | installed Windows VST3 under Wine | yes, embedded | success |
+| Setup program of the private build, alone in an empty folder | Wine, clean system | yes, embedded | VST3 and EXE installed, identical to the staged files, no ROM folder needed |
+| Setup program, application start and close, uninstaller | Windows Server 2025 | no | pass |
+| Application driven with real key presses and a mouse-played note, sound recorded | Linux build | yes, embedded | presets select and load; the note is a G5 at 784.0 Hz; preset is back after closing and reopening |
+| Latency | all | | reported: 18 samples (0.38 ms) at 48 kHz. A key then waits up to 20 ms for the firmware's scan, as on the hardware |
+| CPU, five voices at 48 kHz | 2.1 GHz Xeon | yes | 15 to 31 % of one core |
 
-## 7. Not done
+### Correction to version 1.0.0
 
-- **FL Studio 25**: not tested. `FL_STUDIO_TEST.md` is the list to go through.
-- **Comparison with a real Prophet-5 or recordings of one**: none was available.
-- **Comparison with commercial emulations**: no licensed copies were available.
-- ASIO with a real interface, and hours of continuous running.
+Its manual said that MIDI program change selects programs. In the VST3 it did not, because the plugin offered the host no preset
+list. Version 1.1.0 does, and `vst3_host` tests it.
+
+Full chords with VOLUME at 8 can pass 0 dBFS slightly (peak +1.4 dBFS in the endurance run). Inside a DAW that is harmless; in the
+application or a 16/24-bit file it clips. Turn VOLUME or the channel down.
+
+## 7. Not done, and why
+
+- **The firmware running on real Windows.** The only real Windows available is GitHub's. Giving it the ROM files needs a
+  repository secret, which the development environment is not permitted to set. Everything that needs no firmware was
+  run there; everything that does was run with the Windows programs under Wine. `selftest/RUN_TESTS.cmd` closes this gap
+  on any Windows PC in about ten minutes.
+- **The window on Windows with the firmware running**, and pluginval's window groups with it. Wine doesn't show JUCE's Direct2D window, and the
+  programs that open it hang there. The window was seen on Windows Server 2025 without the firmware and on Linux with it.
+- **FL Studio 25.** `FL_STUDIO_TEST.md` is the list to go through.
+- **A real Prophet-5 or recordings of one, and commercial emulations**: none was available.
+- ASIO with a real interface.
 
 ## 8. Known uncertainties
 
@@ -111,4 +128,5 @@ instrument has not been run by the developer.
 | Sync reset time | treated as instantaneous |
 | Sequencer, CV and cassette jacks | not connected in the plugin (cassette is tested in the engine) |
 | The firmware's scale mode | not tested |
+| RELEASE 10 | rings for well over 20 s, which the service manual asks for. Presets that use it (4-7, 5-1, 5-5 and others) go on sounding after key-up; RELEASE off stops them |
 | nvram.bin | a dump marked bad in MAME; not proved to be the factory set |
