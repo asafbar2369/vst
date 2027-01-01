@@ -8,7 +8,7 @@ code-signed. Without the setup program: copy the folder `Prophet-5.vst3` to `C:\
 the EXE runs from anywhere.
 
 Coming from version 1.1.0: the setup program replaces it, and your programs and settings are taken over. Rescan plugins in
-your DAW, because the file has a new name; old projects then find the plugin. The output is 3.5 dB lower than before.
+your DAW, because the file has a new name; old projects then find the plugin. The output is 3.7 dB lower than before.
 
 In the **private build** your ROM files are inside the plugin and the application. There is nothing to load.
 The **public build** has none: put them in a `ROMs` folder next to the setup program before you run it (see

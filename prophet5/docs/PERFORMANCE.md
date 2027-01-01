@@ -34,6 +34,9 @@ rate is 176.4 to 192 kHz in every case. FL Studio 25 was not measured; `FL_STUDI
 | Nobody playing | once every final VCA is shut, the filters run at a quarter of the rate. They are inaudible then, and a new note still finds them in a live state |
 | Noise sources, wheel modulation | not calculated while their level is zero |
 
+In audio: eight programs, the same chord rendered by 1.1.0 and 1.2.0. Every third of an octave keeps its balance within 0.27 dB; the
+level is 3.7 dB lower throughout, for the reasons in `CHANGELOG.md`.
+
 Unchanged on purpose: the 4x internal rate, double precision, and every circuit model.
 
 ## Real-time safety

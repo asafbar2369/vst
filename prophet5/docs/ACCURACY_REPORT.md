@@ -38,6 +38,7 @@ The strongest independent evidence: the manual's own "normal indications" (TM100
 
 | Test | Result |
 |---|---|
+| A = 440 Hz on all five voices, oscillators A and B, three units, measured in the audio | 30 of 30 within 1.33 cents: 439.70 to 440.34 Hz |
 | A-440 reference | 439.984 Hz: 2.5 MHz divided by 5682, as the hardware |
 | 61 keys x 10 oscillators, three units | worst 4.5 cents, rms 1.0 to 1.4 cents |
 | 1 V per octave | scale error at most 0.32 cent per octave |
@@ -53,14 +54,27 @@ The few cents left are the resolution of the firmware's own tuning, and are kept
 |---|---|
 | Oscillator law | exact over ten octaves; saw, triangle and pulse harmonics within 0.01 dB |
 | Aliasing, saws up to 8.4 kHz | strongest alias below 20 kHz -110 dB |
-| Sync | -115 dB off the pattern |
+| Sync, with the 2.6 us hold | -117 dB off the pattern |
 | Filter | 17.81 mV per octave; within 0.49 dB of four ideal poles |
 | Self-oscillation | starts at 36.5 uA; sine, 7 to 18 cents below the pole frequency |
 | Envelope times | within 0.07 % of theory |
 | Filter against ngspice, same network | -47.8, -52.7 and -56.4 dB difference; self-oscillating amplitude within 0.6 % |
 | Whole instrument, 7.9 kHz saw | strongest non-harmonic component -74 dB |
-| Noise floor | -103.9 dBFS rms |
-| Filter keyboard tracking | worst octave 28 cents; the manual says filters are never as exact as the oscillators |
+| Noise floor | -107.4 dBFS rms (0 dBFS is 15 V) |
+| Filter temperature drift | 21 cents per kelvin at 250 Hz; the oscillators 0.4. The manual: "There is also no temperature compensation" |
+| Filters side by side against the single filter | equal within 5.2e-11 V in every step |
+| Filter keyboard tracking | worst octave 29 cents; the manual says filters are never as exact as the oscillators |
+
+### Output level
+
+The gain from the voices to the jack is the circuit's. 0 dBFS is now the amplifier's 15 V supply, so the plugin reaches
+full scale only where the hardware has run out of voltage too.
+
+| Setting | Highest peak |
+|---|---|
+| VOLUME 8, five keys, each of the 40 programs | -6.0 dBFS (4-5); the amplifier limits in none |
+| VOLUME 10, all sources full, 44.1 and 48 kHz | -1.1 dBFS; the amplifier limits in 3 of 6 settings, no sample at full scale |
+| the same at 96 kHz | 0.00 dBFS; 0.2 % of the samples at full scale, all of them on edges the amplifier is already clipping |
 
 ## 5. Against MAME, same ROM files, 32 programs
 
@@ -69,50 +83,48 @@ out. Large differences (4-4: 14 dB, 2-3: 9 dB, 4-1: 7 dB, 4-3: 6 dB) are on prog
 already oscillates. The service manual supports this project's behaviour there. Programs with noise or free-running
 modulation differ from one run to the next and are not compared in detail. MAME is another model, not the hardware.
 
-## 6. Plugin and Windows (version 1.1.0)
+## 6. Plugin and Windows (version 1.2.0)
 
 "Firmware" says whether the original ROM files were running during the test. Wine runs the same Windows programs on
-Linux. It is not Windows.
+Linux. It is not Windows. Rows marked pending have not been run for this version yet.
 
 | Test | Where | Firmware | Result |
 |---|---|---|---|
-| Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | succeeded |
-| `dsp_tests`, 48 checks | Windows Server 2025; Wine; Linux | not needed | pass |
-| `firmware_tests`, 83 checks: boot, Auto-Tune, tuning, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | pass |
-| `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | pass |
-| `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | pass |
-| `plugin_tests soak`: random playing with everything moving | Linux, 20 minutes; Windows program under Wine, 5 minutes | yes | pass: every sample finite, silent after the last key-up. 3 of 225000 blocks late on a shared test machine |
+| Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | **pending for 1.2.0** |
+| `dsp_tests`, 50 checks | Windows Server 2025; Wine; Linux | not needed | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `firmware_tests`, 91 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `plugin_tests gui`: 26 knobs, 37 switches, 61 keys, 2 wheels; 367 words and numerals touch nothing; 23 of 23 panel switches light through the firmware | Linux | yes | pass, 8 checks |
+| the same, 7 checks that need no firmware | Windows Server 2025 | no | **pending for 1.2.0** |
 | `plugin_tests keys`: preset navigation, 12 checks | Linux | yes | pass |
-| the same, 9 checks that need no firmware | Windows Server 2025 | no | pass |
-| `vst3_host`, 14 checks: the finished VST3 loaded as a host does, four sample rates, presets, program change, projects | installed Windows VST3 under Wine; Linux | yes, embedded | pass |
-| pluginval 1.0.4, strictness 10, 25 groups | Windows Server 2025 | no | success |
-| the same | Linux, 3 seeds | yes | success |
-| the same without the window groups, 21 groups | installed Windows VST3 under Wine | yes, embedded | success |
-| Setup program of the private build, alone in an empty folder | Wine, clean system | yes, embedded | VST3 and EXE installed, identical to the staged files, no ROM folder needed |
-| Setup program, application start and close, uninstaller | Windows Server 2025 | no | pass |
-| Application driven with real key presses and a mouse-played note, sound recorded | Linux build | yes, embedded | presets select and load; the note is a G5 at 784.0 Hz; preset is back after closing and reopening |
+| the same, 9 checks that need no firmware | Windows Server 2025 | no | **pending for 1.2.0** |
+| `plugin_tests cost`: no allocation on the audio thread; load of the window | Linux | yes | pass |
+| `plugin_tests soak`: random playing with everything moving | Linux, 10 minutes; Windows program under Wine, 5 minutes | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `vst3_host`, 14 checks: the finished VST3 loaded as a host does, four sample rates, presets, program change, projects | installed Windows VST3 under Wine; Linux | yes, embedded | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| pluginval 1.0.4, strictness 10, 25 groups | Windows Server 2025 | no | **pending for 1.2.0** |
+| the same | Linux, 3 seeds | yes, embedded | success |
+| the same without the window groups, 21 groups | installed Windows VST3 under Wine | yes, embedded | **pending for 1.2.0** |
+| Setup program of the private build, alone in an empty folder, over an installed 1.1.0 | Wine | yes, embedded | **pending for 1.2.0** |
+| Setup program, application start and close, uninstaller, a user's own files untouched by the whole self-test | Windows Server 2025 | no | **pending for 1.2.0** |
+| Application driven with real key presses, closed and reopened; settings of 1.1.0 taken over | Linux build | yes, embedded | presets select and load; preset is back |
 | Latency | all | | reported: 18 samples (0.38 ms) at 48 kHz. A key then waits up to 20 ms for the firmware's scan, as on the hardware |
-| CPU, five voices at 48 kHz | 2.1 GHz Xeon | yes | 15 to 31 % of one core |
-
-### Correction to version 1.0.0
-
-Its manual said that MIDI program change selects programs. In the VST3 it did not, because the plugin offered the host no preset
-list. Version 1.1.0 does, and `vst3_host` tests it.
-
-Full chords with VOLUME at 8 can pass 0 dBFS slightly (peak +1.4 dBFS in the endurance run). Inside a DAW that is harmless; in the
-application or a 16/24-bit file it clips. Turn VOLUME or the channel down.
+| Processor load | Linux | yes | `PERFORMANCE.md` |
 
 ## 7. Not done, and why
 
-- **The firmware running on real Windows.** The only real Windows available is GitHub's. Giving it the ROM files needs a
-  repository secret, which the development environment is not permitted to set. Everything that needs no firmware was
-  run there; everything that does was run with the Windows programs under Wine. `selftest/RUN_TESTS.cmd` closes this gap
-  on any Windows PC in about ten minutes.
+- **The firmware running on real Windows.** The only real Windows available is GitHub's, and the ROM files must not go there.
+  What needs no firmware is run there; what does is run with the Windows programs under Wine (state: section 6).
+  `selftest/RUN_TESTS.cmd` closes this gap on any Windows PC in about ten minutes.
 - **The window on Windows with the firmware running**, and pluginval's window groups with it. Wine doesn't show JUCE's Direct2D window, and the
-  programs that open it hang there. The window was seen on Windows Server 2025 without the firmware and on Linux with it.
-- **FL Studio 25.** `FL_STUDIO_TEST.md` is the list to go through.
+  programs that open it hang there. The window was seen on Linux with the firmware; on Windows Server 2025 without it: pending.
+- **FL Studio 25**, its processor load included. `FL_STUDIO_TEST.md` is the list to go through.
 - **A real Prophet-5 or recordings of one, and commercial emulations**: none was available.
 - ASIO with a real interface.
+
+The panel's layout was measured from figure 4-1 of the service manual, case and keyboard from the cover photograph, colours from the
+project owner's photograph. Two concept renders guided the finish; where they differ from the manual (doubled or missing program
+numbers, some labels and scales) the manual was followed. The walnut is calculated, not photographed.
 
 ## 8. Known uncertainties
 
@@ -124,8 +136,10 @@ application or a 16/24-bit file it clips. Turn VOLUME or the channel down.
 | Mod wheel's largest depth (267 cents p-p on oscillator A) | the wheel's mechanical travel is not documented; MAME's estimate is used |
 | Pitch wheel range | set to the owner's manual's fifth |
 | Drift, and what the trimmers leave | estimates |
-| MM5837 clock, hold droop, op-amp slew and offset, crosstalk, mains hum | typical value, or left out |
-| Sync reset time | treated as instantaneous |
+| MM5837 clock, op-amp slew and offset, crosstalk, mains hum | typical value, or left out |
+| Sync hold time | 2.6 us from the parts' values; ngspice, whose transistor is a generic one, gives 3.3 us |
+| Filter drift | the law is the chip's; the temperature the board wanders through is an estimate |
+| Hold droop | left out: the manual's limit of 1/2 mV in 7 ms allows at most 0.6 cent |
 | Sequencer, CV and cassette jacks | not connected in the plugin (cassette is tested in the engine) |
 | The firmware's scale mode | not tested |
 | RELEASE 10 | rings for well over 20 s, which the service manual asks for. Presets that use it (4-7, 5-1, 5-5 and others) go on sounding after key-up; RELEASE off stops them |
