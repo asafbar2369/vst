@@ -10,7 +10,7 @@ it was measured. Windows means Windows Server 2022 on GitHub's runners, without 
 
 | Check | Windows, installed, no files | Linux, with the owner's SR firmware, EX waves, RAM banks |
 |---|---|---|
-| A new instance, one chord | @DEFAULT@ | -23.3 dB |
+| A new instance, one chord | -36.8 dB | -23.3 dB |
 | Performances | all 16 demonstrations sound, each different | **all 550 factory performances sound**, none overflows |
 | The same in strict mode | silent | 181 sound; 190 have at least one loaded wave |
 | Vector: joystick from centre to A, B, C, D | the timbre changes at each corner | the same |
@@ -27,9 +27,9 @@ it was measured. Windows means Windows Server 2022 on GitHub's runners, without 
 | Windows x64 build, VST3 and standalone | passed | BUILD_STATUS.md |
 | Installer: silent install, sound, silent removal | passed on Windows | BUILD_STATUS.md |
 | Standalone starts and keeps running | passed on Windows | workflow |
-| Unit and engine tests | passed, 38 groups; also under address and undefined-behaviour sanitizers (Linux) | `ws_tests`; 5 groups need the owner's files and skip on Windows |
+| Unit and engine tests | passed, 38 groups; also under address and undefined-behaviour sanitizers (Linux) | `ws_tests`; 4 groups need the owner's files and were skipped on Windows: original-effects, preset-bank, sr-firmware, factory-library |
 | pluginval 1.0.4, strictness 10 | passed on Windows | BUILD_STATUS.md |
-| Steinberg's VST3 validator | passed on Windows | BUILD_STATUS.md |
+| Steinberg's VST3 validator | passed on Windows, 47 of 47 | BUILD_STATUS.md |
 | Host test: 30 rate and block combinations, automation, program change, state, eight instances, window | passed, 81 checks | `vst3-host` |
 | Substitute waves | all 484: present, in range, loops without a step, never used in place of a loaded wave, always labelled | `substitutes`, 6907 checks |
 | Performance selection without ENTER | passed | `front-panel`, `plugin` |
