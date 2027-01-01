@@ -1,4 +1,4 @@
-// Control laws of the SR operating system v1.15, read out of the user's firmware and written down as formulas (docs/RESEARCH.md, "SR firmware").
+// Control laws of the SR operating system v1.15, read out of the user's firmware and written down as formulas (RESEARCH.md, "SR firmware").
 // The firmware uses tables; the comment gives the largest deviation of each formula from its table. Nothing here comes from listening.
 #pragma once
 #include <algorithm>

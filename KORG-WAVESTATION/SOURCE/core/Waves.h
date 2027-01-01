@@ -19,6 +19,12 @@ struct Wave { std::vector<Zone> zones; float gain = 1; };
 struct WaveSet {
     std::vector<Sample> samples; std::vector<Wave> waves;    // index: wave number (0..31 unused)
     std::string label; bool testFixture = false; int loaded = 0;
+    std::shared_ptr<const WaveSet> own, standIn;             // a set can also be made of two others: the second serves the waves that the first lacks
+    bool has(int wave) const { return wave >= 0 && wave < int(waves.size()) && !waves[size_t(wave)].zones.empty(); }
+    const Zone* find(int wave, int note, float& gain, const Sample*& sample) const {
+        if (own) return own->has(wave) || !standIn ? own->find(wave, note, gain, sample) : standIn->find(wave, note, gain, sample);
+        const auto* z = find(wave, note, gain); if (z) sample = &samples[size_t(z->sample)]; return z;
+    }
     const Zone* find(int wave, int note, float& gain) const {
         if (wave < 0 || wave >= int(waves.size())) return nullptr;
         const auto& w = waves[size_t(wave)]; gain = w.gain;
@@ -37,7 +43,7 @@ std::string sha256Hex(const uint8_t*, size_t);
 struct RomFile { std::string name, sha1, sha256; uint32_t crc = 0; const RomInfo* info = nullptr; std::vector<uint8_t> data; };
 RomFile identifyRom(std::string name, std::vector<uint8_t> data);
 
-// The location of the multisample directory inside the ROMs is not public, so decoding needs a wave map (docs/WAVE_MAP.md).
+// The location of the multisample directory inside the ROMs is not public, so decoding needs a wave map (ROM_REQUIREMENTS.md).
 struct MapEntry { int wave = 32; std::string rom; int offset = 0, length = 0, loopStart = -1, loopEnd = -1; std::string format = "s16be"; double rate = kEngineRate, root = 60; int hiKey = 127; bool alternating = false; float gain = 1; bool fixed = false; float level = 0, cutoff = 0; };   // the last three: see Zone
 std::vector<float> decodePcm(const std::vector<uint8_t>& rom, const MapEntry&, std::string& error);
 std::shared_ptr<const WaveSet> buildFromMap(const std::vector<RomFile>&, const std::vector<MapEntry>&, std::vector<std::string>& errors);

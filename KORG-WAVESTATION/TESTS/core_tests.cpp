@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include "Fixtures.h"
+#include "Substitutes.h"
 #include "FirmwareAnalysis.h"
 #include <chrono>
 #include <cstdio>
@@ -199,7 +200,7 @@ static void converter() {
     // three gain ranges with 16-bit steps each: full scale clips, small signals get steps of about 2^-17
     CHECK(Synth::dacWord(2) < 1 && Synth::dacWord(2) > 0.9999f && Synth::dacWord(-2) == -1);
     for (auto [at, step] : { std::pair{ 0.1, 0.25 }, { 0.3, 0.5 }, { 0.7, 1.0 } }) { std::set<float> v; for (int i = 0; i < 4096; ++i) v.insert(Synth::dacWord(float(at + i * 1e-3 / 4096))); const double q = (*v.rbegin() - *v.begin()) / double(v.size() - 1) * 32768; CHECKI(std::abs(q - step) < 0.03, str(q)); }
-    CHECK(Synth::dacWord(0) == 0);
+    CHECK(Synth::dacWord(0) == 0 && Synth::dacWord(-1e-20f) == 0 && Synth::dacWord(-1e-5f) < 0);
     { Rig a(48000, true), b(48000, true); for (auto* r : { &a, &b }) { r->part(ppf::Output, 104); r->part(ppf::Level, 99); r->go(); } b.s.setVolume(0.25f); b.s.prepare(48000, true); const auto p = a.run(0.3, { { 0, 0x90, 60, 100 } }), q = b.run(0.3, { { 0, 0x90, 60, 100 } }); double e = 0, m = 0; for (size_t i = 0; i < p[0].size(); ++i) { e = std::max({ e, std::abs(double(p[0][i]) * 0.25 - q[0][i]), std::abs(double(p[2][i]) - q[2][i]) }); m = std::max(m, std::abs(double(p[2][i]))); } CHECKI(e < 1e-6 && m > 0.05, str(e) + " " + str(m)); }   // Master Volume: behind the converter, outputs 1 and 2 only
     // output 1 (left) follows output 2 (right) by a quarter of an engine sample, 8 us
     Rig x(48000, true); const auto o = x.run(1, { { 0, 0x90, 93, 100 } }); double a[2][2]{}; const double f = freq(o[0], 48000, 12000, 44000); for (size_t i = 12000; i < 44000; ++i) for (size_t c = 0; c < 2; ++c) { a[c][0] += o[c][i] * std::cos(6.283185307179586 * f * double(i) / 48000); a[c][1] += o[c][i] * std::sin(6.283185307179586 * f * double(i) / 48000); }
@@ -463,8 +464,30 @@ static void abTool() {
     { const auto a = renderSuite(c, s, 32000), b = renderSuite(c, s, 32000); CHECK(a.l == b.l && a.r == b.r); const auto r = compare(s, a, b); CHECK(r.count(1) + r.count(2) == 0);
       double first = 0; for (auto& y : r.results) if (y.test->group == "LFO" && std::string(y.probe->name) == "Rate" && y.test->id != "TREMOLO") { if (!first) first = y.ours[0]; CHECKI(first > 3 && first < 4 && std::abs(y.ours[0] / first - 1) < 0.02, y.test->id + " " + str(y.ours[0])); } }   // wide vibrato: one rate for all four shapes          // two renderings of the suite are identical
 }
+// The stand-ins for missing waves: complete, in tune, without clicks in their loops, never in the way of a loaded wave, and always marked
+static void substitutes() {
+    const auto set = substituteWaves(); CHECK(set == substituteWaves()); CHECK(set->waves.size() == size_t(kInput2Wave + 1));
+    for (int w = kFirstWave; w < kInput1Wave; ++w) {
+        const auto& z = set->waves[size_t(w)].zones; CHECKI(!z.empty() && z.back().hiKey == 127, waveName(w)); if (z.empty()) continue;
+        for (const auto& x : z) { const auto& q = set->samples[size_t(x.sample)]; double e = 0; float m = 0; bool finite = true; for (float v : q.d) { e += double(v) * v; m = std::max(m, std::abs(v)); finite &= std::isfinite(v); } CHECKI(finite && m <= 1 && std::sqrt(e / double(q.d.size())) > 0.02, waveName(w));
+            if (q.loop) { double step = 0, jump = std::abs(double(q.d[size_t(q.loopEnd)]) - q.d[size_t(q.loopStart)]); for (size_t i = size_t(q.loopStart); i + 1 < size_t(q.loopEnd); ++i) step = std::max(step, std::abs(double(q.d[i + 1]) - q.d[i])); CHECKI(jump <= step * 0.6 + 1e-4, waveName(w)); } }
+    }
+    Control c; c.installDemos(); auto& lib = c.library(); CHECK(lib.bank[0].demo && !lib.bank[0].present); CHECK(c.list(ItemKind::Performance, 0).size() == size_t(kDemos));
+    for (const auto& i : c.list(ItemKind::Performance, 0)) CHECKI(i.name.rfind("Demo ", 0) == 0, i.name);
+    Synth s; s.prepare(48000, false); std::vector<float> o[4]; float* op[4]; for (int i = 0; i < 4; ++i) { o[i].resize(480); op[i] = o[i].data(); } auto pump = [&](int blocks, std::vector<MidiEvent> ev = {}) { double e = 0; for (int i = 0; i < blocks; ++i) { c.poll(); c.link.apply(s); s.process(op, nullptr, 480, ev.data(), int(ev.size())); ev.clear(); for (int ch = 0; ch < 2; ++ch) for (float x : o[ch]) e += double(x) * x; } return 10 * std::log10(e / (960.0 * blocks) + 1e-20); };
+    for (bool on : { true, false }) { c.setSubstitutes(on); for (int n = 0; n < kDemos; ++n) { c.selectPerformance(0, n); pump(2); s.reset(); const double l = pump(100, { { 0, 0x90, 48, 100 }, { 0, 0x90, 60, 100 } }); CHECKI(on ? l > -50 : l < -110, getName(lib.bank[0].perf[n]) + " " + str(l)); CHECK(c.missingWaves() > 0); } }
+    // a program change from the host brings the patch pages along, and a reloaded project comes back byte for byte
+    { Control d; d.installDemos(); Synth t; t.prepare(48000, false); d.link.apply(t); t.engine.selectFromHost(0, 7); d.link.publish(t); d.poll(); CHECK(d.number() == 7 && std::memcmp(d.patch(), d.library().bank[0].patch[partBlock(d.performance(), 0)[1]], kPatchSize) == 0); const auto a = d.save(); Control e; CHECK(e.load(a)); e.installDemos(); CHECK(e.save() == a); }
+    // what the display says
+    FrontPanel f(c); auto text = [&] { f.refresh(); std::string t; for (int r = 0; r < 8; ++r) t += f.row(r); return t; }; c.selectPerformance(0, 3); c.setSubstitutes(true); CHECK(text().find("SUBSTITUTE PCM") != std::string::npos); c.setSubstitutes(false); CHECK(text().find("PCM NOT LOADED") != std::string::npos);
+    for (int i = 0; i < kDemos; ++i) f.stepPerformance(1); CHECK(c.bank() == 0 && c.number() == 3);       // the arrows stay within the sixteen
+    // a wave that is loaded always wins, and nothing is then reported as missing
+    c.setSubstitutes(true); auto own = std::make_shared<WaveSet>(*fixture::waves()); own->loaded = 4; c.setWaveSet(own); WaveSet both; both.own = own; both.standIn = set; float g = 1; const Sample* q = nullptr; for (int w = kFirstWave; w < kInput1Wave; ++w) { const auto* z = both.find(w, 60, g, q); CHECK(z && q); if (own->has(w)) CHECK(q >= own->samples.data() && q < own->samples.data() + own->samples.size()); else CHECK(q >= set->samples.data() && q < set->samples.data() + set->samples.size()); }
+    // imported data replaces the demonstrations, and a saved project never holds them
+    { Control d; d.installDemos(); const auto state = d.save(); Control e; CHECK(e.load(state)); CHECK(!e.library().bank[0].present && !e.library().bank[0].demo); std::mt19937 r(3); auto l = std::make_unique<Library>(); fixture::randomBank(r, *l, 0); const auto x = dumpBank(*l, 0); d.importSysex(x, 0); CHECK(d.library().bank[0].present && std::memcmp(d.library().bank[0].perf, l->bank[0].perf, sizeof l->bank[0].perf) == 0); d.installDemos(); CHECK(std::memcmp(d.library().bank[0].perf, l->bank[0].perf, sizeof l->bank[0].perf) == 0); }
+}
 int main(int argc, char** argv) {
-    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "ab-tool", abTool }, { "effects-chip", effectsChip }, { "original-effects", originalEffects }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "parameter-changes", parameterChanges }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "processor", processor }, { "expansion-roms", expansionRoms }, { "ram3-files", ram3Files }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
+    const std::pair<const char*, void (*)()> t[] = { { "hashes", hashes }, { "ab-tool", abTool }, { "effects-chip", effectsChip }, { "original-effects", originalEffects }, { "fields", fields }, { "effects-codec", effectsCodec }, { "sequences", sequences }, { "sysex", sysex }, { "roms", roms }, { "firmware-tools", firmwareTools }, { "parameter-changes", parameterChanges }, { "sr-directory", srDirectory }, { "sr-firmware", srFirmware }, { "firmware-laws", firmwareLaws }, { "wave-scan", waveScan }, { "wave-scan-rejects", waveScanRejects }, { "pitch-and-gain", pitchAndGain }, { "block-independence", blockIndependence }, { "envelopes", envelopes }, { "filter", filterResponse }, { "vector", vectors }, { "wave-sequencing", waveSequencing }, { "factory-rules", factoryRules }, { "factory-library", factoryLibrary }, { "converter", converter }, { "voices", voices }, { "processor", processor }, { "substitutes", substitutes }, { "expansion-roms", expansionRoms }, { "ram3-files", ram3Files }, { "analog-inputs", analogInputs }, { "all-effects", allEffects }, { "robustness", robustness }, { "silent-without-pcm", silentWithoutPcm }, { "control-layer", controlLayer }, { "front-panel", frontPanel }, { "speed", speed } };
     bool ran = false; for (auto& [n, f] : t) if (argc < 2 || std::string(argv[1]) == n) { const int before = fails; std::printf("%s\n", n); std::fflush(stdout); f(); if (fails != before) std::printf("  -> %d failed\n", fails - before); ran = true; }
     std::printf("%d checks, %d failed\n", checks, fails); return fails || !ran ? 1 : skipped && argc > 1 ? 77 : 0;
 }

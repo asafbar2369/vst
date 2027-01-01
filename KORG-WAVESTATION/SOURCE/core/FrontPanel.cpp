@@ -1,4 +1,5 @@
 #include "FrontPanel.h"
+#include "Substitutes.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -68,7 +69,7 @@ void FrontPanel::build() {
     switch (pg) {
         case Page::Select: {
             const int b = c.bank(), n = c.number();
-            put(0, 0, fit(perfName.empty() ? "(no name)" : perfName, 16), false, true); put(33, 0, c.performanceEdited() || c.patchEdited() ? "EDITED" : ""); put(0, 2, "Performance"); put(26, 2, c.waveSet()->loaded == 0 ? "PCM NOT LOADED" : c.waveSet()->loaded < kPcmWaves ? "PCM " + std::to_string(c.waveSet()->loaded) + " OF " + std::to_string(kPcmWaves) : "");
+            put(0, 0, fit(perfName.empty() ? "(no name)" : perfName, 16), false, true); put(33, 0, c.performanceEdited() || c.patchEdited() ? "EDITED" : ""); put(0, 2, "Performance"); { const int lack = c.missingWaves(); put(26, 2, !lack ? "" : c.substitutes() ? "SUBSTITUTE PCM" : !c.waveSet()->loaded ? "PCM NOT LOADED" : "MISSING: " + std::to_string(lack)); }
             put(0, 4, "Bank:", false, true); put(24, 4, "Prf:", false, true);
             bankField(10, 4, 5, b, [this](int x) { selectPerformance(x, c.number()); }, true); field(32, 4, 2, n, 0, kPerfs - 1, num(n), [this](int x) { selectPerformance(c.bank(), x); }, true);
             key_(0, "BANK", [this] { const uint32_t m = modelInfo(c.globals.model).bankMask; int x = c.bank(); do x = (x + 1) % kNumBanks; while (!((m >> x) & 1)); selectPerformance(x, c.number()); });
@@ -121,7 +122,7 @@ void FrontPanel::build() {
         }
         case Page::EditPatch: {
             put(0, 0, "EDIT PATCH"); put(12, 0, getName(patch)); put(33, 0, c.patchEdited() ? "EDITED" : ""); put(0, 1, "Patch"); bankField(6, 1, 5, c.patchBank(), [this](int b) { c.openPatch(b, c.patchNumber()); }); field(12, 1, 2, c.patchNumber(), 0, kPatches - 1, num(c.patchNumber()), [this](int v) { c.openPatch(c.patchBank(), v); }); patchField(pf::NumWaves, 16, 1, 10, 5); patchField(pf::HardSync, 0, 6, 10, 3);
-            for (int w = 0; w < 4; ++w) if ((waveMask() >> w) & 1) { const int r = 2 + w, n = patchWaveNumber(patch, w); put(0, r, std::string(1, char('A' + w)), w == wv); if (n < kFirstWave) bankField(2, r, 5, patchWaveBank(patch, w), [this, w](int b) { c.setWaveBank(w, b); }); else put(2, r, "PCM"); waveNumberField(w, 8, r); put(12, r, n < kFirstWave ? getName(lib.bank[patchWaveBank(patch, w)].ws + 8528 + 8 * n, 8) : c.nameOfWave(n)); }
+            for (int w = 0; w < 4; ++w) if ((waveMask() >> w) & 1) { const int r = 2 + w, n = patchWaveNumber(patch, w); put(0, r, std::string(1, char('A' + w)), w == wv); if (n < kFirstWave) bankField(2, r, 5, patchWaveBank(patch, w), [this, w](int b) { c.setWaveBank(w, b); }); else put(2, r, c.substitutes() && n < kInput1Wave && !c.waveSet()->has(n) ? "SUB" : "PCM"); waveNumberField(w, 8, r); put(12, r, n < kFirstWave ? getName(lib.bank[patchWaveBank(patch, w)].ws + 8528 + 8 * n, 8) : c.nameOfWave(n)); }
             key_(0, "WAVES", [this] { push(Page::Waves); }); key_(1, "MODULE", [this] { push(Page::Modules); }); key_(2, "MIXENV", [this] { push(Page::MixEnv); }); key_(3, "NAME", [this] { nameIsPatch = true; namePos = 0; push(Page::Name); }); key_(4, "INIT", [this] { uint8_t t[kPatchSize]; initPatch(t); for (int i = 0; i < pf::Count; ++i) c.setPatchField(i, getRaw(t, kPatchFields[size_t(i)])); for (int w = 0; w < 4; ++w) { for (int i = 0; i < wf::Count; ++i) c.setWaveField(w, i, getRaw(waveBlock(t, w), kWaveFields[size_t(i)])); c.setWaveNumber(w, patchWaveNumber(t, w)); } message("PATCH INITIALIZED"); });
             key_(5, "WRITE", [this] { destBank = c.writable(c.patchBank()) ? c.patchBank() : 0; destNum = c.patchNumber(); push(Page::WritePatch); }); break;
         }
@@ -132,7 +133,7 @@ void FrontPanel::build() {
         }
         case Page::Waves: {
             put(0, 0, "WAVES"); put(7, 0, getName(patch)); put(0, 1, "  Bank  No. Name       Sem Fin Lev Slope");
-            for (int w = 0; w < 4; ++w) if ((waveMask() >> w) & 1) { const int r = 2 + w, n = patchWaveNumber(patch, w); put(0, r, std::string(1, char('A' + w)), w == wv); if (n < kFirstWave) bankField(2, r, 5, patchWaveBank(patch, w), [this, w](int b) { c.setWaveBank(w, b); }); else put(2, r, "PCM"); waveNumberField(w, 8, r); put(12, r, fit(n < kFirstWave ? getName(lib.bank[patchWaveBank(patch, w)].ws + 8528 + 8 * n, 8) : c.nameOfWave(n), 10));
+            for (int w = 0; w < 4; ++w) if ((waveMask() >> w) & 1) { const int r = 2 + w, n = patchWaveNumber(patch, w); put(0, r, std::string(1, char('A' + w)), w == wv); if (n < kFirstWave) bankField(2, r, 5, patchWaveBank(patch, w), [this, w](int b) { c.setWaveBank(w, b); }); else put(2, r, c.substitutes() && n < kInput1Wave && !c.waveSet()->has(n) ? "SUB" : "PCM"); waveNumberField(w, 8, r); put(12, r, fit(n < kFirstWave ? getName(lib.bank[patchWaveBank(patch, w)].ws + 8528 + 8 * n, 8) : c.nameOfWave(n), 10));
                 const auto* b = waveBlock(patch, w); int x = 23; for (int f : { wf::Coarse, wf::Fine, wf::Level, wf::Slope }) { const auto& d = kWaveFields[size_t(f)]; const int v = getRaw(b, d); field(x, r, f == wf::Slope ? 4 : 3, v, d.lo, d.hi, f == wf::Level ? num(v) : sgn(v), [this, w, f](int y) { c.setWaveField(w, f, y); }); x += 4; } }
             if (cur < int(fields.size())) wv = fields[size_t(cur)].row - 2;
             for (int i = 0; i < 4; ++i) if ((waveMask() >> i) & 1) key_(i, std::string("MUTE") + char('A' + i), [this, i] { mutes ^= 1 << i; c.link.send({ Command::Mute, mutes, 0, 0, nullptr }); }, (mutes >> i) & 1);
@@ -199,8 +200,8 @@ void FrontPanel::openWrite(bool pt) { open(pt ? Page::EditPatch : Page::EditPerf
 void FrontPanel::selectPerformance(int b, int n) { if (onSelect) onSelect(b, n); else c.selectPerformance(b, n); }
 void FrontPanel::stepPerformance(int d) {
     std::lock_guard g(c.lock); const uint32_t m = modelInfo(c.globals.model).bankMask; auto& l = c.library(); int b = c.bank(), n = c.number(); typed.clear();
-    auto usable = [&](int x) { return ((m >> x) & 1) && l.bank[x].present; }; bool any = false; for (int x = 0; x < kNumBanks; ++x) any |= usable(x);
-    for (; d; d += d > 0 ? -1 : 1) { n += d > 0 ? 1 : -1; if (n >= 0 && n < kPerfs) continue; const int s = n < 0 ? kNumBanks - 1 : 1; n = n < 0 ? kPerfs - 1 : 0; if (any) do b = (b + s) % kNumBanks; while (!usable(b)); }
+    auto usable = [&](int x) { return ((m >> x) & 1) && (l.bank[x].present || l.bank[x].demo); }; auto size = [&](int x) { return l.bank[x].demo && !l.bank[x].present ? kDemos : kPerfs; }; bool any = false; for (int x = 0; x < kNumBanks; ++x) any |= usable(x);
+    for (; d; d += d > 0 ? -1 : 1) { n += d > 0 ? 1 : -1; if (n >= 0 && n < size(b)) continue; const bool down = n < 0; if (any) do b = (b + (down ? kNumBanks - 1 : 1)) % kNumBanks; while (!usable(b)); n = down ? size(b) - 1 : 0; }
     selectPerformance(b, n); refresh();
 }
 void FrontPanel::change(int d) {

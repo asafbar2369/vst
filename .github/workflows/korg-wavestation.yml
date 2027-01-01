@@ -58,6 +58,21 @@ jobs:
           Compress-Archive -Path "$out/*" -DestinationPath dist/KORG-WAVESTATION-Windows-x64.zip
           $zip = 'dist/KORG-WAVESTATION-Windows-x64.zip'; "$((Get-FileHash $zip).Hash.ToLower())  KORG-WAVESTATION-Windows-x64.zip" | Tee-Object dist/KORG-WAVESTATION-Windows-x64.zip.sha256
           Get-ChildItem $out -Recurse -File | Select-Object Length, FullName | Format-Table -AutoSize
+      - name: Installer, and sound from the installed plug-in
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'; if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DStage=$((Resolve-Path dist/KORG-WAVESTATION-Windows-x64).Path)" "/DOut=$((Resolve-Path dist).Path)" SOURCE/installer/KORG-WAVESTATION.iss
+          if ($LASTEXITCODE) { throw 'the installer did not build' }
+          $setup = (Get-ChildItem dist -Filter '*-Setup.exe').FullName; $log = "$env:RUNNER_TEMP\setup.txt"
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru; if ($p.ExitCode) { Get-Content $log -Tail 30; throw "setup: $($p.ExitCode)" }
+          $vst3 = 'C:\Program Files\Common Files\VST3\KORG WAVESTATION.vst3'; $app = 'C:\Program Files\KORG WAVESTATION'
+          foreach ($f in "$vst3\Contents\x86_64-win\KORG WAVESTATION.vst3", "$app\KORG WAVESTATION.exe") { if (-not (Test-Path -LiteralPath $f)) { throw "not installed: $f" } }
+          $check = (Get-ChildItem "$env:RUNNER_TEMP\b" -Recurse -File -Filter ws_render_check.exe | Select-Object -First 1).FullName
+          & $check $vst3 checks/render-check.md --no-roms; if ($LASTEXITCODE) { throw 'the render check failed' }
+          $u = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru; Start-Sleep 3
+          if (Test-Path -LiteralPath $vst3) { throw 'the uninstaller left the plug-in behind' }
+          "installed, played, uninstalled: $(Split-Path $setup -Leaf)" | Tee-Object checks/installer.txt
+          "$((Get-FileHash $setup).Hash.ToLower())  $(Split-Path $setup -Leaf)" | Tee-Object "$setup.sha256"
       - name: pluginval, the strictest level, on the packaged file
         run: |
           Invoke-WebRequest 'https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip' -OutFile "$env:RUNNER_TEMP\pluginval.zip"
@@ -84,6 +99,7 @@ jobs:
           name: KORG-WAVESTATION-Windows-x64
           path: |
             KORG-WAVESTATION/dist/*.zip
+            KORG-WAVESTATION/dist/*-Setup.exe
             KORG-WAVESTATION/dist/*.sha256
           if-no-files-found: error
           compression-level: 0

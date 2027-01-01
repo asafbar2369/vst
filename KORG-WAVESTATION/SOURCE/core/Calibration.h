@@ -1,5 +1,5 @@
 // What the firmware, the manuals and the related chips do not tell. Each constant is an assumption that has NOT been measured on hardware by this
-// project; they are collected here so that a hardware owner can correct them (see docs/EMULATION_ACCURACY_MATRIX.md). The known laws are in Laws.h.
+// project; they are collected here so that a hardware owner can correct them (see EMULATION_ACCURACY_MATRIX.md). The known laws are in Laws.h.
 #pragma once
 namespace ws {
 struct Calibration {

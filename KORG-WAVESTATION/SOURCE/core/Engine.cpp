@@ -20,7 +20,7 @@ Engine::Engine() {
     }
     for (auto& s : slot) initPerformance(s.perf);
 }
-void Engine::reset() { for (auto& x : group) x.on = false; chip = {}; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = true; loadFx(); if (chipFx) chipFx->settle(); }
+void Engine::reset() { rng = 0x5555; for (auto& x : group) x.on = false; chip = {}; const auto ch = channel; for (size_t i = 0; i < 16; ++i) { channel[i] = {}; channel[i].jx = ch[i].jx; channel[i].jy = ch[i].jy; } fx.reset(); fxSwitch = fxToggle = true; loadFx(); if (chipFx) chipFx->settle(); }
 void Engine::setLibrary(Library* l) { lib = l; if (lib && g.midiMode >= MidiMode::Multi) { loadMultiset(); loadFx(); } }
 void Engine::setWaves(const WaveSet* w) { waves = w; for (auto& x : group) x.on = false; chip = {}; }
 void Engine::setGlobals(const Globals& n) {
@@ -195,8 +195,8 @@ void Engine::setOsc(Group& x, int w, Osc& o, int num, float semis, float gain) {
     o = Osc{}; o.semis = semis; o.gain = gain;
     if (num == kInput1Wave || num == kInput2Wave) { if (modelInfo(g.model).analogIn) { o.input = num - kInput1Wave + 1; o.done = false; } return; }
     if (!modelInfo(g.model).expandedWaves && num > kLastOriginalWave) return;
-    float gn = 1; const int key = 60 + int(std::floor(slopePitch(x, w) + 1e-3f)) + x.p.w[size_t(w)][wf::Coarse] + int(semis); const Zone* z = waves->find(num, std::clamp(key, 0, 127), gn);
-    o.gain *= gn; if (z) { o.s = &waves->samples[size_t(z->sample)]; o.fixed = z->fixed; o.level = z->level; o.cutoff = z->cutoff; } o.done = !z;
+    float gn = 1; const int key = 60 + int(std::floor(slopePitch(x, w) + 1e-3f)) + x.p.w[size_t(w)][wf::Coarse] + int(semis); const Sample* sm = nullptr; const Zone* z = waves->find(num, std::clamp(key, 0, 127), gn, sm);
+    o.gain *= gn; if (z) { o.s = sm; o.fixed = z->fixed; o.level = z->level; o.cutoff = z->cutoff; } o.done = !z;
 }
 void Engine::startVoice(Group& x, int w) {
     auto& v = x.v[w]; v = Voice{}; const auto& q = x.p.w[size_t(w)];
@@ -431,7 +431,8 @@ void Resampler::design(double from, double to, bool hold) {
 // One PCM54 for all outputs: a 16-bit mantissa and three gain taps (1, 998/1998, 499/1998) switched by a 4053, so small signals get finer steps.
 // Values of the Korg M1's DAC board (Lemus); the Wavestation has the same parts, and its specification of a "19-bit DAC" fits a ranging converter.
 float Synth::dacWord(float x) {
-    static constexpr float tap[3] = { 1.0f, 998.0f / 1998.0f, 499.0f / 1998.0f }; const float a = std::abs(x); const int range = a < 0.25f ? 2 : a < 0.5f ? 1 : 0;
+    static constexpr float tap[3] = { 1.0f, 998.0f / 1998.0f, 499.0f / 1998.0f }; const float a = std::abs(x); if (a < 0x1p-24f) return 0;   // below the 24-bit words that reach it: else a filter's 1e-20 would become a whole step down
+    const int range = a < 0.25f ? 2 : a < 0.5f ? 1 : 0;
     return std::clamp(std::floor(x * float(32768 << range)), -32768.0f, 32767.0f) * (tap[range] / 32768.0f);
 }
 void Synth::prepare(double r, bool vintage) {

@@ -44,3 +44,9 @@ juce_add_console_app(ws_ab_record PRODUCT_NAME "ws_ab_record")
 target_sources(ws_ab_record PRIVATE ab_record.cpp)
 target_compile_definitions(ws_ab_record PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(ws_ab_record PRIVATE wstools juce::juce_audio_processors juce::juce_recommended_config_flags)
+
+# Plays the finished VST3 and measures it; also run on the installed plug-in
+juce_add_console_app(ws_render_check PRODUCT_NAME "ws_render_check")
+target_sources(ws_render_check PRIVATE render_check.cpp)
+target_compile_definitions(ws_render_check PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(ws_render_check PRIVATE juce::juce_audio_processors juce::juce_dsp juce::juce_recommended_config_flags)

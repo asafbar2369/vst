@@ -38,7 +38,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void timerCallback() override; void scanAssets(); void applyWaveSet(std::shared_ptr<const ws::WaveSet>); ws::Globals merged(ws::Globals) const; void syncGlobals(); void pushSettings();
     float raw(int i) const { return values[size_t(i)]->load(std::memory_order_relaxed); }
-    enum P { Volume, JoyX, JoyY, Performance, ModelP, MidiModeP, Channel, Multiset, Tune, Transpose, Bend, SeqSync, FxBypass, In1Level, In1Bus, In2Level, In2Bus, NumParams };
+    enum P { Volume, JoyX, JoyY, Performance, ModelP, MidiModeP, Channel, Multiset, Tune, Transpose, Bend, SeqSync, FxBypass, In1Level, In1Bus, In2Level, In2Bus, Missing, NumParams };
     static const char* const ids[NumParams]; std::array<std::atomic<float>*, NumParams> values{};
     ws::Synth synth; std::array<std::vector<float>, 6> work; std::vector<ws::MidiEvent> events; float lastX = 0, lastY = 0; std::atomic<int> seenPerformance{ 0 };
     juce::AbstractFifo sxInFifo{ 1 << 18 }, sxOutFifo{ 1 << 18 }; std::vector<uint8_t> sxIn = std::vector<uint8_t>(1 << 18), sxOut = std::vector<uint8_t>(1 << 18); std::vector<uint8_t> sxPending;

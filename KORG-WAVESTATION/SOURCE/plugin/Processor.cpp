@@ -1,6 +1,6 @@
 #include "Processor.h"
 using namespace juce;
-const char* const WsProcessor::ids[NumParams] = { "volume", "joyx", "joyy", "performance", "model", "midimode", "channel", "multiset", "tune", "transpose", "bend", "seqsync", "fxbypass", "in1level", "in1bus", "in2level", "in2bus" };
+const char* const WsProcessor::ids[NumParams] = { "volume", "joyx", "joyy", "performance", "model", "midimode", "channel", "multiset", "tune", "transpose", "bend", "seqsync", "fxbypass", "in1level", "in1bus", "in2level", "in2bus", "missing" };
 
 AudioProcessorValueTreeState::ParameterLayout WsProcessor::layout() {
     AudioProcessorValueTreeState::ParameterLayout l; auto id = [](int i) { return ParameterID{ ids[i], 1 }; };
@@ -12,11 +12,12 @@ AudioProcessorValueTreeState::ParameterLayout WsProcessor::layout() {
     n(Channel, "Basic Channel", 1, 16, 1); n(Multiset, "Multiset", 0, 15, 0); f(Tune, "Master Tune", -50, 50, 0); n(Transpose, "Transpose", -24, 24, 0); n(Bend, "Bend Range", 0, 12, 2);
     l.add(std::make_unique<AudioParameterBool>(id(SeqSync), "Wave Seq MIDI Sync", false)); l.add(std::make_unique<AudioParameterBool>(id(FxBypass), "Effects Bypass", false));
     f(In1Level, "Input 1 Level (A/D)", 0, 1, 0); n(In1Bus, "Input 1 Bus (A/D)", 0, 104, 0); f(In2Level, "Input 2 Level (A/D)", 0, 1, 0); n(In2Bus, "Input 2 Bus (A/D)", 0, 104, 100);
+    l.add(std::make_unique<AudioParameterChoice>(id(Missing), "Missing Waves", StringArray{ "Substitute", "Silent (strict)" }, 0));
     return l;
 }
 WsProcessor::WsProcessor() : AudioProcessor(BusesProperties().withInput("Analog In 1/2 (A/D)", AudioChannelSet::stereo(), false).withOutput("Main 1/2", AudioChannelSet::stereo(), true).withOutput("Aux 3/4", AudioChannelSet::stereo(), true)), params(*this, nullptr, "WS", layout()) {
     for (int i = 0; i < NumParams; ++i) values[size_t(i)] = params.getRawParameterValue(ids[i]);
-    events.reserve(4096); syncGlobals(); scanAssets(); startTimerHz(30);
+    events.reserve(4096); syncGlobals(); scanAssets(); control.installDemos(); control.setSubstitutes(raw(Missing) < 0.5f); startTimerHz(30);
 }
 WsProcessor::~WsProcessor() { stopTimer(); stopScan(); }
 void WsProcessor::stopScan() { scanStop = true; if (scanner.joinable()) scanner.join(); scanStop = scanDone = false; }
@@ -65,7 +66,7 @@ void WsProcessor::processBlockBypassed(AudioBuffer<float>& b, MidiBuffer& m) { b
 
 void WsProcessor::syncGlobals() { std::lock_guard g(control.lock); const auto n = merged(control.globals); control.globals = n; }
 void WsProcessor::timerCallback() {
-    syncGlobals(); control.poll(); if (scanDone) { std::lock_guard g(scanLock); if (scanDone.exchange(false)) { scanner.join(); finishScan(scanResult, scanFolder, scanKey); } }
+    syncGlobals(); control.setSubstitutes(raw(Missing) < 0.5f); control.poll(); if (scanDone) { std::lock_guard g(scanLock); if (scanDone.exchange(false)) { scanner.join(); finishScan(scanResult, scanFolder, scanKey); } }
     if (const int n = sxInFifo.getNumReady(); n > 0) {
         const auto r = sxInFifo.read(n); sxPending.insert(sxPending.end(), sxIn.begin() + r.startIndex1, sxIn.begin() + r.startIndex1 + r.blockSize1); sxPending.insert(sxPending.end(), sxIn.begin() + r.startIndex2, sxIn.begin() + r.startIndex2 + r.blockSize2);
         for (auto b = sxPending.begin(); b != sxPending.end();) {
@@ -115,9 +116,9 @@ String WsProcessor::loadRomFolder(const File& f) {
         r << scanNote;
     }
     if (!map.existsAsFile()) if (const auto o = control.loadExpansion(); o.verdict == ws::WaveScan::Verdict::Verified) {     // also while the complete set is being analysed: it takes over when it is ready
-        scanNote << "EX expansion ROMs: " << control.waveSet()->loaded << " waves (" << ws::kFirstWave + 365 << " to " << ws::kInput1Wave - 1 << ") from their own directory.\n" << String(o.report()) << "\n"; r << scanNote << "The 365 basic waves are in other ROMs; what needs them stays silent.\n"; return r;
+        scanNote << "EX expansion ROMs: " << control.waveSet()->loaded << " waves (" << ws::kFirstWave + 365 << " to " << ws::kInput1Wave - 1 << ") from their own directory.\n" << String(o.report()) << "\n"; r << scanNote << "The 365 basic waves are in other ROMs.\n"; return r;
     }
-    if (scanKey.isEmpty() && !map.existsAsFile() && !control.roms.loaded().empty()) r << "The wave map is worked out automatically once the two SR firmware ROMs and the four SR wave ROMs are all present. Until then there is no sound from ROMs.\n";
+    if (scanKey.isEmpty() && !map.existsAsFile() && !control.roms.loaded().empty()) r << "The wave map is worked out automatically once the two SR firmware ROMs and the four SR wave ROMs are all present. \n";
     return r;
 }
 void WsProcessor::finishScan(const ws::WaveScan& o, const File& folder, const String& key) {
@@ -144,8 +145,9 @@ void WsProcessor::scanAssets() {
 }
 String WsProcessor::status() const {
     std::lock_guard g(control.lock); String s; const auto w = control.waveSet(); s << "Model: " << ws::kModelNames[int(control.globals.model)] << "\nPCM: ";
-    if (!w->loaded) s << "NOT LOADED - the instrument is silent until you supply the wave ROMs (the wave map is made automatically), or a wave set\n"; else s << w->label << ", " << w->loaded << " waves\n";
-    s << "Effects: " << (control.chipEffects ? "original programs from your SR firmware, on a model of the effects chip" : "approximations; the original programs need the two SR firmware ROMs") << "\nBanks with data:"; bool any = false; for (int b = 0; b < ws::kNumBanks; ++b) if (const_cast<ws::Control&>(control).library().bank[b].present) { s << " " << ws::kBankNames[b]; any = true; } if (!any) s << " none (import your .syx files)";
+    if (!w->loaded) s << "NOT LOADED. Supply the wave ROMs (the wave map is made automatically) or a wave set\n"; else s << w->label << ", " << w->loaded << " of " << ws::kPcmWaves << " waves\n";
+    if (w->loaded < ws::kPcmWaves) s << "Missing waves: " << (control.substitutes() ? "SUBSTITUTE - computed stand-ins, not KORG's sounds. The display says SUBSTITUTE PCM when a performance uses one" : "SILENT (strict mode)") << "\n"; if (const int n = control.missingWaves()) s << "This performance needs " << n << (n == 1 ? " wave that is" : " waves that are") << " not loaded\n";
+    s << "Effects: " << (control.chipEffects ? "original programs from your SR firmware, on a model of the effects chip" : "approximations; the original programs need the two SR firmware ROMs") << "\nBanks with data:"; bool any = false; for (int b = 0; b < ws::kNumBanks; ++b) if (const_cast<ws::Control&>(control).library().bank[b].present) { s << " " << ws::kBankNames[b]; any = true; } if (const_cast<ws::Control&>(control).library().bank[0].demo && !const_cast<ws::Control&>(control).library().bank[0].present) { s << " RAM1 (demonstration performances of this project, not KORG's)"; any = true; } if (!any) s << " none (import your .syx files)";
     if (scanNote.isNotEmpty()) s << "\n" << scanNote; s << "\nVoices: " << control.link.voices.load() << "\n\n" << control.roms.report(); return s;
 }
 
@@ -167,6 +169,7 @@ void WsProcessor::setStateInformation(const void* data, int size) {
     if (w.isNotEmpty() && w != wavePath && File::isAbsolutePath(w) && File(w).exists()) loadWaveFolder(File(w));
     if (const auto* b = t["control"].getBinaryData()) control.load({ static_cast<const uint8_t*>(b->getData()), b->getSize() });
     control.importRomBanks(true);                              // projects saved before the firmware was there
+    control.installDemos(); control.setSubstitutes(raw(Missing) < 0.5f);
     syncGlobals();
 }
 #if ! WS_PLUGIN_TEST

@@ -98,7 +98,7 @@ SeqStep readStep(const uint8_t* wsBlock, int stepIndex);
 
 // ---- library
 struct Bank {
-    bool present = false;
+    bool present = false, demo = false;                     // demo: holds only this project's demonstration performances (Substitutes.h)
     uint8_t perf[kPerfs][kPerfSize]{};
     uint8_t patch[kPatches][kPatchSize]{};
     uint8_t ws[kWsBlockSize]{};

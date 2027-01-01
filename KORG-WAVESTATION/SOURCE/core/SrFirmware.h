@@ -1,5 +1,5 @@
 // Reads what the user's own SR system ROMs (v1.15, ic22 / ic23) contain besides code: the complete wave directory and the factory banks ROM4..ROM11.
-// The addresses and record layouts were worked out from the firmware (docs/RESEARCH.md, "SR firmware"). No Korg data is part of this program.
+// The addresses and record layouts were worked out from the firmware (RESEARCH.md, "SR firmware"). No Korg data is part of this program.
 #pragma once
 #include "Roms.h"
 #include "WaveScan.h"

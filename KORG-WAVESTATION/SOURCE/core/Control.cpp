@@ -1,4 +1,5 @@
 #include "Control.h"
+#include "Substitutes.h"
 #include "SrFirmware.h"
 #include <algorithm>
 #include <cctype>
@@ -46,9 +47,9 @@ void Control::sendPerf() { link.send({ Command::Perf, 0, 0, 0, new Bytes(cmp ? s
 void Control::sendPatch() { if (!patchDirty || cmp) link.send({ Command::Patch, -1, -1, 0, nullptr }); else link.send({ Command::Patch, pBank, pNum, 0, new Bytes({ patchBuf.begin(), patchBuf.end() }) }); }
 void Control::selectPerformance(int b, int n) {
     std::lock_guard g(lock); curBank = std::clamp(b, 0, kNumBanks - 1); curNum = std::clamp(n, 0, kPerfs - 1); std::copy_n(lib->bank[curBank].perf[curNum], kPerfSize, perf.begin()); perfDirty = cmp = false;
-    link.send({ Command::Select, curBank, curNum, 0, nullptr });
-    for (int p = 0; p < 8; ++p) if (const auto* q = partBlock(perf.data(), p); partUsed(q)) { if (!patchDirty) openPatch(partBank(q), q[1]); break; }
+    link.send({ Command::Select, curBank, curNum, 0, nullptr }); followPatch();
 }
+void Control::followPatch() { if (!patchDirty) for (int p = 0; p < 8; ++p) if (const auto* q = partBlock(perf.data(), p); partUsed(q)) { openPatch(partBank(q), q[1]); break; } }   // the patch pages show the first part's patch, unless one is being edited
 void Control::openPatch(int b, int n) { std::lock_guard g(lock); pBank = std::clamp(b, 0, kNumBanks - 1); pNum = std::clamp(n, 0, kPatches - 1); std::copy_n(lib->bank[pBank].patch[pNum], kPatchSize, patchBuf.begin()); patchDirty = false; sendPatch(); }
 void Control::setPerformanceName(const std::string& s) { std::lock_guard g(lock); setName(perf.data(), s); perfDirty = true; }
 void Control::setPatchName(const std::string& s) { std::lock_guard g(lock); setName(patchBuf.data(), s); patchDirty = true; }
@@ -91,7 +92,15 @@ std::vector<uint8_t> Control::exportBank(int b) const { std::lock_guard g(lock);
 bool Control::handleIncomingSysex(std::span<const uint8_t> m, std::vector<uint8_t>& reply) { std::lock_guard g(lock); reply = answerRequest(*lib, m, globals.basicChannel); if (!reply.empty()) return true;
     if (m.size() >= 8 && m[0] == 0xF0 && m[1] == 0x42 && (m[2] & 0xF0) == 0x30 && m[3] == 0x28 && m[4] >= 0x41 && m[4] <= 0x43) { std::string v; for (size_t i = 7; i < m.size() && v.size() < 16 && m[i] && m[i] != 0xF7; ++i) v += char(m[i]); return parameterChange(m[5] | m[6] << 7, v); }
     if (protectInternal) return false; return importSysex(m).changed(); }
-void Control::setWaveSet(std::shared_ptr<const WaveSet> w) { std::lock_guard g(lock); waves = std::move(w); link.send({ Command::SetWaves, 0, 0, 0, new WavePayload(waves) }); }
+void Control::setWaveSet(std::shared_ptr<const WaveSet> w) { std::lock_guard g(lock); waves = std::move(w); sendWaves(); }
+void Control::sendWaves() { auto w = waves; if (standIns && waves->loaded < kPcmWaves) { auto two = std::make_shared<WaveSet>(); two->own = waves; two->standIn = substituteWaves(); w = two; } link.send({ Command::SetWaves, 0, 0, 0, new WavePayload(w) }); }
+void Control::setSubstitutes(bool on) { std::lock_guard g(lock); if (on != standIns) { standIns = on; sendWaves(); } }
+void Control::installDemos() { std::lock_guard g(lock); auto& k = lib->bank[0]; if (k.present || k.demo) return; makeDemoBank(k, 0); sendLibrary(); if (curBank == 0 && !perfDirty && !patchDirty) { const int b = pBank, n = pNum; selectPerformance(0, curNum); if (b != 0 || n != 0) openPatch(b, n); } else if (!patchDirty) openPatch(pBank, pNum); }
+int Control::missingWaves() const {
+    std::lock_guard g(lock); std::set<int> missing; auto look = [&](const std::vector<Dependency>& v) { for (const auto& d : v) if (d.id.kind == ItemKind::Wave && !d.available && d.id.num < kInput1Wave) missing.insert(d.id.num); };
+    for (int p = 0; p < 8; ++p) if (const auto* b = partBlock(perf.data(), p); partUsed(b)) { const int k = partBank(b); if (patchDirty && k == pBank && b[1] == pNum) { for (int w = 0; w < 4; ++w) if (patchWaves(patchBuf.data()) == 4 || w == 0 || (w == 2 && patchWaves(patchBuf.data()) == 2)) { const int n = patchWaveNumber(patchBuf.data(), w); if (n >= kFirstWave) { if (n < kInput1Wave && !waves->has(n)) missing.insert(n); } else look(dependencies({ ItemKind::WaveSequence, patchWaveBank(patchBuf.data(), w), n })); } } else look(dependencies({ ItemKind::Patch, k, b[1] })); }
+    return int(missing.size());
+}
 void Control::loadWaveMap(const std::string& csv, std::vector<std::string>& errors) { auto m = parseWaveMap(csv); errors = m.errors; auto s = buildFromMap(roms.loaded(), m.entries, errors); if (s->loaded) { std::lock_guard g(lock); waveNames = m.names; setWaveSet(s); } else errors.push_back("no wave was decoded; the current wave memory is unchanged"); }
 std::string Control::startChipEffects() {
     std::string why; auto e = ChipEffects::create(roms, why); std::lock_guard g(lock); chipEffects = e != nullptr;
@@ -100,14 +109,14 @@ std::string Control::startChipEffects() {
 }
 WaveScan Control::loadExpansion() { auto o = scanExpansion(roms); if (o.verdict == WaveScan::Verdict::Verified) { std::vector<std::string> e; loadWaveMap(o.csv(), e); for (auto& t : e) o.checks.push_back({ "loading", false, t }); } return o; }
 std::string Control::nameOfWave(int n) const { const auto it = waveNames.find(n); return it != waveNames.end() ? it->second : waveName(n); }
-void Control::poll() { std::lock_guard g(lock); link.collect(); const int s = link.selects.load(); if (s != seenSelects) { seenSelects = s; const int b = link.bank.load(), n = link.number.load(); if (b != curBank || n != curNum) { curBank = b; curNum = n; std::copy_n(lib->bank[b].perf[n], kPerfSize, perf.begin()); perfDirty = cmp = false; } } }
+void Control::poll() { std::lock_guard g(lock); link.collect(); const int s = link.selects.load(); if (s != seenSelects) { seenSelects = s; const int b = link.bank.load(), n = link.number.load(); if (b != curBank || n != curNum) { curBank = b; curNum = n; std::copy_n(lib->bank[b].perf[n], kPerfSize, perf.begin()); perfDirty = cmp = false; followPatch(); } } }
 
 static std::string itemName(const Control& c, const Library& l, ItemId i) { const auto& b = l.bank[i.kind == ItemKind::Wave ? 0 : i.bank]; switch (i.kind) { case ItemKind::Performance: return getName(b.perf[i.num]); case ItemKind::Patch: return getName(b.patch[i.num]); case ItemKind::WaveSequence: return getName(b.ws + 8528 + 8 * i.num, 8); default: return c.nameOfWave(i.num); } }
 std::vector<Item> Control::list(ItemKind k, int bank) const {
     std::lock_guard g(lock); std::vector<Item> v; auto add = [&](ItemId i) { const auto c = category.find(i); v.push_back({ i, itemName(*this, *lib, i), c == category.end() ? "" : c->second, favourites.count(i) > 0 }); };
     if (k == ItemKind::Wave) { for (int n = kFirstWave; n < int(waves->waves.size()); ++n) if (!waves->waves[size_t(n)].zones.empty()) add({ k, 0, n }); return v; }
     const int count = k == ItemKind::Performance ? kPerfs : k == ItemKind::Patch ? kPatches : kSeqs;
-    for (int b = 0; b < kNumBanks; ++b) if ((bank < 0 || bank == b) && lib->bank[b].present && ((modelInfo(globals.model).bankMask >> b) & 1)) for (int n = 0; n < count; ++n) if (k != ItemKind::WaveSequence || lib->bank[b].index.count[size_t(n)]) add({ k, b, n });
+    for (int b = 0; b < kNumBanks; ++b) if ((bank < 0 || bank == b) && (lib->bank[b].present || lib->bank[b].demo) && ((modelInfo(globals.model).bankMask >> b) & 1)) for (int n = 0; n < (lib->bank[b].present ? count : std::min(count, kDemos)); ++n) if (k != ItemKind::WaveSequence || lib->bank[b].index.count[size_t(n)]) add({ k, b, n });
     return v;
 }
 std::vector<Item> Control::search(const std::string& t, std::optional<ItemKind> only, bool fav, const std::string& cat) const {
@@ -125,7 +134,7 @@ std::vector<Dependency> Control::dependencies(ItemId root) const {
         if (i != root) {
             Dependency d{ i, itemName(*this, *lib, i), true, "" };
             if (i.kind == ItemKind::Wave) { if (i.num >= kInput1Wave) { d.available = mi.analogIn; d.problem = mi.analogIn ? "" : "analog input: A/D only"; } else if (!mi.expandedWaves && i.num > kLastOriginalWave) { d.available = false; d.problem = "not in this model's wave ROM"; } else if (i.num >= int(waves->waves.size()) || waves->waves[size_t(i.num)].zones.empty()) { d.available = false; d.problem = "PCM not loaded"; } }
-            else if (!((mi.bankMask >> i.bank) & 1)) { d.available = false; d.problem = "bank not on this model"; } else if (!lib->bank[i.bank].present) { d.available = false; d.problem = "bank not loaded"; }
+            else if (!((mi.bankMask >> i.bank) & 1)) { d.available = false; d.problem = "bank not on this model"; } else if (!lib->bank[i.bank].present && !lib->bank[i.bank].demo) { d.available = false; d.problem = "bank not loaded"; }
             else if (i.kind == ItemKind::WaveSequence && !lib->bank[i.bank].index.count[size_t(i.num)]) { d.available = false; d.problem = "empty wave sequence"; }
             v.push_back(d);
         }

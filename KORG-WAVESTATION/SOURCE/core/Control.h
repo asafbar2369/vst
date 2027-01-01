@@ -73,7 +73,10 @@ public:
     bool handleIncomingSysex(std::span<const uint8_t> msg, std::vector<uint8_t>& reply);   // live MIDI
     RomManager roms; std::string startChipEffects();                          // the original effects from the SR firmware, if it is loaded; empty, or why not
     bool chipEffects = false; WaveScan loadExpansion();                                             // the expansion waves of the EX, if their four ROMs are loaded and pass every check
-    void loadWaveMap(const std::string& csv, std::vector<std::string>& errors); void setWaveSet(std::shared_ptr<const WaveSet>); std::shared_ptr<const WaveSet> waveSet() const { return waves; }
+    void loadWaveMap(const std::string& csv, std::vector<std::string>& errors); void setWaveSet(std::shared_ptr<const WaveSet>); std::shared_ptr<const WaveSet> waveSet() const { return waves; }   // what was loaded; never the stand-ins
+    void setSubstitutes(bool on); bool substitutes() const { return standIns; }   // on: waves that are not loaded are replaced by stand-ins (Substitutes.h). Off, the strict mode: they stay silent
+    int missingWaves() const;                                // waves that the performance in use needs and that are not loaded
+    void installDemos();                                     // demonstration performances in RAM1, if that bank is empty
     std::map<int, std::string> waveNames; std::string nameOfWave(int number) const;
     // ---- library services
     std::vector<Item> list(ItemKind, int bank = -1) const; std::vector<Item> search(const std::string& text, std::optional<ItemKind> = {}, bool favouritesOnly = false, const std::string& category = {}) const;
@@ -87,6 +90,6 @@ public:
 private:
     void sendPerf(); void sendPatch(); void sendLibrary(); void touchPatch();
     std::unique_ptr<Library> lib; std::array<uint8_t, kPerfSize> perf{}; std::array<uint8_t, kPatchSize> patchBuf{}; int pcPart = 0, pcWave = 0, pcPoint = 0; int curBank = 0, curNum = 0, pBank = 0, pNum = 0; bool perfDirty = false, patchDirty = false, cmp = false; int seenSelects = 0;
-    std::shared_ptr<const WaveSet> waves; std::set<ItemId> favourites; std::map<ItemId, std::string> category;
+    bool standIns = false; void sendWaves(); void followPatch(); std::shared_ptr<const WaveSet> waves; std::set<ItemId> favourites; std::map<ItemId, std::string> category;
 };
 }

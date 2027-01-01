@@ -272,7 +272,7 @@ void initWsBlock(uint8_t* ws) {
     for (int s = 0; s < kSeqs; ++s) { char n[9]; std::snprintf(n, sizeof n, "WS %d", s); setName(ws + 8528 + 8 * s, n, 8); }
 }
 void Library::initBank(int b) {
-    auto& k = bank[b]; k.present = false;
+    auto& k = bank[b]; k.present = k.demo = false;
     for (auto& p : k.perf) { initPerformance(p); for (int i = 0; i < 1; ++i) setPartPatch(partBlock(p, i), b, 0); }
     for (auto& p : k.patch) initPatch(p);
     initWsBlock(k.ws); k.index.rebuild(k.ws);
