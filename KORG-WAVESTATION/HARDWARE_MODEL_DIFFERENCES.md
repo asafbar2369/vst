@@ -8,6 +8,7 @@
 | ROM banks | 1 | 1 | 1 | 8 | yes |
 | Performances without card | 150 | 150 | 200 | 550 | yes |
 | Multisets | 16 | 16 | 16 | 32 | **16 on every model** |
+| Waves that are loaded from ROMs | – | the 119 expansion waves | – | all, with 814 to 817 | the rest: substitutes or silence |
 | Audio inputs | no | no | 2 | no | A/D: optional stereo input |
 | Keys, joystick | yes | yes | joystick, no keys | neither | the panel always shows both |
 | Display | 240 x 64 | 240 x 64 | 240 x 64 | 2 x 16 characters | 240 x 64 on every model |

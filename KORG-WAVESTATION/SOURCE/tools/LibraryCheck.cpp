@@ -29,7 +29,8 @@ LibraryCheck checkLibrary(Control& c, std::vector<NamedData> files, std::shared_
         Synth y; y.prepare(48000, true); y.engine.setLibrary(&lib); y.engine.setWaves(waves.get()); y.engine.setGlobals(c.globals); std::string why; const auto fx = ChipEffects::create(c.roms, why); y.engine.setChipEffects(fx.get()); std::vector<float> o[4]; for (auto& v : o) v.resize(480); float* p[4] = { o[0].data(), o[1].data(), o[2].data(), o[3].data() };
         for (int b = 0; b < kNumBanks; ++b) if (lib.bank[b].present) for (int n = 0; n < kPerfs; ++n) {
             y.engine.selectPerformance(b, n); y.reset(); double e = 0; bool bad = false; const MidiEvent on[3] = { { 0, 0x90, 48, 100 }, { 0, 0x90, 60, 100 }, { 0, 0x90, 67, 100 } };
-            for (int i = 0; i < 30; ++i) { y.process(p, nullptr, 480, on, i == 0 ? 3 : 0); for (auto& v : o) for (float s : v) { e += double(s) * s; bad |= !std::isfinite(s) || std::abs(s) > 8; } } ++r.rendered; r.broken += bad; r.silent += e < 1e-9;
+            // the level without DC, which the distortion programs have
+            for (int i = 0; i < 30; ++i) { y.process(p, nullptr, 480, on, i == 0 ? 3 : 0); for (auto& v : o) { double m = 0, q = 0; for (float s : v) { m += s; q += double(s) * s; bad |= !std::isfinite(s) || std::abs(s) > 8; } e += std::max(0.0, q - m * m / 480); } } ++r.rendered; r.broken += bad; r.silent += e < 1e-9;
         }
     }
     return r;

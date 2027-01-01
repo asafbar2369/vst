@@ -1,5 +1,5 @@
 {
- "note": "Identification data only; no ROM contents are in this repository. Source of names, sizes, CRC-32 and SHA-1: MAME, src/mame/korg/korgws.cpp (driver marked as not working). No published SHA-256 is known.",
+ "note": "Identification data only; no ROM contents are in this repository. Source of names, sizes, CRC-32 and SHA-1: MAME, src/mame/korg/korgws.cpp. SHA-256 values are those of the owner's files.",
  "files": [
   {
    "set": "EX v3.19",
@@ -8,10 +8,10 @@
    "bytes": 131072,
    "crc32": "623eba63",
    "sha1": "5c5e0842d74a9fefbdea01817325a3349f6f9dd6",
-   "sha256": null,
+   "sha256": "cb741704338355095126a8d2235489a1cd453a5ad5dc3993d2f0690dadb68040",
    "image_offset": 0,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "EX v3.19",
@@ -20,10 +20,10 @@
    "bytes": 131072,
    "crc32": "c7b00f02",
    "sha1": "196e4e403cbae728ec21d27d7b5762963e559028",
-   "sha256": null,
+   "sha256": "2f9b438e96066afa71bb9f395453c471e08f472a92c1e5d1439c4b96c99bbd1b",
    "image_offset": 1,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "EX expansion waves",
@@ -32,10 +32,10 @@
    "bytes": 524288,
    "crc32": "ac2e21e3",
    "sha1": "57cd4701a5ca91a74536d7f7ead4074cfe605607",
-   "sha256": null,
+   "sha256": "89bbacc287f36e847d17d6ee79f938c9395645d2ccb37779fa607d9977738615",
    "image_offset": 0,
    "interleave_step": 1,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "EX expansion waves",
@@ -44,10 +44,10 @@
    "bytes": 524288,
    "crc32": "7480bacf",
    "sha1": "8d6e61c11ba909767413df2cae09259e6d8b1476",
-   "sha256": null,
+   "sha256": "d7bbb3481049d99cea91fbddaa04efb73f69f5f4227f4c3e17a4f8efca5f4fd2",
    "image_offset": 524288,
    "interleave_step": 1,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "EX expansion waves",
@@ -56,10 +56,10 @@
    "bytes": 524288,
    "crc32": "80a23b7b",
    "sha1": "10b1831b1c2d5d63dd9f4e74cfcfb73c2862f59e",
-   "sha256": null,
+   "sha256": "20dffb8a472abcdeb5c32428cbae18aca60e76b203b305a31fb99a9be67ba6bd",
    "image_offset": 1048576,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "EX expansion waves",
@@ -68,10 +68,10 @@
    "bytes": 524288,
    "crc32": "adf239cf",
    "sha1": "a2236f1b0f63c3f854f8ec8751aeb9e167ea0f47",
-   "sha256": null,
+   "sha256": "c9900f7fe30e83256d43e165f4d346de9c371210de1bba07e08937c64f254c35",
    "image_offset": 1048577,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "A/D v1.25",
@@ -80,10 +80,10 @@
    "bytes": 131072,
    "crc32": "22e5631e",
    "sha1": "ea51e2f2e9effc3985d547d60b109c40e93d4d33",
-   "sha256": null,
+   "sha256": "0c6872fa22a96bef7cefe3ca966616422d91f4c7098ba19c3dd37197f1cea9b4",
    "image_offset": 0,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "A/D v1.25",
@@ -92,10 +92,10 @@
    "bytes": 131072,
    "crc32": "6a201cbe",
    "sha1": "ee4194baec787d112795b2f34fb21d752c592179",
-   "sha256": null,
+   "sha256": "2daa7c1fbcd376514176df5e542ba2e444b41050583c7fb450ad177d3091b53a",
    "image_offset": 1,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "A/D v1.18",
@@ -104,10 +104,10 @@
    "bytes": 131072,
    "crc32": "ee3fd19e",
    "sha1": "726c7c3cc201d3360d6274118c13871f8aa46fbd",
-   "sha256": null,
+   "sha256": "7fc157e54788a6ac882dbd60f153e156d823189996da48637670f4563339b377",
    "image_offset": 0,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "A/D v1.18",
@@ -116,10 +116,10 @@
    "bytes": 131072,
    "crc32": "4ad559a6",
    "sha1": "f0db05586e7c7be0ce93edd1e07e83d27b69b661",
-   "sha256": null,
+   "sha256": "05e1e7d09a02f960a1ea0510b151510473af1ada757325bc708b342628cf3b6a",
    "image_offset": 1,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "SR",
@@ -128,10 +128,10 @@
    "bytes": 262144,
    "crc32": "8307a5da",
    "sha1": "31ce491afb74ac1dfa20ae7320b8d1370fa93698",
-   "sha256": null,
+   "sha256": "0ccca1079a3a2d759b57a8f6bba8c652f775736f17c725da7a57935fbbf649e2",
    "image_offset": 0,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "SR",
@@ -140,10 +140,10 @@
    "bytes": 262144,
    "crc32": "2d367253",
    "sha1": "c0f8a104a036dd39d220491cc15713158ab3d62a",
-   "sha256": null,
+   "sha256": "3991288e4765b8810ab009effaa26226fc4c3fe853f3b22a516ad8ba360fe95a",
    "image_offset": 1,
    "interleave_step": 2,
-   "status": "not supplied"
+   "status": "supplied by the owner; size, CRC-32 and SHA-1 equal to MAME's"
   },
   {
    "set": "SR waves",
@@ -202,7 +202,6 @@
   }
  ],
  "undocumented": [
-  "PCM directory (start, length, loop, root of each wave)",
-  "PCM sample coding"
+  "PCM sample coding of 814 to 817 (the directory is in the SR firmware; the EX expansion waves are decoded, see RESEARCH/PCM_ANALYSIS.md)"
  ]
 }

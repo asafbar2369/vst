@@ -1,7 +1,8 @@
 # Lemus
 
-<https://github.com/lemus-dev/lemus>, commit a4ebe752, AGPL-3.0. Lemus emulates the KORG M1 and other machines at chip level. It has no WAVESTATION. It was
-read; no code was copied and nothing in it was changed.
+<https://github.com/lemus-dev/lemus>, commit a4ebe752, AGPL-3.0. Lemus emulates the KORG M1 and other machines at chip level. It has no WAVESTATION. Its
+model of the MDE effects chip (MB87405) was **copied and adapted** for 0.2.0: `SOURCE/third_party/lemus/mde.*`, with the changes listed at the top of the file.
+The rest was read only. The Lemus repository was not changed.
 
 | Finding | Use here |
 |---|---|
@@ -12,5 +13,5 @@ read; no code was copied and nothing in it was changed.
 | DAC and output filter of the M1 board | same values, as an assumption |
 | ROMs are user-supplied and identified by checksum | same |
 
-A chip-level WAVESTATION in that style would need the firmware, an H16 processor core and the register maps of TG88, DF88 and MDE. None of the three is
-available; the firmware is to be supplied by the owner.
+Since 0.2.0 an H16 core (`core/H16`) runs the parts of the user's SR firmware that load and modulate the effect programs. The tone generator (TG88) and
+filter (DF88) are not emulated at register level: their register maps are not published.

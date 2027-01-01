@@ -1,6 +1,7 @@
 # Comparison with a real WAVESTATION
 
-**Status: not tested. Blocked: no recordings, no ROMs, no factory bank.** No statement about similarity in sound can be made.
+**Status: not tested. No recording of an instrument is available.** No statement about similarity in sound can be made. What could be compared is the
+control arithmetic with the SR's own operating system (QA_REPORT.md). `ws_ab` can evaluate recordings of its test suite (AB_TESTING.md).
 
 ## Recordings that would settle most open questions
 

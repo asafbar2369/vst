@@ -25,7 +25,7 @@ if(WS_SANITIZE)
 endif()
 
 enable_testing()
-set(WS_TESTS hashes ab-tool processor effects-chip original-effects expansion-roms ram3-files fields effects-codec sequences sysex roms pitch-and-gain block-independence envelopes filter vector wave-sequencing voices converter analog-inputs all-effects robustness silent-without-pcm substitutes firmware-tools parameter-changes sr-directory sr-firmware firmware-laws wave-scan wave-scan-rejects factory-rules factory-library control-layer front-panel speed)
+set(WS_TESTS hashes ab-tool processor effects-chip original-effects expansion-roms ram3-files fields effects-codec sequences sysex roms pitch-and-gain block-independence envelopes filter vector wave-sequencing voices converter analog-inputs all-effects robustness preset-bank silent-without-pcm substitutes firmware-tools parameter-changes sr-directory sr-firmware firmware-laws wave-scan wave-scan-rejects factory-rules factory-library control-layer front-panel speed)
 add_library(wstools STATIC tools/FirmwareAnalysis.cpp tools/LibraryCheck.cpp tools/AbTest.cpp third_party/mame/h16dasm.cpp)   # development only, not in the plug-in
 target_include_directories(wstools PUBLIC tools PRIVATE third_party/mame)
 target_link_libraries(wstools PUBLIC wscore)

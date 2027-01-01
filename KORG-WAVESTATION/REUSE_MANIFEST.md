@@ -16,7 +16,7 @@ pushed; that part was not available.
 | Visual Studio lessons: `M_PI`, `this` captured in nested lambdas | REUSE DIRECTLY | code checked for both | nothing found |
 | `tools/dist.ps1` | REUSE WITH ADAPTATION | packaging steps moved into the workflow | see BUILD_STATUS.md |
 | Status classes in reports (passed, blocked …) | REUSE DIRECTLY | used in QA_REPORT.md | |
-| `tools/installer.nsi` | REFERENCE ONLY | the ZIP was asked for; an installer can follow | |
+| `tools/installer.nsi` | REFERENCE ONLY | the installer here is a new Inno Setup script | |
 | `app/source/Panel.cpp`, `Art.cpp`, `resources/art` | REFERENCE ONLY | belongs to another front; it is built on an enlarged picture, while this panel is drawn from vectors | |
 | `app/source/RomFolder.cpp`, `src/` ROM scan | REFERENCE ONLY | this project already identifies ROMs by CRC-32 and SHA-1 | |
 | `app/source/Librarian.cpp`, `src/objects` | INCOMPATIBLE | K2000 object format | |
@@ -33,11 +33,15 @@ Source: <https://github.com/mamedev/mame>, commit `7a9fbaed`, BSD-3-Clause for t
 
 | Component | Class | What was done | Result |
 |---|---|---|---|
-| `korg/korgws.cpp`: ROM names, sizes, CRC-32, SHA-1, interleaving, address of the system ROM | REUSE DIRECTLY | table in `core/Waves.cpp`, images in `core/Roms.cpp`; all 16 entries compared again with the source | passed with synthetic data; not tried with real ROMs |
+| `korg/korgws.cpp`: ROM names, sizes, CRC-32, SHA-1, interleaving, address of the system ROM | REUSE DIRECTLY | table in `core/Waves.cpp`, images in `core/Roms.cpp`; all 16 entries compared again with the source | passed with synthetic data and with the user's SR and EX firmware and EX wave ROMs |
 | `cpu/h16/hd641016.cpp`: reset vectors | REUSE DIRECTLY | the order here was wrong (start address first) and has been corrected to stack pointer, start address | passed |
 | `cpu/h16/h16dasm.cpp`, `.h` | REUSE DIRECTLY | unmodified copy in `SOURCE/third_party/mame`; used by `ws_firmware`, not by the plug-in | passed: known opcodes, 128 KB of random bytes |
 | `cpu/h16/hd641016.cpp`: execution | INCOMPATIBLE | there is none, it is a stub | |
 | `cpu/m6502/m3745x`: panel processor | REFERENCE ONLY | its ROM has no dump; the panel is rebuilt from the manuals | |
 | `korg/korgm1.cpp`: port of the MDE chip in the M1 | REFERENCE ONLY | names only, no register description | |
+
+## Lemus
+
+<https://github.com/lemus-dev/lemus>, AGPL-3.0. `mde.cpp` and `mde.h` (effects chip) copied and changed, REUSE WITH ADAPTATION. Details: LEMUS_ARCHITECTURE_ANALYSIS.md.
 
 The older RMX16 plug-in at the root of the repository was not touched either.

@@ -34,4 +34,5 @@ bool assembleCard(const std::vector<RomFile>&, std::vector<uint8_t>& out, std::s
 struct SrBanks { int banks = 0; std::string error; };
 // Copies ROM4..ROM11 out of the two verified chips.
 SrBanks importSrBanks(Library&, const RomManager&);
+bool importPresetBank(Library&, const RomManager&);          // ROM11, the preset bank, from the firmware of an EX or A/D
 }

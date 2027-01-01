@@ -2,19 +2,21 @@
 
 Nothing here is included, and nothing is downloaded. Use dumps of chips that you own.
 
-## Looking into the ROMs (for development)
+Put them in `Documents\KORG WAVESTATION\ROMS` and `SYSEX`, loose or in a ZIP, and open the plug-in again. Files are recognised by their contents; names do not matter.
 
-`ws_firmware <folder> [set] [address] [lines]`, built with the source, checks the files, looks for a table of the documented wave names and disassembles the
-firmware from its start address. It only reads. This is the first step towards the wave directory once the files are there.
+## What each file gives
 
-## Is a ROM needed?
-
-| Material | Needed for | State |
+| Files | Give | State of this project's tests |
 |---|---|---|
-| Wave (PCM) ROMs **and** a wave map, or a set of WAV files | any sound | required |
-| SysEx banks (`.syx`) | the factory or your own performances, patches and wave sequences | required for those sounds |
-| System (firmware) ROMs | nothing at present: they are identified and checked, not run | optional |
-| `m37450m4-233fp.bin` (panel processor) | nothing | no verified dump is known |
+| none | demonstration performances with computed waves | tested |
+| SR firmware, both files | banks ROM4 to ROM11 (400 performances) and the original effect programs | tested with the owner's files |
+| EX firmware v3.19, or A/D v1.18 or v1.25, both files | bank ROM11; not needed beside the SR firmware | tested with the owner's files |
+| EX expansion waves, four files | waves 397 to 515 | tested with the owner's files |
+| `.syx` of RAM1 to RAM3 | the other 150 performances of the SR | tested with the owner's files |
+| SR waves 814 to 817, all four, **and** the SR firmware | all 484 waves, mapped automatically | tested with generated ROMs only |
+| `m37450m4-233fp.bin` (panel processor) | nothing; no verified dump is known | |
+
+Missing waves are replaced by substitutes or stay silent, as you choose. To look into ROMs for development: `ws_firmware <folder> [set] [address] [lines]`.
 
 ## Known ROM files
 
@@ -29,14 +31,16 @@ shows the SHA-256 of what you load; no published SHA-256 is known to compare it 
 | SR waves | 815.ic2 | 1048576 | 9acf8ed1 |
 | SR waves | 816.ic3 | 1048576 | 6c5987b3 |
 | SR waves | 817.ic4 | 1048576 | 78765e22 |
+| EX expansion waves | ws3p7.bin | 524288 | ac2e21e3 |
+| EX expansion waves | ws3p8.bin | 524288 | 7480bacf |
+| EX expansion waves | ws3p9.bin | 524288 | 80a23b7b |
+| EX expansion waves | ws4p0.bin | 524288 | adf239cf |
 
 The EX and A/D files are in [ROM_MANIFEST.json](ROM_MANIFEST.json).
 
-## Why a wave map
+## Wave map by hand
 
-Where each of the 484 waves starts, how long it is, how it loops and how its samples are coded inside the ROMs is **not publicly documented**.
-The plug-in does not guess. It needs a table, `wavemap.csv`, next to the ROMs. Once real ROMs are supplied, finding this table is the first
-thing to do; until then no authentic wave can sound.
+Not needed for the files above. For other ROMs a table `wavemap.csv` next to them says where each wave is:
 
 ```
 wave,rom,offset,length,loopStart,loopEnd,format,rate,root,hiKey,alternating,gain,name

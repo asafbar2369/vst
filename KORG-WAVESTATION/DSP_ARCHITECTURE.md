@@ -29,12 +29,21 @@ wave or wave sequence (two overlapping players for a crossfade) → 8-point inte
 level and mix → pan → bus sends. Modulators: envelope 1, amplitude envelope, mix envelope, pitch ramp, two LFOs, keyboard, velocity, aftertouch, wheel,
 pedal, MIDI 1 and 2. The mix is linear: the four shares always add up to one.
 
+## Missing waves
+
+`WaveSet` can be made of two sets: the loaded one and `core/Substitutes`. A wave is taken from the second only if the first lacks it. Everything that reports on waves asks
+the first. The substitutes are computed once per process (about 0.25 s, 21 MB, shared by all instances): additive partials, noise and falling tones, chosen by name, with
+loops that hold whole periods, at 0.3 RMS like the expansion waves. In the strict mode the second set is absent.
+
 ## Constants without a source
 
 They are in one place, `core/Calibration.h`, and nowhere else: envelope tick, cutoff at 0 and 99, amplitude curve, modulation depths, LFO range, voice gain.
 Measurements from a real SR can be entered there without touching the engine.
 
 ## Effects
+
+With the SR firmware: the firmware's code runs in an H16 core (`core/H16`) and drives a model of the MDE chip (`third_party/lemus/mde`), see
+RESEARCH/SR_FIRMWARE.md. Load: about 5 % of one core in real time. Without the firmware, the approximations below are used:
 
 | Kind | Method |
 |---|---|

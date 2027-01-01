@@ -29,7 +29,7 @@ Modes: OMNI, POLY, MULTI, MONO. In MULTI each channel plays the performance of t
 | 55, 5E | multisets | yes | on request 06 |
 | 5A | scales | yes | on request 08 |
 | 50 | all data | yes | no |
-| 41, 42 | parameter change | **no** | no |
+| 41, 42, 43 | parameter change | yes | no |
 
 Data is nibble-coded with a 7-bit checksum. A message with a wrong length or checksum changes nothing and is reported. Unknown and reserved bytes of a program
 are kept, so an imported bank is exported bit for bit.

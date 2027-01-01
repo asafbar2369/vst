@@ -107,7 +107,7 @@ String WsProcessor::importSysexFile(const File& f, int target) {
 String WsProcessor::exportSysexBank(const File& f, int b) { const auto d = control.exportBank(b); return f.replaceWithData(d.data(), d.size()) ? f.getFileName() + ": " + ws::kBankNames[b] + " written, " + String(d.size()) + " bytes\n" : f.getFileName() + ": cannot write\n"; }
 String WsProcessor::loadRomFolder(const File& f) {
     std::lock_guard g(scanLock); stopScan(); scanNote.clear(); scanKey.clear(); String r; control.roms.clear(); eachFile(f, 8 << 20, [&](const String& n, std::vector<uint8_t> d) { if (n.endsWithIgnoreCase(".csv") || n.endsWithIgnoreCase(".txt") || n.endsWithIgnoreCase(".md")) return; r << control.roms.add(n.toStdString(), std::move(d)).message << "\n"; });
-    if (const int n = control.importRomBanks(false)) r << n << " factory banks (ROM4-ROM11) read from the SR firmware\n";
+    if (const int n = control.importRomBanks(false)) r << (n == 1 ? String("The preset bank ROM11") : String(n) + " factory banks (ROM4-ROM11)") << " read from the firmware\n";
     if (const auto why = control.startChipEffects(); why.empty()) r << "Effects: the original programs, run by your SR firmware on a model of the effects chip\n"; else r << "Effects: approximations (" << why << ")\n";
     romPath = f.getFullPathName(); if (r.isEmpty()) r = "No ROM files found\n"; const auto map = (f.isDirectory() ? f : f.getParentDirectory()).getChildFile("wavemap.csv"); if (map.existsAsFile()) r << loadWaveMapFile(map); else if (const auto key = String(ws::scanKey(control.roms)); key.isNotEmpty()) {
         scanFolder = map.getParentDirectory(); scanKey = key; const auto old = scanFolder.getChildFile("wavemap-report.txt").loadFileAsString();

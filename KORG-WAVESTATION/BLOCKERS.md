@@ -1,12 +1,15 @@
 # Blockers
 
-| No. | Blocked | Needed | From | Work meanwhile |
+| No. | Blocked | Needed | From | Meanwhile |
 |---:|---|---|---|---|
-| B1 | Any authentic sound | the four SR wave ROMs (814 to 817) | owner | WAV import and wave map work with test data |
-| B2 | Decoding the wave ROMs | B1, and then analysis of the directory and sample coding, perhaps with the firmware (B3) | owner, then development | the CSV wave map; `ws_firmware` looks for the directory |
-| B3 | Firmware-based behaviour | 920305.ic22 and 920405.ic23; an H16 core; the register maps of the sound chips, which are not published | owner; register maps: nobody known | identification, image assembly and a disassembler (`ws_firmware`) are ready |
-| B4 | Factory performances | `.syx` of RAM1 to 3, ROM4 to 11 | owner | import, export and manifest are ready |
-| B5 | Accuracy measurements | the recordings listed in HARDWARE_COMPARISON.md | owner | constants are in one file |
-| B6 | FL Studio 25 | a person with FL Studio; the owner's computer is not to be accessed | owner | host test, pluginval, validator |
+| B1 | The 365 base waves | SR wave ROMs 814.ic1 to 817.ic4, 1 MiB each. Two base wave ROMs of an EX or the original would serve if their layout can be verified | owner | substitutes, strict mode. The moment all four files are in `ROMS`, they are identified by checksum and mapped with the directory in the SR firmware |
+| B2 | Comparison with an instrument | recordings of an SR (HARDWARE_COMPARISON.md) | owner | constants are in one file |
+| B3 | Comparison with KORG's plug-in | a run of AB_TESTING.md on a computer that has it | owner | tool and test suite are in the package |
+| B4 | FL Studio 25 | a person with FL Studio; the owner's computer is not to be accessed | owner | host test, pluginval, validator |
+| B5 | Exact filter and tone generator | register documentation of DF88 and TG88, which is not public, or measurements (B2) | nobody known | assumptions are marked |
 
-Access notes: the shared session page (claude.ai) answers 403 to automated access; its contents were reached another way (REUSE_MANIFEST.md). Not tried again.
+Solved since 0.1.0: firmware (supplied), factory banks (supplied), the coding of the EX wave ROMs and the wave directory (RESEARCH/PCM_ANALYSIS.md).
+
+The owner has now looked through several archives: the "EX ROM" sets are upgrades "WS to EX" and hold only the four expansion ROMs.
+
+Sources of the missing ROMs were searched for once: no part or licensed download offered by KORG was found. Not to be searched again.

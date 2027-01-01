@@ -85,7 +85,7 @@ void Control::calibrationChanged() { std::lock_guard g(lock); link.send({ Comman
 SysexReport Control::importSysex(std::span<const uint8_t> d, int target) { std::lock_guard g(lock); auto r = ws::importSysex(*lib, d, target); if (r.changed()) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return r; }
 std::vector<FileReport> Control::importLibrary(std::vector<NamedData> f) { std::lock_guard g(lock); auto r = ws::importLibrary(*lib, std::move(f)); if (std::any_of(r.begin(), r.end(), [](auto& x) { return x.report.changed(); })) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return r; }
 int Control::importRomBanks(bool onlyMissing) {
-    std::lock_guard g(lock); auto t = std::make_unique<Library>(); if (importSrBanks(*t, roms).banks != 8) return 0; int n = 0; for (int b = 3; b < kCardBank; ++b) if (!onlyMissing || !lib->bank[b].present) { lib->bank[b] = t->bank[b]; ++n; }
+    std::lock_guard g(lock); auto t = std::make_unique<Library>(); if (importSrBanks(*t, roms).banks != 8 && !importPresetBank(*t, roms)) return 0; int n = 0; for (int b = 3; b < kCardBank; ++b) if (t->bank[b].present && (!onlyMissing || !lib->bank[b].present)) { lib->bank[b] = t->bank[b]; ++n; }
     if (n) { sendLibrary(); if (!perfDirty) selectPerformance(curBank, curNum); if (!patchDirty) openPatch(pBank, pNum); } return n;
 }
 std::vector<uint8_t> Control::exportBank(int b) const { std::lock_guard g(lock); return dumpBank(*lib, b, globals.basicChannel); }

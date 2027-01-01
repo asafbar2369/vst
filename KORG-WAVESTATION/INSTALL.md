@@ -1,19 +1,23 @@
 # Install (Windows 10/11, 64-bit)
 
-1. Unzip `KORG-WAVESTATION-Windows-x64.zip`.
-2. Copy the folder `KORG WAVESTATION.vst3` to `C:\Program Files\Common Files\VST3\`. Copy the whole folder, not only the file inside it.
-3. In FL Studio: *Options > Manage plugins > Find installed plugins*. Then add **KORG WAVESTATION** as an instrument.
+1. Run `KORG-WAVESTATION-0.2.0-Setup.exe`. It installs the VST3 plug-in, the standalone program and the comparison tools.
+2. In FL Studio: *Options > Manage plugins > Find installed plugins*. Then add **KORG WAVESTATION** as an instrument.
 
-The file is not code-signed, so Windows may show a warning. You can check it against `SHA256SUMS.txt`.
+Without the installer: unzip `KORG-WAVESTATION-Windows-x64.zip` and copy the whole folder `KORG WAVESTATION.vst3` to `C:\Program Files\Common Files\VST3\`.
+
+The files are not code-signed, so Windows may show a warning. You can check them against the SHA-256 sums that come with them.
 No other runtime is needed. FL Studio itself has not been used to test this plug-in; see QA_REPORT.md.
 
 ## Load your own sounds
 
-The plug-in is silent until it has waves. Two ways:
+Without files the plug-in plays 16 demonstration performances (bank RAM1, names starting with "Demo"). They are not KORG's. To load yours:
 
 - **Automatic:** put your files in `Documents\KORG WAVESTATION\` and open the plug-in again:
   `ROMS\` (ROM files and `wavemap.csv`), `WAVES\` (numbered WAV files), `SYSEX\` (`.syx`, `.zip`).
 - **By hand:** the gear at the top right has *Import SysEx*, *ROM folder*, *Wave map* and *WAV folder*. LOAD in the top bar also imports SysEx.
+
+Waves that are not loaded are replaced by computed substitutes, and the display says `SUBSTITUTE PCM`. To hear only what is loaded, choose
+*Missing waves: silent (strict)* behind the gear. Once the missing ROMs are in the folder, they are used at the next start, without any setting.
 
 [ROM_REQUIREMENTS.md](ROM_REQUIREMENTS.md) lists the files. A project stores the bank data and the *paths* of your wave files, never the samples.
 
@@ -40,4 +44,4 @@ The computer keyboard works after a click on the panel. Letters and the main num
 
 ## Remove
 
-Delete `KORG WAVESTATION.vst3` from the VST3 folder. Your files in *Documents* are not touched.
+Use *Apps* in the Windows settings, or delete `KORG WAVESTATION.vst3` from the VST3 folder if you copied it by hand. Your files in *Documents* are not touched.

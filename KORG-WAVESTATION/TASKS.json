@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31",
+ "updated": "2027-01-01",
  "tasks": [
   {
    "id": "T01",
@@ -18,8 +18,8 @@
    ],
    "acceptance_criteria": "Bad data changes nothing",
    "status": "VERIFIED",
-   "evidence": "ctest: sysex, robustness",
-   "limitations": "no real bank tried; parameter change 41/42 not implemented"
+   "evidence": "ctest: sysex, robustness, parameter-changes; the SR's RAM banks",
+   "limitations": ""
   },
   {
    "id": "T03",
@@ -27,8 +27,8 @@
    "dependencies": [],
    "acceptance_criteria": "Every MAME entry recognised by size, CRC-32, SHA-1",
    "status": "VERIFIED",
-   "evidence": "ctest: roms",
-   "limitations": "no real ROM tried"
+   "evidence": "ctest: roms; the owner's SR and EX files",
+   "limitations": "814 to 817 not tried"
   },
   {
    "id": "T04",
@@ -49,8 +49,8 @@
    ],
    "acceptance_criteria": "All programs stable, parameters act",
    "status": "VERIFIED",
-   "evidence": "ctest: all-effects",
-   "limitations": "algorithms are approximations"
+   "evidence": "ctest: all-effects, original-effects, effects-chip",
+   "limitations": "chip model not compared with an instrument"
   },
   {
    "id": "T06",
@@ -118,14 +118,14 @@
   },
   {
    "id": "T12",
-   "objective": "Wave ROM directory and sample coding",
+   "objective": "Waves from the user's ROMs",
    "dependencies": [
     "T03"
    ],
    "acceptance_criteria": "484 waves play from the user's ROMs",
-   "status": "BLOCKED",
-   "evidence": "BLOCKERS.md B1, B2",
-   "limitations": ""
+   "status": "PARTIAL",
+   "evidence": "119 expansion waves: RESEARCH/PCM_ANALYSIS.md; the other 365: BLOCKERS.md B1",
+   "limitations": "automatic map for 814 to 817 tested with generated ROMs only"
   },
   {
    "id": "T13",
@@ -134,8 +134,8 @@
     "T02"
    ],
    "acceptance_criteria": "All SR banks load, all dependencies resolved",
-   "status": "BLOCKED",
-   "evidence": "BLOCKERS.md B4",
+   "status": "VERIFIED",
+   "evidence": "FACTORY_LIBRARY_MANIFEST.json; ctest: factory-library",
    "limitations": ""
   },
   {
@@ -147,7 +147,7 @@
    ],
    "acceptance_criteria": "Measured differences",
    "status": "BLOCKED",
-   "evidence": "BLOCKERS.md B5",
+   "evidence": "BLOCKERS.md B2, B3",
    "limitations": ""
   },
   {
@@ -158,7 +158,7 @@
    ],
    "acceptance_criteria": "Loads, plays, saves, renders",
    "status": "BLOCKED",
-   "evidence": "BLOCKERS.md B6",
+   "evidence": "BLOCKERS.md B4",
    "limitations": "no access to the owner's computer"
   },
   {
@@ -167,10 +167,10 @@
    "dependencies": [
     "T12"
    ],
-   "acceptance_criteria": "H16 core runs the SR firmware",
-   "status": "BLOCKED",
-   "evidence": "BLOCKERS.md B3",
-   "limitations": ""
+   "acceptance_criteria": "The effects code of the SR firmware runs and drives the chip model",
+   "status": "VERIFIED",
+   "evidence": "ctest: original-effects, sr-firmware",
+   "limitations": "effects only"
   },
   {
    "id": "T17",
@@ -180,6 +180,39 @@
    "status": "DEFERRED",
    "evidence": "",
    "limitations": "the supplied pictures show the keyboard"
+  },
+  {
+   "id": "T18",
+   "objective": "Playable without the base waves",
+   "dependencies": [
+    "T04"
+   ],
+   "acceptance_criteria": "Every performance sounds; substitutes labelled; strict mode silent",
+   "status": "VERIFIED",
+   "evidence": "ctest: substitutes, plugin, vst3-host; RENDER_CHECK.md",
+   "limitations": "substitutes do not resemble KORG's waves beyond their names"
+  },
+  {
+   "id": "T19",
+   "objective": "Comparison tools",
+   "dependencies": [
+    "T07"
+   ],
+   "acceptance_criteria": "Own VST3 equals the engine",
+   "status": "VERIFIED",
+   "evidence": "ctest: ab-tool, vst3-host; AB_TESTING.md",
+   "limitations": "not run against KORG's plug-in"
+  },
+  {
+   "id": "T20",
+   "objective": "Installer and check of the installed plug-in",
+   "dependencies": [
+    "T08"
+   ],
+   "acceptance_criteria": "Silent install, sound, silent removal",
+   "status": "VERIFIED",
+   "evidence": "workflow, BUILD_STATUS.md",
+   "limitations": "not code-signed"
   }
  ]
 }

@@ -9,10 +9,13 @@ This program: GNU Affero General Public License v3 (`LICENSE`, `AGPL-3.0.txt`). 
 | Archivo Narrow SemiBold, The Archivo Project Authors | panel lettering, embedded | SIL Open Font License 1.1 (`SOURCE/plugin/fonts/OFL.txt`) |
 | Edisyn, Sean Luke | names, ranges and positions of parameters in the SysEx data, turned into `Generated.cpp` | Apache 2.0 |
 | K2000 project in this repository | build workflow and plug-in host test, adapted | AGPLv3 |
+| Lemus, MDE effects chip model, lemus-dev | changed copy in `SOURCE/third_party/lemus`, in the plug-in | AGPLv3 |
 | MAME `korgws.cpp` | file names, sizes and checksums of the ROMs (facts, no code) | BSD-3-Clause |
 | MAME H16 disassembler, copyright AJR | development tool `ws_firmware` only, not in the plug-in | BSD-3-Clause (`SOURCE/third_party/mame/LICENSE.txt`) |
 
-Read for reference only, no code taken: Lemus (AGPLv3; a few measured lengths and formulas of the M1 come from it, see LEMUS_ARCHITECTURE_ANALYSIS.md), JADE (GPLv3, its README). Used for tests only: pluginval (GPLv3), Steinberg's validator.
+Read for reference only, no code taken: the rest of Lemus (see LEMUS_ARCHITECTURE_ANALYSIS.md), JADE (GPLv3, its README). Used for tests only: pluginval (GPLv3), Steinberg's validator. The installer is made with Inno Setup.
+
+The substitute waves and demonstration performances are this project's own work, under the licence of the program.
 
 VST is a registered trademark of Steinberg Media Technologies GmbH. KORG and WAVESTATION are trademarks of KORG Inc., used to say what is emulated.
 A public product under these names may need KORG's permission, whatever the licence of the code says.

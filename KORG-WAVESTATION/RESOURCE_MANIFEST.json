@@ -1,5 +1,5 @@
 {
- "date": "2026-12-31",
+ "date": "2027-01-01",
  "resources": [
   {
    "name": "JUCE",
@@ -24,7 +24,7 @@
    "sha256": null,
    "licence": "AGPL-3.0",
    "model": null,
-   "relevance": "architecture; M1 facts",
+   "relevance": "architecture; M1 facts; model of the effects chip (copied and changed)",
    "limitations": "no WAVESTATION in it"
   },
   {
@@ -197,45 +197,6 @@
    "limitations": "similar to, not the same as, the original lettering"
   },
   {
-   "name": "System ROMs",
-   "url": null,
-   "status": "to be supplied by the owner",
-   "version": null,
-   "path": null,
-   "size": null,
-   "sha256": null,
-   "licence": "copyright KORG",
-   "model": "SR",
-   "relevance": "required",
-   "limitations": "not searched for, as instructed"
-  },
-  {
-   "name": "Wave ROMs",
-   "url": null,
-   "status": "to be supplied by the owner",
-   "version": null,
-   "path": null,
-   "size": null,
-   "sha256": null,
-   "licence": "copyright KORG",
-   "model": "SR",
-   "relevance": "required",
-   "limitations": "not searched for, as instructed"
-  },
-  {
-   "name": "Factory SysEx banks",
-   "url": null,
-   "status": "to be supplied by the owner",
-   "version": null,
-   "path": null,
-   "size": null,
-   "sha256": null,
-   "licence": "copyright KORG",
-   "model": "SR",
-   "relevance": "required",
-   "limitations": "not searched for, as instructed"
-  },
-  {
    "name": "Recordings of an SR",
    "url": null,
    "status": "to be supplied by the owner",
@@ -247,6 +208,162 @@
    "model": "SR",
    "relevance": "required",
    "limitations": "not searched for, as instructed"
+  },
+  {
+   "name": "SR resource kit v1",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "fe11abeeda1f05ced86163ae7aeecfa838768863a7e58e0e0f49086d13dcb1d9",
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "SR firmware",
+   "limitations": "replaced by v3"
+  },
+  {
+   "name": "SR resource kit v2",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "82f0e8795e16ad96fea21fd394e457f532100f11d5d57cb50e37cdbd1a33b861",
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "banks",
+   "limitations": "replaced by v3"
+  },
+  {
+   "name": "SR resource kit v3",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "8e93dd321f87352fafbb5f44275a35ae7b3a513b029d55068a96e03914d39954",
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "SR firmware, RAM banks, PCM directory research",
+   "limitations": "candidate tables were checked, not used as a wave map"
+  },
+  {
+   "name": "EX archive",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "9ad9b9d6acbeeb3d407f30238642db504e9c5292ed4eb7dd893aa4090aa75d4f",
+   "licence": "copyright KORG",
+   "model": "EX",
+   "relevance": "EX firmware, expansion waves, banks",
+   "limitations": "without the two base wave ROMs"
+  },
+  {
+   "name": "Complete resource pack",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "48886d16fc5590314c7b97b660bb8ea91b487ff010d35c66eb26718b8804d37a",
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "kit v3 and EX archive again, earlier build, pictures",
+   "limitations": "no new data"
+  },
+  {
+   "name": "SR wave ROMs 814 to 817",
+   "url": null,
+   "status": "not available",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": null,
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "365 waves",
+   "limitations": "BLOCKERS.md B1"
+  },
+  {
+   "name": "H16 programming manual",
+   "url": "https://archive.org/details/bitsavers_hitachih16ersManual_22495760",
+   "status": "read",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": null,
+   "licence": "copyright Hitachi",
+   "model": null,
+   "relevance": "processor core",
+   "limitations": null
+  },
+  {
+   "name": "EX sample ROM set (upgrade from the original to the EX), supplied twice",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "40fa421dd65ee16a7083e85366906af7c6106fd447d6ed1914f5d25907072065",
+   "licence": "copyright KORG",
+   "model": "EX",
+   "relevance": "the four expansion ROMs again",
+   "limitations": "no new data; the base wave ROMs are not in it"
+  },
+  {
+   "name": "A/D firmware v1.25",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "e2868f8dda7fd1e5cae5e11415d306884cda7b7fa302053c6d318cf9c11bc779",
+   "licence": "copyright KORG",
+   "model": "A/D",
+   "relevance": "preset bank ROM11",
+   "limitations": ""
+  },
+  {
+   "name": "A/D firmware v1.18",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "a7765916200a4877ed36d537b6427e4886db877a4d639f27938f4bf943f5edc1",
+   "licence": "copyright KORG",
+   "model": "A/D",
+   "relevance": "preset bank ROM11, the same as in v1.25",
+   "limitations": ""
+  },
+  {
+   "name": "SR firmware v1.15 (RAR)",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "ec11cbd17b5ee4728030822b162ad2073c39cebc02760c77fe6f778b2698d4d7",
+   "licence": "copyright KORG",
+   "model": "SR",
+   "relevance": "the same two files as before",
+   "limitations": "no new data"
+  },
+  {
+   "name": "EX firmware v3.19",
+   "url": null,
+   "status": "supplied by the owner, local only",
+   "version": null,
+   "path": null,
+   "size": null,
+   "sha256": "92e173d61ae6baf33b14651811ebb31f6dcb28421661bfe4dfc2b6627450dea6",
+   "licence": "copyright KORG",
+   "model": "EX",
+   "relevance": "the same two files as before; preset bank ROM11",
+   "limitations": ""
   }
  ]
 }

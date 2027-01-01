@@ -18,7 +18,8 @@ Sound play(AudioPluginInstance& p, double seconds, const Events& ev, double rate
     s.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); return s;
 }
 double dB(double x) { return 20 * std::log10(std::max(x, 1e-9)); }
-double rms(const Sound& s, double a, double b) { double e = 0; const auto i0 = size_t(a * s.rate), i1 = std::min(s.l.size(), size_t(b * s.rate)); for (size_t i = i0; i < i1; ++i) e += double(s.l[i]) * s.l[i] + double(s.r[i]) * s.r[i]; return std::sqrt(e / double(std::max<size_t>(1, 2 * (i1 - i0)))); }
+// Without DC: the original distortion programs have a small constant offset, which is no sound
+double rms(const Sound& s, double a, double b) { double e = 0, ml = 0, mr = 0; const auto i0 = size_t(a * s.rate), i1 = std::min(s.l.size(), size_t(b * s.rate)); const double n = double(std::max<size_t>(1, i1 - i0)); for (size_t i = i0; i < i1; ++i) { ml += s.l[i]; mr += s.r[i]; e += double(s.l[i]) * s.l[i] + double(s.r[i]) * s.r[i]; } return std::sqrt(std::max(0.0, e / n - (ml * ml + mr * mr) / (n * n)) / 2); }
 double peak(const Sound& s) { float m = 0; for (float x : s.l) m = std::max(m, std::abs(x)); for (float x : s.r) m = std::max(m, std::abs(x)); return m; }
 bool finite(const Sound& s) { for (auto* v : { &s.l, &s.r }) for (float x : *v) if (!std::isfinite(x)) return false; return true; }
 // Energy in 24 bands, as shares of the whole: tells one timbre from another

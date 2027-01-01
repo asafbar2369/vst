@@ -230,4 +230,16 @@ SrBanks importSrBanks(Library& lib, const RomManager& m) {
     }
     return r;
 }
+// EX v3.19, A/D v1.18 and A/D v1.25 hold their one ROM bank at the same places: patches, sequence headers and names in the even chip, performances and
+// steps in the odd one. It is the SR's ROM11 but for about one byte in two hundred.
+bool importPresetBank(Library& lib, const RomManager& m) {
+    for (const char* set : { "EX v3.19", "A/D v1.25", "A/D v1.18" }) {
+        const RomFile* chip[2] = {}; for (auto& f : m.loaded()) if (f.info && std::string(f.info->set) == set) chip[f.info->offset & 1] = &f;
+        if (!chip[0] || !chip[1]) continue;
+        const uint8_t *e = chip[0]->data.data(), *o = chip[1]->data.data(); auto& to = lib.bank[10]; constexpr size_t steps = size_t(kWsBlockSize - 512 - 256);
+        std::copy_n(o + 0x1ABBE, sizeof to.perf, &to.perf[0][0]); std::copy_n(e + 0x1AECB, sizeof to.patch, &to.patch[0][0]); std::copy_n(e + 0x1E909, 512, to.ws); std::copy_n(o + 0x1CF18, steps, to.ws + 512); std::copy_n(e + 0x1EB09, 256, to.ws + 512 + steps);
+        to.present = true; to.index.rebuild(to.ws); return true;
+    }
+    return false;
+}
 }

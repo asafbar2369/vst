@@ -1,39 +1,68 @@
-# QA report, 2026-12-31
+# QA report, version 0.2.0, 2027-01-01
 
-Everything marked *passed* ran on Windows Server 2022 (Visual Studio 2022, x64) and on Linux, unless noted. Test data is synthetic. **Nothing here
-says how close the sound is to a WAVESTATION.**
+**Nothing here says how close the sound is to a WAVESTATION.** No instrument and no copy of KORG's plug-in was available, and nobody has listened to the result:
+it was measured. Windows means Windows Server 2022 on GitHub's runners, without KORG files. Tests with the owner's ROMs ran on Linux only.
+
+## Sound from the finished VST3
+
+`ws_render_check` loads the plug-in as a DAW does. On Windows it was run on the plug-in **that the installer had installed**; all its measurements are in
+[RENDER_CHECK.md](RENDER_CHECK.md).
+
+| Check | Windows, installed, no files | Linux, with the owner's SR firmware, EX waves, RAM banks |
+|---|---|---|
+| A new instance, one chord | @DEFAULT@ | -23.3 dB |
+| Performances | all 16 demonstrations sound, each different | **all 550 factory performances sound**, none overflows |
+| The same in strict mode | silent | 181 sound; 190 have at least one loaded wave |
+| Vector: joystick from centre to A, B, C, D | the timbre changes at each corner | the same |
+| Wave sequences | change within one held note | the same |
+| 44.1, 48, 96 kHz with blocks of 32 to 2048 | level within 0.5 dB (21 combinations) | the same |
+| 1 to 48 notes | no overflow; 32 voices | the same |
+| 24 switches with held notes | no gap, no overflow | the same |
+| Save, open in a new instance | state identical when saved again | the same |
+
+## Other checks
 
 | Area | Result | Evidence |
 |---|---|---|
-| Windows x64 compile | passed | BUILD_STATUS.md |
-| Unit and engine tests | passed | 21 groups of `ws_tests`; also without findings under address and undefined-behaviour sanitizers (Linux) |
-| pluginval 1.0.4, strictness 10, on the packaged file | passed | Windows only |
-| Steinberg's VST3 validator | passed, 47 of 47 | Windows only |
-| Host test: 30 combinations of sample rate and block size, automation, program change, state, eight instances, window opened three times | passed | `vst3-host` |
-| MIDI, SysEx round trips, damaged data | passed | `sysex`, `robustness`, `control-layer` |
-| PCM import: WAV, wave map, five sample formats | passed | `roms` |
-| ROM identification | passed for wrong and missing files | not tested with a real ROM |
-| Firmware tools | passed | `firmware-tools` |
-| Effects 0 to 55 | passed: stable, silent when idle, parameters act | `all-effects` |
+| Windows x64 build, VST3 and standalone | passed | BUILD_STATUS.md |
+| Installer: silent install, sound, silent removal | passed on Windows | BUILD_STATUS.md |
+| Standalone starts and keeps running | passed on Windows | workflow |
+| Unit and engine tests | passed, 38 groups; also under address and undefined-behaviour sanitizers (Linux) | `ws_tests`; 5 groups need the owner's files and skip on Windows |
+| pluginval 1.0.4, strictness 10 | passed on Windows | BUILD_STATUS.md |
+| Steinberg's VST3 validator | passed on Windows | BUILD_STATUS.md |
+| Host test: 30 rate and block combinations, automation, program change, state, eight instances, window | passed, 81 checks | `vst3-host` |
+| Substitute waves | all 484: present, in range, loops without a step, never used in place of a loaded wave, always labelled | `substitutes`, 6907 checks |
 | Performance selection without ENTER | passed | `front-panel`, `plugin` |
 | Overlaps, clipped labels, dead controls | none | every label, every LCD page on four models, 60,000 random actions |
 | Window at 100, 125, 150, 200 % | looked at on Linux: clean | not looked at on Windows |
-| Silent without the owner's waves | passed | `silent-without-pcm`, `vst3-host` |
-| Load | 32 voices and two reverbs: 3.4 % of one core at 48 kHz (Linux) | `speed` |
-| Memory allocation in the audio thread | none | `speed` |
-| Reused parts | behaviour of the engine unchanged | REUSE_MANIFEST.md |
 | FL Studio 25 | **not tested** | no access |
-| Other DAWs, Windows 10 and 11 desktops | **not tested** | |
-| Real ROMs, factory banks, all 550 performances | **blocked** | files needed |
-| Comparison with an instrument or with KORG's plug-in | **blocked** | HARDWARE_COMPARISON.md |
-| Listening | **not done** | cannot be done here |
+| Listening beside an original instrument | **not done** | |
+| Comparison with KORG's plug-in | **not done** | the tool is ready: AB_TESTING.md |
 
-## Faults found and corrected on the way
+## With the owner's files
+
+| Check | Result |
+|---|---|
+| Files | SR, EX and A/D firmware and EX waves equal MAME's checksums (ROM_MANIFEST.json) |
+| SR factory library | 550 performances, 385 patches, 352 sequence slots; no checksum error, no value out of range, no bank reference unresolved |
+| Preset bank from the EX and A/D firmware | the same in all three versions; 32,672 of 32,744 bytes as in the SR |
+| Waves | 462 in use, 119 loaded: 76 performances complete, 114 in part, 360 without any |
+| Exported again | byte for byte the same |
+| Parameters as the operating system decodes them | 25,763 of 25,889 equal |
+| Pitch, cutoff value, amplitude of 400 performances against the operating system | 98.9 %, 98.8 %, 98.6 % at note 60, velocity 100; 95.3 to 96.5 % at two other points |
+| EX waves | 614 of 614 zones equal to the firmware's tables; pitch 0.67 cents off on average, -8.0 at worst (RESEARCH/PCM_ANALYSIS.md) |
+| Effects chip | delays within 0.1 ms; chorus 8 ms sweep at depth 100; pitch shifter +12 gives +1210 cents, -5 gives -511 |
+| This VST3 against its engine in the comparison tool | 115 of 115 match |
+
+The remaining 126 decoded values and the 1 to 5 % of control values that differ from the operating system are not explained one by one.
+
+## Faults found and corrected in this version
 
 | Fault | Found by |
 |---|---|
-| Output differed with the host's block size | `block-independence` |
-| Several effect parameters read from wrong bits | comparison of guide and Edisyn, `effects-codec` |
-| LCD columns cut off by one or two characters | `front-panel` |
-| Two missing or non-portable C++ details | Visual Studio, clang |
-| Stack pointer and start address of the firmware exchanged | comparison with MAME |
+| Patches with two or four waves played half of them | comparison with the firmware |
+| Pitch shifters did not shift, flanger depth 16 times too small | measurement of the original programs |
+| Clicks of up to -15 dB when an effect program started | `original-effects` |
+| Patch pages kept the previous patch after a program change from the host | `ws_render_check`, state compared byte by byte |
+| A filter's guard value of 1e-20 became a whole step in the converter model | strict mode in the host test |
+| Test program overflowed the 1 MB stack on Windows | workflow |

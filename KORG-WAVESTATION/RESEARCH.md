@@ -7,6 +7,8 @@
 | KORG's own plug-in, from public documentation only | [RESEARCH/OFFICIAL_KORG_VST_ANALYSIS.md](RESEARCH/OFFICIAL_KORG_VST_ANALYSIS.md) |
 | JADE | [RESEARCH/JADE_REFERENCE_ANALYSIS.md](RESEARCH/JADE_REFERENCE_ANALYSIS.md) |
 | Lemus | [LEMUS_ARCHITECTURE_ANALYSIS.md](LEMUS_ARCHITECTURE_ANALYSIS.md) |
+| SR firmware and effects chip | [RESEARCH/SR_FIRMWARE.md](RESEARCH/SR_FIRMWARE.md) |
+| Wave ROMs: directory, coding, the 15 mismatches | [RESEARCH/PCM_ANALYSIS.md](RESEARCH/PCM_ANALYSIS.md) |
 | Manuals | [MANUAL_ANALYSIS.md](MANUAL_ANALYSIS.md) |
 | All sources with versions | [RESOURCE_MANIFEST.json](RESOURCE_MANIFEST.json) |
 

@@ -1,20 +1,23 @@
-# Development state, 2026-12-31
+# Development state, 2027-01-01
 
-**Experimental.** The plug-in is complete as software and silent until its owner's sounds are there. Its sound has never been compared with an instrument.
+**Playable, version 0.2.0.** The sound has never been compared with an instrument.
 
 | Part | State |
 |---|---|
-| Engine, effects, wave sequences, vector | working, tested with synthetic waves |
+| Engine, wave sequences, vector, modulation | working; control values compared with the SR's operating system |
+| Effects | the firmware's own programs on a chip model; approximations without the firmware |
+| Waves | 119 of 484 from the owner's EX ROMs; the rest computed substitutes or silent |
+| Factory library of the SR | complete: 550 performances, 385 patches, 352 sequence slots |
 | Panel, LCD, editing, performance selection | working, tested |
-| SysEx, ROM and WAV import | working, tested with synthetic files |
-| Windows x64 build | see BUILD_STATUS.md |
-| Factory waves and performances | waiting for the files |
+| Windows x64: VST3, standalone, installer | see BUILD_STATUS.md |
 
-## What to do when the files arrive
+## When 814 to 817 arrive
 
-1. System ROMs and wave ROMs: `ws_firmware <folder>`. Checks them, searches for the wave names and shows the table's record size.
-2. Read the table's records (start, loop, end, root key), check the sample coding by looking at the first waves, write the map as CSV and test it.
-3. `.syx`: import, look at the report, compare names with the published lists, fill FACTORY_LIBRARY_MANIFEST.json.
-4. Recordings: HARDWARE_COMPARISON.md; measured constants go into `SOURCE/core/Calibration.h`.
+Put them in `ROMS` with the SR firmware. `WaveScan` maps them by itself and writes `wavemap-report.txt`. If a check fails, read that report first: the coding of these
+four chips is the one thing that could only be tested with generated ROMs.
+
+## When recordings arrive
+
+AB_TESTING.md, HARDWARE_COMPARISON.md. Measured constants go into `SOURCE/core/Calibration.h`.
 
 Tasks: TASKS.json. Obstacles: BLOCKERS.md. Rules: CLAUDE.md.

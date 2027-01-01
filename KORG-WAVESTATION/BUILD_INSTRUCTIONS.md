@@ -13,7 +13,21 @@ ctest --test-dir build -C Release -j4 --output-on-failure
 Result: `build\plugin\KorgWavestation_artefacts\Release\VST3\KORG WAVESTATION.vst3`. The C++ runtime is linked in.
 
 GitHub Actions does the same: workflow **KORG WAVESTATION** in `.github/workflows/korg-wavestation.yml`, on every push that touches this folder, or by hand.
-It also runs pluginval and Steinberg's validator and makes the ZIP with checksums.
+It also makes the ZIP and the installer, installs it silently, measures the installed plug-in, and runs pluginval and Steinberg's validator.
+
+Installer by hand (Inno Setup 6), with the contents of the ZIP in `package`:
+
+```powershell
+iscc "/DStage=$PWD\package" "/DOut=$PWD" KORG-WAVESTATION\SOURCE\installer\KORG-WAVESTATION.iss
+```
+
+## Tools
+
+| Program | Purpose |
+|---|---|
+| `ws_render_check <plug-in.vst3> [report.md] [--no-roms] [--all]` | plays a finished VST3 and measures it |
+| `ws_ab`, `ws_ab_record` | comparison with another instrument, AB_TESTING.md |
+| `ws_firmware <folder>` | checks and analyses ROM files |
 
 ## Linux (development and tests)
 
