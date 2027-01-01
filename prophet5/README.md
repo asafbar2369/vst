@@ -1,4 +1,6 @@
-# P5 Rev 3
+# Prophet-5 Rev 3.0
+
+![The window](docs/images/window.png)
 
 A hardware emulation of the Sequential Circuits Prophet-5 Rev 3.0 (1980) as a Windows x64 VST3 and a
 standalone application. The instrument's original firmware (V8.1) runs on an emulated Z80 board; it
@@ -11,9 +13,10 @@ boards are modelled from the Rev 3.0 schematics.
 | | |
 |---|---|
 | `engine/` | the instrument, without any plugin code: `Board` (Z80, memory, 8253, DAC/ADC, latches), `Analog` (voices, modulation, output), one header per chip |
-| `plugin/` | VST3 and standalone wrapper, ROM loading, program memory, a plain control window with a preset browser |
+| `plugin/` | VST3 and standalone wrapper, ROM loading, program memory, the panel, drawn as vectors, and a preset browser |
 | `tests/` | `dsp_tests`, `firmware_tests`, `plugin_tests`, `p5render`, `spice/` |
-| `docs/` | user manual, accuracy report, circuit research, source audit, build guide, FL Studio test |
+| `assets/`, `tools/` | wood, fonts and the scripts that made them; ROM embedding |
+| `docs/` | user manual, changes, accuracy and performance reports, circuit research, source audit, build guide, FL Studio test |
 | `patches/` | this project's own INIT program memory |
 | `installer/` | Inno Setup script |
 

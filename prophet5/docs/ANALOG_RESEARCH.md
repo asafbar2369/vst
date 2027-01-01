@@ -10,7 +10,7 @@ data sheets as quoted in MAME and Lemus; the firmware itself. **S** = read on th
 | Circuit | Parts | Model | Basis |
 |---|---|---|---|
 | Oscillators A, B | U454, U441 CEM3340; 1000 pF, 2.21 M, 357 K, 100 K inputs, 1.82 K, 5.62 K | exponential converter with its temperature multiplier; exact segments with band-limited edges | S, D |
-| Sync | U446C, 200 pF, 10 K, 47 K, Q401 at pin 10 | triangle reset at each fall of B's saw. The few microseconds Q401 holds the pin are left out | S; a [1999 synth-diy report](https://synth-diy.org/pipermail/synth-diy/1999-January/016095.html) says this circuit behaves like ordinary hard sync (known from a search excerpt; the page itself was unreachable) |
+| Sync | U446C, 200 pF, 10 K, 47 K, Q401 at pin 10 | triangle reset at each fall of B's saw, then held down for 2.6 us, the time the 200 pF keeps Q401 on | S; a [1999 synth-diy report](https://synth-diy.org/pipermail/synth-diy/1999-January/016095.html) says this circuit behaves like ordinary hard sync (known from a search excerpt; the page itself was unreachable) |
 | Pulse width | U432, 52.3 K / 100 K / 30.1 K; pulse loads 10 K | summer, comparator against the saw | S, D |
 | Mixer | U464 CA3280, 150 K / 200 K / 330; 33 K | open-loop OTAs with tanh transfer, passive input networks with their mutual loading | S, D |
 | Noise | U427, U375 MM5837 | 17-bit shift register, sequence 131071 | S; clock rate A |
@@ -19,10 +19,10 @@ data sheets as quoted in MAME and Lemus; the firmware itself. **S** = read on th
 | Envelopes | U412, U417 CEM3310; 24.3 K, .039 uF; 24.3 K / 13 K / 806 | attack towards 6.5 V, exponential decay and release | S, D |
 | Envelope VCAs | U422 CA3280, 120 K / 121 K, 22 K / 47.5 K | linearised OTA | S, D |
 | Poly-Mod | U428, U422 into 30 K; 301 K, 30.1 K, 54.9 K | per sample, before the destinations | S |
-| Final VCA, output | U477, U479, U480, U481; 39 K, 15 K, 20 K, 2.2 uF, 100 K | as drawn, volume trimmers full up | S |
+| Final VCA, output | U477, U479, U480, U481; 39 K, 15 K, 20 K, 2.2 uF, 100 K | as drawn; volume trimmers set by procedure 4-22, the louder voices down to the softest; the NE5534 swings 26 V peak to peak | S, D |
 | Glide | U381, Q309, .1 uF | the OTA's own slew equation, solved exactly | S |
 | LFO, wheel modulation | U376 CEM3340 with .1 uF; U378 | as drawn | S; mod wheel travel A |
-| Converters, sample and hold | DAC71, 14 bits; 7 bits for panel values; 38 holds | quantisation and update timing from the firmware; droop left out | S, F |
+| Converters, sample and hold | DAC71, 14 bits; 7 bits for panel values; 38 holds | quantisation and update timing from the firmware; droop left out (at most 0.6 cent by the manual's limit) | S, F |
 
 ## Firmware or circuit?
 
@@ -34,7 +34,7 @@ curve, envelope shapes, and the errors Auto-Tune cannot remove (filters, MASTER 
 
 Each of 16 units draws its parts within their marked tolerances (1 % resistors, 5 % capacitors), then is trimmed like a
 serviced one. What the trimmers leave, and the drift (a slow random walk, 0.4 cent/K for the board and 0.3 cent rms per
-oscillator), are **estimates**: no drift data for this instrument was found. Auto-Tune then works on these errors as it
+oscillator), are **estimates**. The filters follow the same board temperature uncompensated, as the manual says they do: no drift data for this instrument was found. Auto-Tune then works on these errors as it
 does on real ones.
 
 ## Numerical method

@@ -2,8 +2,8 @@
 
 Not run by the developer. Please go through it and note the result of each step.
 
-1. Run the installer. In FL Studio: Options > Manage plugins > Find installed plugins. `P5 Rev 3` appears
-   under VST3 generators.
+1. Run the installer. In FL Studio: Options > Manage plugins > Find installed plugins. `Prophet-5` appears
+   under VST3 generators. Open a project made with 1.1.0: it finds the plugin, 3.5 dB quieter.
 2. Add it to a channel. The display shows 11 and a key sounds at once.
 3. Press A-440 and play the A above middle C on a saw program: no beating beyond slow drift.
 4. Play six keys: the first stops, the other five sound.
@@ -13,10 +13,11 @@ Not run by the developer. Please go through it and note the result of each step.
 8. Click into the plugin window. Down, Down, Right select preset 2-3 (amber) and the sound stays; Enter loads it (red).
    Press the space bar: FL Studio starts or stops. Hold a key on your MIDI keyboard while you use the arrows: the note goes on.
 9. Click into the playlist. The arrows now do nothing in the plugin.
-10. Add three more instances; play all. Watch the CPU meter.
+10. Add three more instances; play all. Note the CPU meter with one and with four instances, window open and closed.
 11. Change the sample rate to 44.1, 96 and 192 kHz and the buffer to 64 and 2048: pitch stays the same.
-12. Render to WAV twice. Level and pitch agree. The files are not identical bit for bit, because the
+12. Resize the window at its lower right corner and with the list at the top right; Shift and the mouse wheel turn knobs finely.
+13. Render to WAV twice. Level and pitch agree. The files are not identical bit for bit, because the
     oscillators run free.
-13. Bypass, mute, clone and delete the channel.
+14. Bypass, mute, clone and delete the channel.
 
 If something fails, note the step, the buffer size and the sample rate.

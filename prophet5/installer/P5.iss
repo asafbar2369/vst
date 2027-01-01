@@ -2,7 +2,7 @@
 ; the files of a ROMs folder next to the setup program, if there is one. For a private build, run
 ; tools/embed_roms.py on the two staged binaries first; the setup program is then complete in itself.
 #define Name "Prophet-5 Rev 3.0"
-#define File "Prophet-5"
+#define Product "Prophet-5"
 #ifndef Stage
   #define Stage "..\stage"
 #endif
@@ -21,7 +21,7 @@ OutputBaseFilename=Prophet-5-Rev-3.0-Setup-x64
 LicenseFile={#Stage}\LICENSE.txt
 Compression=lzma2
 SolidCompression=yes
-UninstallDisplayIcon={app}\{#File}.exe
+UninstallDisplayIcon={app}\{#Product}.exe
 [Components]
 Name: vst3; Description: VST3 instrument; Types: full custom; Flags: fixed
 Name: app; Description: Standalone application; Types: full custom
@@ -36,12 +36,12 @@ Type: files; Name: "{autopf}\P5 Rev 3\unins000.*"
 Type: filesandordirs; Name: "{autopf}\P5 Rev 3\docs"
 Type: dirifempty; Name: "{autopf}\P5 Rev 3"
 [Files]
-Source: "{#Stage}\VST3\{#File}.vst3\*"; DestDir: "{commoncf64}\VST3\{#File}.vst3"; Components: vst3; Flags: recursesubdirs ignoreversion
-Source: "{#Stage}\Standalone\{#File}.exe"; DestDir: "{app}"; Components: app; Flags: ignoreversion
+Source: "{#Stage}\VST3\{#Product}.vst3\*"; DestDir: "{commoncf64}\VST3\{#Product}.vst3"; Components: vst3; Flags: recursesubdirs ignoreversion
+Source: "{#Stage}\Standalone\{#Product}.exe"; DestDir: "{app}"; Components: app; Flags: ignoreversion
 Source: "{#Stage}\docs\*"; DestDir: "{app}\docs"; Flags: recursesubdirs ignoreversion
 Source: "{#Stage}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{src}\ROMs\*"; DestDir: "{commonappdata}\{#Name}\ROMs"; Flags: external skipifsourcedoesntexist ignoreversion
 [Icons]
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#File}.exe"; Components: app
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Product}.exe"; Components: app
 [Run]
-Filename: "{app}\{#File}.exe"; Description: "Start {#Name}"; Components: app; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#Product}.exe"; Description: "Start {#Name}"; Components: app; Flags: nowait postinstall skipifsilent

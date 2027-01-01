@@ -15,7 +15,7 @@ recognised by size, CRC32 and SHA-1, loose or inside a ZIP. An altered file is r
 `tools/embed_roms.py` checks the files against the table above and appends them to the plugin and the application.
 Such a build starts by itself, needs no ROM folder, and verifies the embedded copies again at every start.
 
-    python tools/embed_roms.py <ROM folder> "P5 Rev 3.vst3\Contents\x86_64-win\P5 Rev 3.vst3" "P5 Rev 3.exe"
+    python tools/embed_roms.py <ROM folder> "Prophet-5.vst3\Contents\x86_64-win\Prophet-5.vst3" "Prophet-5.exe"
     python tools/embed_roms.py --check <files>
 
 **Rights.** The firmware belongs to its owners, and nothing in this project grants a right to copy it. Whoever makes a private
@@ -26,9 +26,9 @@ build fails if any is found.
 
 1. `ROMs` beside the application or the plugin's DLL
 2. `ROMs` in the VST3 bundle's `Contents\Resources`, and `ROMs` beside the bundle
-3. `C:\ProgramData\P5 Rev 3\ROMs` (the setup program copies a `ROMs` folder lying next to it to here)
-4. `%APPDATA%\P5 Rev 3\ROMs`
-5. `Documents\P5 Rev 3\ROMs`
+3. `C:\ProgramData\Prophet-5 Rev 3.0\ROMs` (the setup program copies a `ROMs` folder lying next to it to here)
+4. `%APPDATA%\Prophet-5 Rev 3.0\ROMs`
+5. `Documents\Prophet-5 Rev 3.0\ROMs`
 
 Without the three firmware files the instrument stays silent and its window lists what is missing and every folder it searched.
 
