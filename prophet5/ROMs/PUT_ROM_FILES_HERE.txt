@@ -1,0 +1,7 @@
+Put the original Prophet-5 Rev 3.0 firmware (V8.1) here, as loose files or as one ZIP. File names
+don't matter: each file is recognised by its size, CRC32 and SHA-1. docs/ROM_MANIFEST.md lists them.
+
+  0.v8.1.u312   1024 bytes   CRC32 6337d2ae
+  1.v8.1.u313   1024 bytes   CRC32 1e334fd3
+  2.v8.1.u314   1024 bytes   CRC32 ffafaa95
+  nvram.bin     1024 bytes   CRC32 42f0ebe4   (program memory, optional)

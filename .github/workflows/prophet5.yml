@@ -1,0 +1,75 @@
+name: Build P5 Rev 3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/optimistic-goldberg-u63dbz" ]
+    paths: [ "prophet5/**", ".github/workflows/prophet5.yml" ]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: prophet5
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Tests (circuit models; the plugin without its firmware)
+        shell: pwsh
+        run: |
+          build/Release/dsp_tests.exe; if ($LASTEXITCODE) { exit 1 }
+          build/Release/firmware_tests.exe; if ($LASTEXITCODE -ne 77) { exit 1 }
+          build/Release/plugin_tests.exe; if ($LASTEXITCODE -ne 77) { exit 1 }
+          exit 0
+      - name: pluginval, strictness 10
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pv.zip
+          Expand-Archive pv.zip pv
+          $exe = (Get-ChildItem pv -Filter pluginval.exe -Recurse)[0].FullName
+          $p = Start-Process $exe -ArgumentList '--strictness-level 10 --validate-in-process --validate "build\P5_artefacts\Release\VST3\P5 Rev 3.vst3"' -Wait -PassThru -NoNewWindow -RedirectStandardOutput pv.log
+          Get-Content pv.log
+          exit $p.ExitCode
+      - name: Stage
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory stage, stage/tests | Out-Null
+          Copy-Item -Recurse build/P5_artefacts/Release/VST3 stage/VST3
+          Copy-Item -Recurse build/P5_artefacts/Release/Standalone stage/Standalone
+          Copy-Item -Recurse docs stage/docs
+          Copy-Item LICENSE stage/LICENSE.txt
+          Copy-Item build/Release/dsp_tests.exe, build/Release/firmware_tests.exe, build/Release/plugin_tests.exe, build/Release/p5render.exe stage/tests
+          Copy-Item pv.log stage/tests/pluginval.log
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /DStage="$pwd\stage" /O"$pwd\stage" installer\P5.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Installer puts the files where hosts look
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory inst/ROMs | Out-Null
+          Copy-Item stage/P5-Rev3-Setup-x64.exe inst
+          Set-Content inst/ROMs/probe.txt "not a ROM"
+          Start-Process inst/P5-Rev3-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          foreach ($f in "$env:CommonProgramFiles\VST3\P5 Rev 3.vst3\Contents\x86_64-win\P5 Rev 3.vst3", "$env:ProgramFiles\P5 Rev 3\P5 Rev 3.exe", "$env:ProgramData\P5 Rev 3\ROMs\probe.txt") { if (-not (Test-Path $f)) { throw "$f is missing" } ; "installed: $f" }
+          $a = Start-Process "$env:ProgramFiles\P5 Rev 3\P5 Rev 3.exe" -PassThru; Start-Sleep 8
+          if ($a.HasExited) { throw "the application ended by itself" }
+          "the application starts and keeps running"; Stop-Process $a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-Rev3-Windows-x64
+          path: prophet5/stage
+          if-no-files-found: error
+          retention-days: 14

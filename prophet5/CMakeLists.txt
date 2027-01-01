@@ -1,0 +1,78 @@
+cmake_minimum_required(VERSION 3.22)
+project(P5Rev3 VERSION 1.0.0 LANGUAGES C CXX)
+
+option(P5_BUILD_PLUGIN "Build the VST3 and the standalone application (needs JUCE)" ON)
+option(P5_BUILD_TESTS "Build the test programs" ON)
+set(P5_JUCE_DIR "" CACHE PATH "A local JUCE 9.0.4 checkout; fetched from GitHub when empty")
+set(P5_PRODUCT "P5 Rev 3")
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_library(p5engine STATIC
+    engine/Analog.cpp engine/Board.cpp engine/Cem3320.cpp engine/Engine.cpp engine/Roms.cpp
+    third_party/z80/z80.c)
+target_include_directories(p5engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(p5engine PRIVATE /W4 $<$<CONFIG:Release>:/O2>)
+    set_source_files_properties(third_party/z80/z80.c PROPERTIES COMPILE_OPTIONS "/W0")
+else()
+    target_compile_options(p5engine PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O3>)
+endif()
+
+if(P5_BUILD_TESTS)
+    enable_testing()
+    foreach(t dsp_tests firmware_tests p5render)
+        add_executable(${t} tests/${t}.cpp)
+        target_link_libraries(${t} PRIVATE p5engine)
+    endforeach()
+    add_test(NAME dsp COMMAND dsp_tests)
+    # Give the folder with the ROM files in P5_ROMS; without them this test is skipped.
+    add_test(NAME firmware COMMAND firmware_tests)
+    set_tests_properties(firmware PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1200)
+endif()
+
+if(P5_BUILD_PLUGIN)
+    if(P5_JUCE_DIR)
+        add_subdirectory(${P5_JUCE_DIR} juce EXCLUDE_FROM_ALL)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.4 GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(JUCE)
+    endif()
+
+    juce_add_plugin(P5
+        COMPANY_NAME "Independent Audio Research"
+        BUNDLE_ID "audio.independent.p5rev3"
+        PLUGIN_MANUFACTURER_CODE InAR
+        PLUGIN_CODE P5r3
+        PRODUCT_NAME "${P5_PRODUCT}"
+        DESCRIPTION "Hardware emulation of a five-voice 1980 analog synthesizer, running its original firmware"
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        FORMATS VST3 Standalone
+        VST3_CATEGORIES Instrument Synth)
+    target_sources(P5 PRIVATE plugin/Processor.cpp plugin/Editor.cpp plugin/RomLibrary.cpp)
+    target_compile_definitions(P5 PUBLIC
+        P5_PRODUCT="${P5_PRODUCT}"
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0 JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_ASIO=1 JUCE_WASAPI=1 JUCE_DIRECTSOUND=1)
+    target_link_libraries(P5 PRIVATE p5engine juce::juce_audio_utils
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    if(P5_BUILD_TESTS)
+        add_executable(plugin_tests tests/plugin_tests.cpp)
+        target_link_libraries(plugin_tests PRIVATE P5 p5engine juce::juce_audio_utils)
+        target_include_directories(plugin_tests PRIVATE $<TARGET_PROPERTY:P5,INCLUDE_DIRECTORIES>)
+        target_compile_definitions(plugin_tests PRIVATE $<TARGET_PROPERTY:P5,COMPILE_DEFINITIONS>)
+        add_test(NAME plugin COMMAND plugin_tests)
+        set_tests_properties(plugin PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endif()
