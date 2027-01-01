@@ -73,7 +73,15 @@ modulation differ from one run to the next and are not compared in detail. MAME 
 
 | Test | Where | Result |
 |---|---|---|
-@@TABLE@@
+| Build, VST3 and EXE | Windows Server, GitHub Actions | succeeded |
+| `dsp_tests`, 48 checks | Windows; Linux | all pass |
+| `firmware_tests`, 83 checks, with the ROM files | Linux; the Windows programs under Wine 9 | all pass |
+| `plugin_tests`, 19 checks, with the ROM files | Linux; the Windows programs under Wine 9 | all pass |
+| pluginval 1.0.4, strictness 10 | Windows, without ROM files | success, 25 of 25 groups |
+| pluginval 1.0.4, strictness 10, firmware running | Linux, 3 seeds, 3 times each | success, 25 of 25 groups |
+| pluginval 1.0.4, strictness 10, firmware running | Windows VST3 under Wine | 21 groups succeed. The window groups time out under Wine, with and without ROM files |
+| Installer: files in place, `ROMs` folder copied, application starts | Windows, with a stand-in for the ROM files | succeeded |
+| AddressSanitizer and UBSan, five firmware groups | Linux | no reports |
 | Sample rates 44.1, 48, 96, 192 kHz | Linux | pitch within 0.1 cent, level equal |
 | CPU, five voices at 48 kHz | 2.1 GHz Xeon, Linux | 15 to 29 % of one core; Windows build under Wine 18 to 31 % |
 | Latency | | 0.38 ms at 48 kHz, reported to the host |
