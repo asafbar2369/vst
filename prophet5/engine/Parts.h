@@ -12,6 +12,13 @@
 #include <cstdint>
 #include <vector>
 
+// For A/B tests only: builds the engine with single optimisations taken out again, so that each can be
+// compared with the plain calculation. 1 filters one by one, 8 no short path in the oscillators,
+// 16 solver starts from one sample.
+#ifndef P5_REFERENCE
+ #define P5_REFERENCE 0
+#endif
+
 namespace p5 {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -104,6 +111,16 @@ struct PnpTable
         return t[i] + (x - double (i)) * (t[i + 1] - t[i]);
     }
 };
+
+// An output that can't go beyond its supply: linear, then bending onto the limits within `knee` volts.
+inline double swing (double v, double lo, double hi, double knee = 0.3)
+{
+    if (v > hi - knee) return hi - knee * std::exp (-(v - (hi - knee)) / knee);
+    if (v < lo + knee) return lo + knee * std::exp ((v - (lo + knee)) / knee);
+    return v;
+}
+// Data sheets, typical, +-15 V: CA3280 at 500 uA (RCA/Intersil "peak output voltage"); TL082 into 10K.
+constexpr double kOtaHigh = 13.7, kOtaLow = -14.3, kTl082 = 13.5;
 
 // Linearized CA3280 half (diode bias current I_D through R_D from +15 V).
 struct LinOta

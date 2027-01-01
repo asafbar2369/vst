@@ -27,6 +27,7 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
     plugin_tests cost                      allocations on the audio thread, load of the window
     plugin_tests shots <folder>            pictures of the window in several sizes
     bench [seconds]                        processor load for every sample rate and buffer size
+    ab_render, ab_compare.py               A/B comparison of two engine builds on all 40 programs
     plugin_tests soak <minutes>            random playing with everything moving
     vst3_host "Prophet-5.vst3"             loads the finished plugin as a host does and plays it
     python3 tests/spice/compare.py <filter_trace>     the filter against ngspice

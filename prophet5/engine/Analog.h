@@ -103,7 +103,6 @@ public:
 
     // One internal sample. Returns AUDIO OUT (J1) in volts.
     double tick (const AnalogControl& c, bool a440);
-    double output (const AnalogControl& c, bool a440, double mix); // from the final VCAs on
     // Only what the firmware's auto-tune can observe: the summers settle and the oscillator routed
     // to the tuning comparator runs.
     void   tickTuning (const AnalogControl& c);
@@ -153,12 +152,12 @@ private:
     Mm5837 modNoise, audioNoise;
     Lag    modNoiseLag, pitchLag, sumALag, sumBLag, filtSumLag, noiseHp, a440Lag, shelfLag, outHp;
     double wmod = 0, sumA = 0, sumB = 0, filtSum = 0, pwA = 0, pwBsum = 0;
-    double voiceGain = 0, a440Gain = 0, shelfGain = 0;
+    void   limitVoices (double (&i)[kVoices]) const;
+    double voiceGain = 0, nodeOwn = 0, nodeMix = 0, a440Gain = 0, shelfGain = 0;
     LinOta masterVca;
 
     // Drift and circuit noise.
     Rng    rng { 1 };
-    int idleCount = 0;
     Cem3320Bank filters;    // calculates voices[].vcf together
     double driftAmount = 1, boardT = 0, filterT = 1, oscDrift[kVoices][2] {};
     int    driftCount = 0;

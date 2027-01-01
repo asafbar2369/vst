@@ -19,6 +19,7 @@ data sheets as quoted in MAME and Lemus; the firmware itself. **S** = read on th
 | Envelopes | U412, U417 CEM3310; 24.3 K, .039 uF; 24.3 K / 13 K / 806 | attack towards 6.5 V, exponential decay and release | S, D |
 | Envelope VCAs | U422 CA3280, 120 K / 121 K, 22 K / 47.5 K | linearised OTA | S, D |
 | Poly-Mod | U428, U422 into 30 K; 301 K, 30.1 K, 54.9 K | per sample, before the destinations | S |
+| Supply limits | CA3280: +13.7 / -14.3 V; TL082: +-13.5 V, both typical at +-15 V | at the voice VCAs (25 K and 39 K, with the common node), the Poly-Mod buffer, the filter's output stage and the master VCA. Of the supplied programs only 1-3 reaches one, on resonant peaks | D; the softness of the last 0.3 V is A |
 | Final VCA, output | U477, U479, U480, U481; 39 K, 15 K, 20 K, 2.2 uF, 100 K | as drawn; volume trimmers set by procedure 4-22, the louder voices down to the softest; the NE5534 swings 26 V peak to peak | S, D |
 | Glide | U381, Q309, .1 uF | the OTA's own slew equation, solved exactly | S |
 | LFO, wheel modulation | U376 CEM3340 with .1 uF; U378 | as drawn | S; mod wheel travel A |

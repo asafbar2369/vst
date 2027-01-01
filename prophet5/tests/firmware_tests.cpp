@@ -606,7 +606,7 @@ static void outputStage()
             double pk = 0; for (double x : y) { pk = std::max (pk, std::fabs (x)); atTop += std::fabs (x) >= 1; ++total; }
             top = std::max (top, pk); clipped += pk * kVoltsFullScale > 12.5;
         }
-        check (top <= 1 && atTop < 3e-3 * total, "%6.0f Hz, VOLUME 10, all sources full: highest peak %.2f dBFS; the amplifier limits in %d of 6 settings, %.0f of %.0f samples at full scale", rate, db (top), clipped, atTop, total);
+        check (top < 1 && atTop == 0, "%6.0f Hz, VOLUME 10, all sources full: highest peak %.2f dBFS; the amplifier limits in %d of 6 settings, %.0f of %.0f samples at full scale", rate, db (top), clipped, atTop, total);
     }
     double top = 0; int limit = 0, which = 0;
     auto e = boot (1, 1); e->analog.setVolume (0.8);
@@ -618,6 +618,17 @@ static void outputStage()
         e->allKeysUp(); play (*e, 0.2);
     }
     check (limit == 0, "VOLUME 8, five keys on each of the 40 programs: loudest %d-%d at %.1f dBFS (%.1f V), below the amplifier's limit in all", which / 8 + 1, which % 8 + 1, db (top), top * kVoltsFullScale);
+
+    // Inside: a voice's VCA and the Poly-Mod buffer end at their own supply, and not before.
+    e = boot (1, 1); double node = 0, pm = 0;
+    panel (*e, { { potMixOscA, 1 }, { potMixOscB, 1 }, { potFiltCutoff, 1 }, { potPmodFiltEnv, 1 }, { potPmodOscB, 1 } }, 1 | 2 | 8 | 16 | 32 | 64, 0, 0, false);
+    for (int n : chord) e->keyOn (n, 100);
+    for (int i = 0; i < 48000; ++i)
+    {
+        float y; e->process (&y, 1);
+        for (int k = 0; k < 5; ++k) { node = std::max (node, std::fabs (e->analog.voice (k).vca)); pm = std::max (pm, std::fabs (e->analog.voice (k).pmod)); }
+    }
+    check (pm <= kTl082 && pm > 13 && node * 15.23e3 < 20, "everything at 10: Poly-Mod buffer up to %.2f V (TL082: 13.5), a voice's VCA up to %.2f mA", pm, node * 1e3);
 }
 
 // The filters drift with the board's temperature, the oscillators hardly do.

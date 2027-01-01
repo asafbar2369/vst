@@ -167,9 +167,7 @@ void Engine::process (float* out, int n)
             if (++histPos == taps) histPos = 0;
         }
         const float acc = dot (hist.data() + histPos, fir.data(), taps);
-        // Only an amplifier driven hard into its limits overshoots this, by what a band limit adds to
-        // its clipped edges.
-        out[i] = std::clamp (acc * scale, -1.0f, 1.0f);
+        out[i] = acc * scale; // as it is: no limiter, no clipping
         if (cassRec && cassRecLen < cassRecCap) cassRec[cassRecLen++] = board.cassetteOut() ? 0.5f : -0.5f;
     }
 }

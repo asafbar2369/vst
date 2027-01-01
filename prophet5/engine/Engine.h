@@ -75,10 +75,10 @@ private:
     bool  cassLevel = false;
 };
 
-// AUDIO OUT volts at 0 dBFS: the instrument's own supply. Its output amplifier stops at 13 V, so the
-// plugin can't clip where the hardware doesn't; the rest is room for the overshoot of the filters
-// behind a clipped wave.
-constexpr double kVoltsFullScale = 15.0;
+// AUDIO OUT volts at 0 dBFS. The instrument's output amplifier stops at 13 V; any band limit adds an
+// overshoot to the edges of a wave clipped there, at most to 17.5 V. So nothing is ever clipped or
+// limited here, at any setting, and no processing is needed for that.
+constexpr double kVoltsFullScale = 17.5;
 constexpr int kLowestNote = 36;          // the lowest key, C0 on the schematic, as MIDI C2
 
 } // namespace p5

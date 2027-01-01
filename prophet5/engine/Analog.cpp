@@ -168,6 +168,7 @@ void Analog::prepare (double rate)
     constexpr double rIn = rVoice + rTrim;
     constexpr double rOther = par (rIn / 4, r4498 + r4519);
     voiceGain = rTrim * rOther / (rTrim + rVoice + rOther);
+    nodeOwn = par (rTrim, rVoice); nodeMix = divider (rVoice, rTrim);
     constexpr double all = rIn / 5;
     a440Gain = divider (r4498 + r4519, all);
     const double req = par (r4498, r4519 + all);
@@ -372,16 +373,13 @@ void Analog::commonControls (const AnalogControl& c, bool full)
     {
         lfoPhase += lfoFreq * dtS;
         if (lfoPhase >= 1) lfoPhase -= std::floor (lfoPhase);
-        if (i2vWheel > 0) // with the wheel down nothing of this arrives
-        {
-            const double t = lfoPhase < 0.5 ? 2 * lfoPhase : 2 - 2 * lfoPhase;
-            const double lfo = lSaw * lfoPhase + (lfoPhase < 0.5 ? lSqr : 0) + lTri * (lfoTriScale * t + lfoTriOffset);
-            // U374B: 0 / -15 V noise through R395 47K and R394 300K into R393 100K, clipped at 13 V,
-            // centred by its trimmer, low-passed by C372.
-            constexpr double nMin = -5.0, nMax = 13.0;
-            const double n = modNoiseLag ((modNoise.tick() - 0.5) * (nMax - nMin));
-            w = i2vWheel * (ota (iLfoVca, lfo) + ota (iModNoiseVca, n * divider (20 * K, 330.0)));
-        }
+        const double t = lfoPhase < 0.5 ? 2 * lfoPhase : 2 - 2 * lfoPhase;
+        const double lfo = lSaw * lfoPhase + (lfoPhase < 0.5 ? lSqr : 0) + lTri * (lfoTriScale * t + lfoTriOffset);
+        // U374B: 0 / -15 V noise through R395 47K and R394 300K into R393 100K, clipped at 13 V,
+        // centred by its trimmer, low-passed by C372.
+        constexpr double nMin = -5.0, nMax = 13.0;
+        const double n = modNoiseLag ((modNoise.tick() - 0.5) * (nMax - nMin));
+        w = i2vWheel * (ota (iLfoVca, lfo) + ota (iModNoiseVca, n * divider (20 * K, 330.0)));
     }
     wmod = w;
 
@@ -453,18 +451,32 @@ static double ne5534 (double v)
     return a < top - knee ? v : std::copysign (top - knee * std::exp (-(a - (top - knee)) / knee), v);
 }
 
+// U477's outputs drive 25K trimmers and, through 39K, the common node. Such a current source gives
+// less once its own output reaches the supply: V = i (25K || 39K) + 25/64 of the common voltage.
+void Analog::limitVoices (double (&i)[kVoices]) const
+{
+    double sum = 0, most = 0;
+    for (double x : i) { sum += x; most = std::max (most, std::fabs (x)); }
+    if (most * nodeOwn + std::fabs (sum) * voiceGain * nodeMix < kOtaHigh - 0.3) return; // nearly always
+    double want[kVoices];
+    std::copy (i, i + kVoices, want);
+    for (int round = 0; round < 6; ++round) // the common voltage depends on all five; settles quickly
+    {
+        sum = 0; for (double x : i) sum += x;
+        const double common = sum * voiceGain * nodeMix;
+        for (int k = 0; k < kVoices; ++k) i[k] = (swing (want[k] * nodeOwn + common, kOtaLow, kOtaHigh) - common) / nodeOwn;
+    }
+}
+
 double Analog::tick (const AnalogControl& c, bool a440)
 {
     edgeCount = 0;
     commonControls (c, true);
 
     // White noise, U430B: far into the OTA's limits, 10K load.
-    double noiseV = 0;
-    if (iMixNoise > 0)
-    {
-        const double nRaw = (0.5 - audioNoise.tick()) * 15;
-        noiseV = 10 * K * ota (iMixNoise, (nRaw - noiseHp (nRaw)) * divider (200 * K, 10 * K));
-    }
+    const double nRaw = (0.5 - audioNoise.tick()) * 15;
+    const double nAc = nRaw - noiseHp (nRaw);
+    const double noiseV = iMixNoise > 0 ? 10 * K * ota (iMixNoise, nAc * divider (200 * K, 10 * K)) : 0;
 
     const bool pF = c.prog1 & 1, pP = c.prog1 & 2, pC = c.prog1 & 4;
     const bool sync = c.prog0 & 4;
@@ -502,7 +514,7 @@ double Analog::tick (const AnalogControl& c, bool a440)
         double pm = 0;
         if (iPmodOsc > 0) pm += ota (iPmodOsc, pSaw * sB + pPul * pB + pTri * tV);
         if (iPmodEnv > 0) pm += v.pmodEnvVca (iPmodEnv, fe);
-        v.pmod = pm * 30 * K;
+        v.pmod = swing (pm * 30 * K, -kTl082, kTl082); // U431A; the OTAs themselves go a little further
 
         // Mixer OTAs U464A and U464B: their output currents and the noise meet at U469 pin 1.
         oscA[i] = aSaw * sA - aPul * pA;
@@ -519,15 +531,6 @@ double Analog::tick (const AnalogControl& c, bool a440)
         pin12[i] = v.pin12 * filterT;
         iCr[i] = iRes * v.resGain;
     }
-    // With every final VCA shut off nothing of the filters is heard. They keep running, at a quarter of
-    // the rate, so that a new note finds them in a live state and not in a stale one.
-    bool shut = true;
-    for (int i = 0; i < kVoices; ++i) shut &= ! (vcaCurrent (ae[i]) > 0) && ! voices[i].ampEg.gate;
-    idleCount = shut ? idleCount + 1 : 0;
-    const bool rest = idleCount > 64;
-    filters.setStride (rest ? 4 : 1);
-    if (rest && (idleCount & 3)) return output (c, a440, 0);
-
     for (const int o : { 0, 1 })
         if (iMix[o] > 0)
         {
@@ -536,23 +539,25 @@ double Analog::tick (const AnalogControl& c, bool a440)
             for (int i = 0; i < kVoices; ++i) in[i] += kCa3280Iout * iMix[o] * voices[i].mixGain[o] * t[i];
         }
     for (int i = kVoices; i < kLanes; ++i) { in[i] = in[kVoices - 1]; pin12[i] = pin12[kVoices - 1]; iCr[i] = iCr[kVoices - 1]; }
-    filters.tick (in, 1 / kR4367, pin12, iCr, y);
+    if (P5_REFERENCE & 1) for (int i = 0; i < kVoices; ++i) y[i] = voices[i].vcf.tick (in[i], 1 / kR4367, pin12[i], iCr[i]);
+    else filters.tick (in, 1 / kR4367, pin12, iCr, y);
 
-    double mix = 0;
+    double iVoice[kVoices];
     for (int i = 0; i < kVoices; ++i)
     {
         auto& v = voices[i];
         v.vcf.out = y[i];
         // Final VCA U477A, its current from Q410 through R4496 3.3K.
         const double iAmp = vcaCurrent (ae[i]);
-        v.vca = iAmp > 0 ? v.finalVca (iAmp, y[i]) : 0;
-        mix += v.vca * v.volumeTrim;
+        iVoice[i] = iAmp > 0 ? v.finalVca (iAmp, y[i]) : 0;
     }
-    return output (c, a440, mix);
-}
-
-double Analog::output (const AnalogControl& c, bool a440, double mix)
-{
+    limitVoices (iVoice);
+    double mix = 0;
+    for (int i = 0; i < kVoices; ++i)
+    {
+        voices[i].vca = iVoice[i];
+        mix += iVoice[i] * voices[i].volumeTrim;
+    }
     // U480B and the output amplifier.
     const double tone = a440Lag ((c.a440 && a440) ? kV5 : 0) * a440Gain;
     const double vs = mix * voiceGain;
@@ -562,7 +567,8 @@ double Analog::output (const AnalogControl& c, bool a440, double mix)
     // voices closed. 4 q I over half the sample rate.
     const double hiss = iMaster > 0 ? masterNoise * std::sqrt (iMaster) * 1.732 * rng.bi() : 0;
     const double o = par (20 * K, 100 * K) * (masterVca (iMaster, sum) + hiss); // R4562, R4543 behind C4189
-    return ne5534 (o - outHp (o));
+    const double u = swing (o, kOtaLow, kOtaHigh);
+    return ne5534 (u - outHp (u));
 }
 
 } // namespace p5

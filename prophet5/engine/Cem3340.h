@@ -108,7 +108,7 @@ struct Cem3340
         }
         // Most samples hold no edge, corner or reset at all.
         const double to = phase + step;
-        if (! syncLeft && held <= 0 && to < (phase < 0.5 ? 0.5 : 1.0) && (! high || to < pw || pw >= 1))
+        if (! (P5_REFERENCE & 8) && ! syncLeft && held <= 0 && to < (phase < 0.5 ? 0.5 : 1.0) && (! high || to < pw || pw >= 1))
         {
             phase = to;
             saw[2] += to;

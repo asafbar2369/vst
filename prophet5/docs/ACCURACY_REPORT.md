@@ -60,21 +60,21 @@ The few cents left are the resolution of the firmware's own tuning, and are kept
 | Envelope times | within 0.07 % of theory |
 | Filter against ngspice, same network | -47.8, -52.7 and -56.4 dB difference; self-oscillating amplitude within 0.6 % |
 | Whole instrument, 7.9 kHz saw | strongest non-harmonic component -74 dB |
-| Noise floor | -107.4 dBFS rms (0 dBFS is 15 V) |
+| Noise floor | -108.7 dBFS rms (0 dBFS is 17.5 V) |
 | Filter temperature drift | 21 cents per kelvin at 250 Hz; the oscillators 0.4. The manual: "There is also no temperature compensation" |
-| Filters side by side against the single filter | equal within 5.2e-11 V in every step |
+| Filters side by side against the single filter | equal within 5.2e-11 V in every step; optimised against plain engine on 40 programs: -239 dB (`PERFORMANCE.md`) |
 | Filter keyboard tracking | worst octave 29 cents; the manual says filters are never as exact as the oscillators |
 
 ### Output level
 
-The gain from the voices to the jack is the circuit's. 0 dBFS is now the amplifier's 15 V supply, so the plugin reaches
-full scale only where the hardware has run out of voltage too.
+The gain from the voices to the jack is the circuit's. 0 dBFS is 17.5 V. The amplifier stops at 13 V, and the overshoot that any band
+limit adds to a wave clipped there stays below 17.5 V. So the plugin needs no limiter and has none.
 
 | Setting | Highest peak |
 |---|---|
-| VOLUME 8, five keys, each of the 40 programs | -6.0 dBFS (4-5); the amplifier limits in none |
-| VOLUME 10, all sources full, 44.1 and 48 kHz | -1.1 dBFS; the amplifier limits in 3 of 6 settings, no sample at full scale |
-| the same at 96 kHz | 0.00 dBFS; 0.2 % of the samples at full scale, all of them on edges the amplifier is already clipping |
+| VOLUME 8, five keys, each of the 40 programs | -7.4 dBFS (4-5), 7.5 V; the amplifier limits in none |
+| VOLUME 10, all sources full, 44.1 and 48 kHz | -2.4 dBFS; the amplifier limits in 3 of 6 settings |
+| the same at 96 kHz | -0.02 dBFS; no sample at full scale |
 
 ## 5. Against MAME, same ROM files, 32 programs
 
@@ -92,7 +92,7 @@ Linux. It is not Windows. Rows marked pending have not been run for this version
 |---|---|---|---|
 | Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | **pending for 1.2.0** |
 | `dsp_tests`, 50 checks | Windows Server 2025; Wine; Linux | not needed | Linux: pass. Windows and Wine: **pending for 1.2.0** |
-| `firmware_tests`, 91 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `firmware_tests`, 92 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
 | `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
 | `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
 | `plugin_tests gui`: 26 knobs, 37 switches, 61 keys, 2 wheels; 367 words and numerals touch nothing; 23 of 23 panel switches light through the firmware | Linux | yes | pass, 8 checks |

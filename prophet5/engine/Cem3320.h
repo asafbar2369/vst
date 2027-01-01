@@ -55,13 +55,10 @@ struct Cem3320Bank
     void reset();
     // Arrays of kLanes: mixer current, pin 12, pin 9. gIn is common. out: U474B's outputs.
     void tick (const double* sIn, double gIn, const double* vC, const double* iCr, double* out);
-    // One call for n samples' time, for when nobody listens.
-    void setStride (int n) { if (double (n) != stride) { stride = n; first = true; } }
 
     Cem3320 c;                                 // what all have in common
     double hh[kLanes] {}, v[4][kLanes], f[4][kLanes] {}, lnI[4][kLanes] {}, hp[kLanes], iRes[kLanes] {}, iBefore[kLanes] {};
     double vcf[kLanes] {}, G[kLanes] {}, d[kLanes] {};
-    double stride = 1;
     bool first = true;
 };
 

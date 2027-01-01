@@ -156,7 +156,7 @@ void Cem3320Bank::reset()
 void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12, const double* pin9, double* output)
 {
     const double rF1 = 1 / c.rF, rC1 = 1 / c.rC, rB1 = 1 / c.rB, rOut1 = 1 / c.rOut;
-    const Vec HH = Vec::load (hh) * Vec (stride), zero (0.0), one (1.0);
+    const Vec HH = Vec::load (hh), zero (0.0), one (1.0);
     bool moved = first;
     for (int i = 0; i < kLanes; ++i) moved |= pin12[i] != vcf[i];
     if (moved)
@@ -193,7 +193,7 @@ void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12
         // Newton's method from a straight line through the last two samples. Near the solution each
         // step squares the error, so after one of 1e-8 A or less nothing above 1e-13 A is left.
         const Vec last = Vec::load (iRes);
-        I = (last + last - Vec::load (iBefore)) & sounding;
+        I = ((P5_REFERENCE & 16) ? last : last + last - Vec::load (iBefore)) & sounding;
         for (int it = 0; it < 8; ++it)
         {
             Vec slope;
@@ -201,7 +201,7 @@ void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12
             const Vec t = vtanh (div * u);
             const Vec step = (I + cr * t) / (one + cr * (one - t * t) * div * slope * gain * B);
             I = I - step;
-            if (! any (Vec (1e-8) < vabs (step))) break;
+            if (! any (Vec ((P5_REFERENCE & 16) ? 1e-10 : 1e-8) < vabs (step))) break;
         }
     }
     std::copy (iRes, iRes + kLanes, iBefore);
@@ -229,7 +229,7 @@ void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12
         vlog (vmax (iIn, Vec (1e-10)) * Vec (1 / c.iRef)).store (lnI[k]);
         u = x;
     }
-    const Vec h2 = HP + Vec (c.kHp * stride) * (u - HP);
+    const Vec h2 = HP + Vec (c.kHp) * (u - HP);
     h2.store (hp);
     Vec slope;
     knee (Vec (c.gainOut) * (u - h2), -c.satOut, c.satOut, 0.5, slope).store (output);
