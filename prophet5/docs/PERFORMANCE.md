@@ -1,4 +1,30 @@
-# Processor load, before and after
+# Processor load
+
+## 1.3.0 against 1.2.0
+
+The same `bench`, both built on the same day with the same compiler and flags (GCC 13, `-O3`), run in turns four times each on the shared 2.1 GHz Xeon; lowest of four. Per cent of one core, 1.2.0 → 1.3.0:
+
+| Sample rate | Buffer | No notes | Five voices | Five voices, slowest 0.1 % of the blocks |
+|---|---|---|---|---|
+| 44100 | 64 | 7.8 → 8.1 | 9.1 → 8.7 | 11.6 → 14.0 |
+| 44100 | 128 | 8.2 → 8.2 | 9.0 → 9.0 | 10.8 → 10.9 |
+| 44100 | 256 | 8.0 → 8.2 | 9.0 → 8.9 | 10.2 → 9.8 |
+| 44100 | 512 | 8.2 → 8.2 | 9.1 → 8.9 | 9.8 → 9.6 |
+| 48000 | 64 | 8.7 → 8.9 | 9.6 → 9.7 | 12.0 → 13.4 |
+| 48000 | 128 | 8.7 → 8.9 | 9.7 → 9.7 | 11.2 → 11.8 |
+| 48000 | 256 | 9.0 → 8.8 | 9.7 → 9.3 | 11.1 → 10.4 |
+| 48000 | 512 | 8.8 → 8.7 | 9.3 → 9.6 | 10.5 → 10.4 |
+| 96000 | 64 | 8.6 → 8.9 | 9.6 → 9.9 | 15.7 → 13.7 |
+| 96000 | 128 | 8.8 → 8.9 | 9.7 → 9.9 | 15.7 → 12.8 |
+| 96000 | 256 | 9.0 → 8.9 | 9.6 → 9.6 | 11.4 → 11.8 |
+| 96000 | 512 | 8.8 → 9.0 | 9.5 → 9.7 | 11.0 → 10.9 |
+
+Four instances with five voices each, 48 kHz, 256 samples: 38.6 → 38.9.
+
+**The same within the noise of that machine**: every average is within 0.4 of a percentage point, in both directions. The browser, the preset library and corrected pitch run outside the audio calculation, and no circuit model, rate or precision was touched:
+in original tuning the output is bit-identical with 1.2.0's. No optimisation was added, and none was needed to make room for the new features.
+
+# 1.2.0 against 1.1.0
 
 Program: `bench` (`tests/bench.cpp`), the same file built against version 1.1.0 and 1.2.0 with the same compiler flags
 (GCC 13, `-O3`, plain SSE2), run alternately on one shared 2.1 GHz Xeon. It calls the plugin's own `processBlock`.
@@ -58,4 +84,4 @@ corrections do, on purpose:
 ## The window
 
 The case, wood and lettering are drawn once per window size into a picture. After that only a moving knob, switch or light is
-redrawn. An open window at rest costs 2.1 % of a core on that machine, without a graphics card, and nothing when closed.
+redrawn. An open window at rest costs 0.7 % of a core more than a closed one (1.3.0) on that machine, without a graphics card, and nothing when closed.

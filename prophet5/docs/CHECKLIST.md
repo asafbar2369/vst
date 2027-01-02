@@ -13,44 +13,28 @@ Every requirement given for this project, kept up to date with each commit. `[x]
 - [x] 1.1.0 and 1.2.0 kept as backups
 - [x] Self-test uses its own temporary data folder (1.2.0)
 
-## B. The list of 2 January 2027
-| | Requirement | State | 1.3.0 |
-|---|---|---|---|
-| 1 | Analog circuit accuracy and sound quality | [x] 1.2.0, compared with recordings | [~] null test against 1.2.0 |
-| 2 | ROM decoding and firmware verification | [x] 1.2.0 | [~] trace of 2-8 and 4-3, see C |
-| 3 | Oscillator calibration, A = 440 Hz | [x] 1.2.0 | [~] repeat with the new build |
-| 4 | Default audition at C5 in FL Studio (MIDI 60) | | [~] in the code, test missing |
-| 5 | 40 factory programs with names, each checked against the program memory | | [~] names in, check table in docs/PRESETS.md missing |
-| 6 | 100 VINTAGE 70s-80s presets | | [~] converted, not yet auditioned |
-| 7 | INIT button, outside the folders, edit buffer only | | [~] in the code |
-| 8 | Arturia and Analog Lab import | | [~] importer written, not yet compiled |
-| 9 | Preset browser, menus, toolbars | | [ ] |
-| 10 | Search, categories, favorites, playlists | | [~] the store, not the window |
-| 11 | Hardware-style panel unchanged | [x] 1.2.0 | [~] picture comparison |
-| 12 | CPU | [x] 1.2.0: five voices 15.1 to 8.8 % | [~] benchmark |
-| 13 | Windows VST3, EXE, installer | [x] 1.2.0 | [ ] |
-| 14 | Regression tests; FL Studio 25 | [x] 1.2.0 tests | [ ] tests; [!] FL Studio can't run here: docs/FL_STUDIO_TEST.md |
-
-## C. Tuning of 2-8 and 4-3
-- [~] ROM decoding, [~] firmware quantization, [~] DAC voltages, [~] rendered frequencies, [~] origin of the mismatch
-- [x] ROM data not modified
-
-## D. Import, in detail
-- [ ] IMPORT button: single preset, whole bank, several files, folders, drag and drop, format and version detection
-- [ ] Oscillators, filter, envelopes, modulation, tuning, unison, glide translated; names, categories and metadata kept
-- [ ] Source instrument identified; approximations labelled; unsupported parameters and effects reported
-- [ ] Protected files left alone; result stored in the native format
-- [ ] Every readable format tested
-- [!] Comparison with reference renders of Arturia's products: none are available here, and their products can't be run here
-
-## E. Browser and menus, in detail
-- [ ] Top: main menu, browser, preset name, previous/next, search, INIT, Save, Save As, Import, Export, MIDI Learn, scaling
-- [ ] Browser: banks and folders, search, categories and characteristics, favorites, playlists, information, designer, sorting and filtering, keyboard and mouse
-- [ ] Libraries: FACTORY, VINTAGE 70s-80s, ARTURIA IMPORTED, ANALOG LAB IMPORTED, USER, FAVORITES
-- [ ] File menu: New, Save, Save As, Import Preset, Import Bank, Export Preset, Export Bank, Settings, Resize Window
-- [ ] Bottom: CPU, MIDI channel, current parameter value, active voices, Panic
-- [ ] High DPI and 4K, nothing overlapping or clipped, every item works, fast with thousands of presets, own visual identity
-- [ ] No added latency, no change to the signal path
-
-## F. Delivery
-- [ ] One ZIP: VST3, EXE, installer, source, preset libraries with the recipe manifest and the factory mapping, test reports
+## B. Release 1.3.0
+| | Requirement | State |
+|---|---|---|
+| 1 | Non-regression: 1.2.0 is the reference | [x] tag and backup; original tuning bit-identical: 40 programs in the engine, 70 passages of saved projects in the plugin |
+| 2 | Analog engine unchanged: oscillators, filter, VCA, envelopes, POLY MOD, glide, unison, rate, precision | [x] same; no EQ, limiter, clipper or normalisation |
+| 3 | Piano pitch: MIDI 60 = 261.63 Hz, MIDI 69 = 440 Hz, all 61 keys, every pitched preset | [x] 133 of 133 presets within 6 cents |
+| | Corrected pitch for all projects, old ones too; original tuning only by hand | [x] 40 of 40 projects of 1.2.0 |
+| | Intervals, octaves, detuning, vibrato, POLY MOD kept; MASTER TUNE at A440; offsets belong to one preset in one instance | [x] |
+| | FILTER CV correction checked against the service manual | [x] `PRESETS.md` |
+| 4 | FACTORY 40 with names, each checked; VINTAGE 100; USER; INIT button | [x] 141 of 141 recalled, sounding, unclipped |
+| | ROM data unchanged; 2-8 and 4-3 traced | [x] `PRESETS.md` |
+| | Native import and export of presets and banks | [x] |
+| | Arturia and Analog Lab import | cancelled by the owner; its code is removed |
+| 5 | Toolbars, menus, browser, search, categories, favorites, playlists, arrows and Enter | [x] `plugin_tests window`, `keys` |
+| | High DPI and 4K, nothing overlapping or clipped; panel unchanged | [x] `plugin_tests gui`, `window`; looked at in four sizes |
+| | Menu crash; opening, closing, resizing in a VST3 host | [x] fixed; 40 windows, 200 sizes |
+| 6 | Saving: lock between programs, merging under the lock, private temporary files, flush, atomic replacement, bounded retries, recovery | [x] `plugin_tests concurrent`: 6 programs at once, 36 ended in the middle of saving |
+| 7 | Identity, parameter IDs, 40-step program parameter, program changes, knob edits, state | [x] compared with 1.2.0 by `vst3_host compare` |
+| | Fixed IDs for the other presets | [x] stored in projects, with the preset's data |
+| 8 | Load against 1.2.0, several instances; no allocation or lock on the audio thread | [x] `PERFORMANCE.md` |
+| 9 | Embedded ROMs verified; none in the repository or its builds | [x] |
+| 10 | Windows VST3, EXE, setup program, upgrade from 1.2.0, pluginval, endurance | `ACCURACY_REPORT.md`, section 6, says what ran where |
+| | FL Studio 25 | [!] can't run here: `FL_STUDIO_TEST.md` |
+| | The firmware on real Windows | [!] the ROM files must not leave this project: `selftest\RUN_TESTS.cmd` |
+| 11 | One ZIP with programs, source, preset libraries, manual, licenses, reports, self-test | [x] |

@@ -20,11 +20,21 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
     dsp_tests                              circuit models; no ROMs needed
     firmware_tests <ROM folder> [group]    the whole instrument. Groups: boot tuning tuning2 tuning3 pitch a440 wheel
                                            voices programs state modulation envelopes service cassette sound output drift rates load
+                                           format intervals presets1 to presets4 (pitch of every preset on 61 keys)
     plugin_tests                           the plugin; finds the ROMs as the plugin does (ROMs folder beside it)
-    plugin_tests presets                   every program through the plugin, with levels
+    plugin_tests presets                   all 141 presets through the plugin, with levels
     plugin_tests keys                      preset navigation in a real window
     plugin_tests gui                       the panel: every control by mouse, lettering that touches nothing, lights
     plugin_tests cost                      allocations on the audio thread, load of the window
+    plugin_tests window                    toolbars, menus, browser
+    plugin_tests library | import          search, sorting, favorites | reading and writing presets and banks
+    plugin_tests saving | slots            saving, INIT, tuning modes | the user's own programs in corrected pitch
+    plugin_tests concurrent                several programs saving at once, and ended in the middle of it
+    vst3_host <old> write <folder>         lets an older version save 40 projects and play them;
+    vst3_host <new> compare <folder>       opens and plays the same with the new one
+    plugin_tests old <folder>              those projects in corrected pitch
+    vst3_host <vst3> windows               opens, resizes and closes the window 40 times
+    plugin_tests banks <folder>            writes the built-in libraries as .p5bank files
     plugin_tests shots <folder>            pictures of the window in several sizes
     bench [seconds]                        processor load for every sample rate and buffer size
     ab_render, ab_compare.py               A/B comparison of two engine builds on all 40 programs

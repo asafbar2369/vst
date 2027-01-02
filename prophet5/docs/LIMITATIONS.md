@@ -8,6 +8,15 @@
 - The plugin's window on Windows with the firmware running; it was seen there without it, and on Linux with it.
 - ASIO with a real interface.
 
+**Presets and pitch**
+
+- 2-8 and 4-3 don't store the intervals that their names and the recordings have. The stored data was not changed; `PRESETS.md` says how to set them by hand.
+- Seven programs have an ambiguous root; `PRESETS.md` lists the choice made.
+- In corrected pitch the GLIDE that UNISON leaves behind is ended when another program is chosen. The instrument, and original tuning, let it run out.
+- With PRESET off the panel's knobs are the sound, so nothing is corrected. Automation of the FREQUENCY knobs plays what it says.
+- The names follow a reference list, not Sequential's own sheets.
+- Presets of other makers' instruments are not read.
+
 **Sound: not proved to be 1:1**
 
 - No Prophet-5 was measured directly. The comparison used MP3 recordings of one Rev 3.2/3.3 (`HARDWARE_COMPARISON.md`).

@@ -321,6 +321,7 @@ int main (int argc, char** argv)
         if (juce::String (argv[1]) == "gui") { panelChecks(); return finish(); }
         if (juce::String (argv[1]) == "shots" && argc > 2) { shots (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); return 0; }
         { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } }
+        if (juce::String (argv[1]) == "banks" && argc > 2) return writeBanks (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
         if (juce::String (argv[1]) == "presets") presets(); else if (juce::String (argv[1]) == "saving") savingTests(); else if (juce::String (argv[1]) == "slots") slotTests(); else if (juce::String (argv[1]) == "old" && argc > 2) oldProjects (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); else soak (argc > 2 ? std::atof (argv[2]) : 10);
         return finish();
     }

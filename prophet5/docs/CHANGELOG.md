@@ -1,5 +1,17 @@
 # Changes
 
+## 1.3.0
+
+- **Corrected pitch**, on by default for every preset and every project, old ones too: each key plays its note as on a piano, A = 440 Hz. Octaves, intervals, detuning and
+  modulation stay. Original tuning is one click away and equals 1.2.0 sample by sample. `PRESETS.md` says what is moved and why.
+- **FACTORY** programs have their names, each checked against the stored program. **VINTAGE 70s-80s**: 100 presets. **INIT** button.
+- **Browser**: search, categories, characteristics, designers, favorites, playlists, sorting, preset information. Toolbars above and below; menus. The panel is unchanged.
+- **Import and export** of presets and banks.
+- **Saving** is safe with several instances and programs at once, and when one is ended in the middle of it.
+- Unchanged: the plugin's identity, parameter IDs, the 40-step program parameter, MIDI program changes, the circuit models and their rate. 40 projects saved with
+  1.2.0 open with the same program and the same knob values. The processor load is the same.
+- The host's program list shows names behind the numbers.
+
 ## 1.2.0
 
 - **Name**: Prophet-5, Rev 3.0. Files are `Prophet-5.vst3` and `Prophet-5.exe`. The plugin's identity is the same, so projects

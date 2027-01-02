@@ -36,5 +36,5 @@ Without the three firmware files the instrument stays silent and its window list
 
 This is the battery-backed program memory: 40 programs of 24 bytes. MAME marks its dump as `BAD_DUMP`,
 because it was read from a used instrument and cannot be proved to be the factory set. All 40 programs
-are structurally sound and play, but **nothing here establishes that they are the original factory
-presets**. Without this file the 40 programs are copies of the project's own INIT sound.
+are structurally sound and play. Duplicates, the only noise program and eight recordings agree with the factory set (`ACCURACY_REPORT.md`, section 8), and 28 programs bear
+out the name in the reference list; 2-8 and 4-3 differ from theirs in one interval (`PRESETS.md`). The data is used as it is, and never changed. Without this file the 40 programs are copies of the project's own INIT sound.
