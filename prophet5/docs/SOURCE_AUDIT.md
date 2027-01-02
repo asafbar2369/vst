@@ -12,6 +12,7 @@ order and most component values agree with the schematics and are followed here.
 |---|---|---|---|
 | Oscillator sync | reverses A's triangle, the action of pin 6 | resets A | SD431: pin 6 is not connected; oscillator B's saw drives Q401, which pulls pin 10 down |
 | Resonance | a law fitted by eye; oscillates from about 5 | from 7.3 | Service manual 4-5.8: "between 7 and 9-1/2 on dial" |
+| CA3280 with linearising diodes | both diodes share I_D | each carries I_D: half the gain | data sheet's diode impedance; recordings (`HARDWARE_COMPARISON.md`) |
 | Output level | - | includes R4543 loading R4562 through C4189 | SD430 |
 | Noise floor | silence when closed | shot noise of the output VCA | theory; level not measured on hardware |
 

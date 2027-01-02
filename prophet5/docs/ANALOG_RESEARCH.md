@@ -17,9 +17,9 @@ data sheets as quoted in MAME and Lemus; the firmware itself. **S** = read on th
 | Filter | U469 CEM3320; 100 K, 91 K, 240 K, 150 pF; U474 x 3.4; 51 K / 3 K | four current cells with their exponential inputs, resonance OTA, solved together each sample | S, D; resonance gain from Lemus, confirmed by the manual's 7 to 9-1/2 |
 | Filter control | U433, 162 K + 50 K trim, 187 K / 1.82 K, 249 K + 100 K trim | summer with its lag; trimmers set by procedure 4-20 | S |
 | Envelopes | U412, U417 CEM3310; 24.3 K, .039 uF; 24.3 K / 13 K / 806 | attack towards 6.5 V, exponential decay and release | S, D |
-| Envelope VCAs | U422 CA3280, 120 K / 121 K, 22 K / 47.5 K | linearised OTA | S, D |
+| Envelope VCAs | U422 CA3280, 120 K / 121 K, 22 K / 47.5 K | linearised OTA; each diode carries I_D, so the gain is half of MAME's (`HARDWARE_COMPARISON.md`) | S, D, recordings |
 | Poly-Mod | U428, U422 into 30 K; 301 K, 30.1 K, 54.9 K | per sample, before the destinations | S |
-| Supply limits | CA3280: +13.7 / -14.3 V; TL082: +-13.5 V, both typical at +-15 V | at the voice VCAs (25 K and 39 K, with the common node), the Poly-Mod buffer, the filter's output stage and the master VCA. Of the supplied programs only 1-3 reaches one, on resonant peaks | D; the softness of the last 0.3 V is A |
+| Supply limits | CA3280: +13.7 / -14.3 V; LM348 (U431): +-13 V, typical at +-15 V | at the voice VCAs (25 K and 39 K, with the common node), the Poly-Mod buffer, the filter's output stage and the master VCA. None of the supplied programs reaches one | D; the softness of the last 0.3 V is A |
 | Final VCA, output | U477, U479, U480, U481; 39 K, 15 K, 20 K, 2.2 uF, 100 K | as drawn; volume trimmers set by procedure 4-22, the louder voices down to the softest; the NE5534 swings 26 V peak to peak | S, D |
 | Glide | U381, Q309, .1 uF | the OTA's own slew equation, solved exactly | S |
 | LFO, wheel modulation | U376 CEM3340 with .1 uF; U378 | as drawn | S; mod wheel travel A |

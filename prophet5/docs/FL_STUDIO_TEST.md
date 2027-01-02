@@ -3,7 +3,7 @@
 Not run by the developer. Please go through it and note the result of each step.
 
 1. Run the installer. In FL Studio: Options > Manage plugins > Find installed plugins. `Prophet-5` appears
-   under VST3 generators. Open a project made with 1.1.0: it finds the plugin, 5 dB quieter.
+   under VST3 generators. Open a project made with 1.1.0: it finds the plugin, about 12 dB quieter.
 2. Add it to a channel. The display shows 11 and a key sounds at once.
 3. Press A-440 and play the A above middle C on a saw program: no beating beyond slow drift.
 4. Play six keys: the first stops, the other five sound.

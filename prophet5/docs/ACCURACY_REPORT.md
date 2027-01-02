@@ -1,7 +1,8 @@
 # Technical accuracy and test report
 
-Every figure below was produced by the programs in `tests/`. **No Prophet-5 was measured for this work.** The comparison is
-with the original firmware, the schematics, the factory's service limits, circuit theory, ngspice and MAME. It supports "built like a
+Every figure below was produced by the programs in `tests/`. **No Prophet-5 was measured directly.** The comparison is
+with the original firmware, the schematics, the factory's service limits, circuit theory, ngspice, MAME and MP3 recordings of one real
+instrument (`HARDWARE_COMPARISON.md`). It supports "built like a
 Rev 3.0 and within its service limits". It does not support "identical to" any particular instrument, nor any ranking
 against commercial products.
 
@@ -60,28 +61,28 @@ The few cents left are the resolution of the firmware's own tuning, and are kept
 | Envelope times | within 0.07 % of theory |
 | Filter against ngspice, same network | -47.8, -52.7 and -56.4 dB difference; self-oscillating amplitude within 0.6 % |
 | Whole instrument, 7.9 kHz saw | strongest non-harmonic component -74 dB |
-| Noise floor | -108.7 dBFS rms (0 dBFS is 17.5 V) |
+| Noise floor | -103.9 dBFS rms (0 dBFS is 10 V) |
 | Filter temperature drift | 21 cents per kelvin at 250 Hz; the oscillators 0.4. The manual: "There is also no temperature compensation" |
 | Filters side by side against the single filter | equal within 5.2e-11 V in every step; optimised against plain engine on 40 programs: -239 dB (`PERFORMANCE.md`) |
 | Filter keyboard tracking | worst octave 29 cents; the manual says filters are never as exact as the oscillators |
 
 ### Output level
 
-The gain from the voices to the jack is the circuit's. 0 dBFS is 17.5 V. The amplifier stops at 13 V, and the overshoot that any band
-limit adds to a wave clipped there stays below 17.5 V. So the plugin needs no limiter and has none.
+The gain from the voices to the jack is the circuit's. 0 dBFS is 10 V. The plugin needs no limiter and has none.
 
 | Setting | Highest peak |
 |---|---|
-| VOLUME 8, five keys, each of the 40 programs | -7.4 dBFS (4-5), 7.5 V; the amplifier limits in none |
-| VOLUME 10, all sources full, 44.1 and 48 kHz | -2.4 dBFS; the amplifier limits in 3 of 6 settings |
-| the same at 96 kHz | -0.02 dBFS; no sample at full scale |
+| VOLUME 8, five keys, each of the 40 programs | -14.7 dBFS (5-3), 1.8 V |
+| VOLUME 10, all sources full, 44.1, 48 and 96 kHz | -2.8, -3.4 and -2.3 dBFS; no sample at full scale |
 
-## 5. Against MAME, same ROM files, 32 programs
+## 5. Against other references
 
-Level agrees within about 1 dB on most programs, after a constant 1.6 dB for the output coupling network that MAME leaves
-out. Large differences (4-4: 14 dB, 2-3: 9 dB, 4-1: 7 dB, 4-3: 6 dB) are on programs with RESONANCE above 5, where MAME's filter
-already oscillates. The service manual supports this project's behaviour there. Programs with noise or free-running
-modulation differ from one run to the next and are not compared in detail. MAME is another model, not the hardware.
+**A real Prophet-5** (Rev 3.2/3.3, factory programs, MP3): found one error, now corrected, and one open question. Harmonic error on isolated
+notes: 1-5 9.8 before, 1.2 dB after; 3-1 10.1 and 0.8 dB; 2-5 14.0 and 2.8 dB. All programs, method and limits: `HARDWARE_COMPARISON.md`.
+
+**MAME**: an earlier comparison on 32 programs agreed within about 1 dB on most. MAME shares the error that was corrected, so the
+engine now differs from it on every program with a filter envelope. Above RESONANCE 5 it already differed, because MAME's filter
+oscillates too early there; the service manual supports this project. MAME is another model, not the hardware.
 
 ## 6. Plugin and Windows (version 1.2.0)
 
@@ -91,7 +92,7 @@ Linux. It is not Windows. Rows marked pending have not been run for this version
 | Test | Where | Firmware | Result |
 |---|---|---|---|
 | Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | **pending for 1.2.0** |
-| `dsp_tests`, 50 checks | Windows Server 2025; Wine; Linux | not needed | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| `dsp_tests`, 51 checks | Windows Server 2025; Wine; Linux | not needed | Linux: pass. Windows and Wine: **pending for 1.2.0** |
 | `firmware_tests`, 92 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
 | `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
 | `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
@@ -119,7 +120,7 @@ Linux. It is not Windows. Rows marked pending have not been run for this version
 - **The window on Windows with the firmware running**, and pluginval's window groups with it. Wine doesn't show JUCE's Direct2D window, and the
   programs that open it hang there. The window was seen on Linux with the firmware; on Windows Server 2025 without it: pending.
 - **FL Studio 25**, its processor load included. `FL_STUDIO_TEST.md` is the list to go through.
-- **A real Prophet-5 or recordings of one, and commercial emulations**: none was available.
+- **A real Prophet-5 in hand** (only MP3 recordings of one) **and commercial emulations** (no licensed installation here).
 - ASIO with a real interface.
 
 The panel's layout was measured from figure 4-1 of the service manual, case and keyboard from the cover photograph, colours from the
@@ -143,4 +144,5 @@ numbers, some labels and scales) the manual was followed. The walnut is calculat
 | Sequencer, CV and cassette jacks | not connected in the plugin (cassette is tested in the engine) |
 | The firmware's scale mode | not tested |
 | RELEASE 10 | rings for well over 20 s, which the service manual asks for. Presets that use it (4-7, 5-1, 5-5 and others) go on sounding after key-up; RELEASE off stops them |
-| nvram.bin | a dump marked bad in MAME; not proved to be the factory set |
+| nvram.bin | marked as a bad dump in MAME, but it is the factory set: its duplicates (5-7 = 1-1, 5-8 = 1-6) and its only noise program (5-2) are those that the owner of a Prophet-5 lists, and eight programs fit the recordings within 6 dB |
+| Poly-Mod from oscillator B | one recording (5-6) fits about a third of the depth; no cause found in schematic or data sheet, so unchanged |

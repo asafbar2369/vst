@@ -97,14 +97,14 @@ int main (int argc, char** argv)
     check (std::fabs (db (level (one) / level (two))) > 0.5, "and sounds different (%.1f and %.1f dBFS)", db (level (one)), db (level (two)));
     press ("Programmer 4 (press)"); run (*p, rate, 0.5); juce::MessageManager::getInstance()->runDispatchLoopUntil (1800); run (*p, rate, 0.1);
     check (p->getCurrentProgram() == 11 && programInside (*p) == 11, "program button 4 on the panel: the host shows %s", p->getProgramName (p->getCurrentProgram()).toRawUTF8());
-    find (*p, "Filter Cutoff")->setValue (0.0f); run (*p, rate, 0.5);
-    const auto dull = run (*p, rate, 1, { Msg::noteOn (1, 69, 1.0f) }); run (*p, rate, 2, { Msg::noteOff (1, 69) });
+    find (*p, "Filter Cutoff")->setValue (0.6f); run (*p, rate, 0.5);
+    const auto edited = run (*p, rate, 1, { Msg::noteOn (1, 69, 1.0f) }); run (*p, rate, 2, { Msg::noteOff (1, 69) });
     juce::MemoryBlock s; p->getStateInformation (s);
     auto q = format.createInstanceFromDescription (*types[0], rate, 512, error); q->enableAllBuses(); q->prepareToPlay (rate, 512);
     q->setStateInformation (s.getData(), int (s.getSize())); run (*q, rate, 0.5); juce::MessageManager::getInstance()->runDispatchLoopUntil (1500); run (*q, rate, 0.5);
     const auto again = run (*q, rate, 1, { Msg::noteOn (1, 69, 1.0f) });
     q->setCurrentProgram (11); run (*q, rate, 1);
-    check (q->getCurrentProgram() == 11 && programInside (*q) == 11 && std::fabs (db (level (again) / level (dull))) < 3, "a saved project returns program %s with its unsaved knob edit (%.1f and %.1f dBFS)", q->getProgramName (q->getCurrentProgram()).toRawUTF8(), db (level (dull)), db (level (again)));
+    check (q->getCurrentProgram() == 11 && programInside (*q) == 11 && std::fabs (db (level (again) / level (edited))) < 3, "a saved project returns program %s with its unsaved knob edit (%.1f and %.1f dBFS)", q->getProgramName (q->getCurrentProgram()).toRawUTF8(), db (level (edited)), db (level (again)));
     auto* wheel = find (*p, "Pitch Wheel");
     run (*p, rate, 0.1, { Msg::pitchWheel (1, 16383), Msg::controllerEvent (1, 1, 127) }); juce::MessageManager::getInstance()->runDispatchLoopUntil (600); run (*p, rate, 0.1); juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
     check (wheel && wheel->getValue() > 0.99f, "pitch bend arrives (wheel at %.2f)", wheel ? double (wheel->getValue()) : -1);

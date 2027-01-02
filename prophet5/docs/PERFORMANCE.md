@@ -41,17 +41,12 @@ rate, double precision, and every circuit model.
 
 ## 1.2.0 against 1.1.0, level matched
 
-`tests/ab_compare.py` on all 40 programs; the complete table is in the test logs. These differences come from the circuits added
-in 1.2.0, not from the optimisations.
+`tests/ab_compare.py` on all 40 programs; the complete table is in the test logs. The optimisations change nothing (above). The circuit
+corrections do, on purpose:
 
-| | Largest difference |
-|---|---|
-| Level | -5.0 dB in all programs (-5.1 in 4-7): see `CHANGELOG.md` |
-| Any third of an octave within 50 dB of the loudest | 0.44 dB; 1.8 and 1.6 dB in 5-1 and 5-6, where the filter oscillates at a slightly different pitch |
-| Any harmonic of one note | 0.74 dB (5-2, which contains noise), otherwise 0.4 dB |
-| Attack, key to half level | 0 ms |
-| Release, key-up to half level | 10 ms of 890 (4-7), 5 ms of 415 (1-4), otherwise 0 |
-| Pitch | 0.07 cents; 2.4 and 0.9 cents in 5-1 and 5-6, the filter's temperature drift |
+- **Programs without a filter envelope or Poly-Mod envelope** (1-2, 1-6, 2-2, 3-5, 4-1, 4-4, 4-6, 5-5, 5-8): the same sound 12.2 dB lower. Thirds
+  of an octave within 0.3 dB, harmonics within 0.3 dB, pitch within 0.1 cent, attack the same, release within 5 ms.
+- **The others** are darker, because the envelope opens the filter half as far: `HARDWARE_COMPARISON.md`.
 
 ## Real-time safety
 
