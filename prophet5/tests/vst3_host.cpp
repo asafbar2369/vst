@@ -5,6 +5,7 @@
 #include "testing.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include "vblank_fault.h"
 using namespace t;
 using Msg = juce::MidiMessage;
 
@@ -171,9 +172,12 @@ static int compatibility (juce::AudioPluginFormat& format, const juce::PluginDes
 }
 
 // Opens, resizes and closes the window again and again, with audio running, and opens the menus.
-static int windows (juce::AudioPluginFormat& format, const juce::PluginDescription& type, int times)
+static int windows (juce::AudioPluginFormat& format, const juce::PluginDescription& type, int times, bool fault)
 {
-    section ("The window in a host, again and again");
+    section (fault ? "The window in a host, again and again, with a failing WaitForVBlank" : "The window in a host, again and again");
+    auto& dog = Watchdog::of();
+    if (fault && ! vblank::install()) { std::printf ("NOT RUN: that call exists on Windows only, and needs a monitor\n"); return 77; }
+    vblank::broken = fault;
     juce::String error; auto p = format.createInstanceFromDescription (type, 48000, 512, error); p->enableAllBuses(); p->prepareToPlay (48000, 512); run (*p, 48000, 0.3);
     const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
     const bool plays = level (run (*p, 48000, 0.5, { Msg::noteOn (1, 60, 1.0f) })) > 1e-4; run (*p, 48000, 0.1, { Msg::noteOff (1, 60) });
@@ -183,6 +187,7 @@ static int windows (juce::AudioPluginFormat& format, const juce::PluginDescripti
     for (int i = 0; i < times; ++i)
     {
         if (i == times / 3) before = memory();
+        dog.now_ ("opening and sizing the window");
         std::unique_ptr<juce::AudioProcessorEditor> e (p->createEditorIfNeeded());
         if (e == nullptr) continue;
         juce::DocumentWindow w ("host", juce::Colours::black, 0); w.setUsingNativeTitleBar (true); w.setContentNonOwned (e.get(), true); w.setVisible (true); w.toFront (true);
@@ -194,13 +199,14 @@ static int windows (juce::AudioPluginFormat& format, const juce::PluginDescripti
             run (*p, 48000, 0.02);
         }
         shown += e->isShowing(); run (*p, 48000, 0.05, { Msg::noteOff (1, 48 + i % 24) });
-        w.clearContentComponent(); w.setVisible (false); e.reset(); wait (20);
+        dog.now_ ("closing the window"); w.clearContentComponent(); w.setVisible (false); e.reset(); wait (20);
     }
     const auto sound = run (*p, 48000, 0.5, { Msg::noteOn (1, 60, 1.0f) });
     check (opened == times && shown == times, "opened and closed %d times while it plays", opened);
     check (sized == asked, "%d of %d sizes are taken on %s", sized, asked, got.substring (0, 200).toRawUTF8());
     if (plays) check (level (sound) > 1e-4, "and it still plays (%.1f dBFS)", db (level (sound)));
     else std::printf ("  NOT RUN  whether it still plays: no ROM files\n");
+    dog.now_ ("ending the plugin"); p.reset(); check (true, "the plugin ended"); dog.now_ ("leaving the program");
     if (before > 0) check (memory() - before < 40, "memory grew by %d MB over the last %d windows", memory() - before, times - times / 3);
     return finish();
 }
@@ -216,8 +222,8 @@ int main (int argc, char** argv)
     check (types.size() == 1, "one plugin found");
     if (types.isEmpty()) return 1;
     check (types[0]->isInstrument, "%s %s by %s, an instrument", types[0]->name.toRawUTF8(), types[0]->version.toRawUTF8(), types[0]->manufacturerName.toRawUTF8());
+    if (argc > 2 && juce::String (argv[2]) == "windows") return windows (format, *types[0], 40, argc > 3);
     if (argc > 3) return compatibility (format, *types[0], juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]), juce::String (argv[2]) == "write", argc > 4 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[4]) : juce::File());
-    if (argc > 2 && juce::String (argv[2]) == "windows") return windows (format, *types[0], 40);
     juce::String error;
     for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
     {

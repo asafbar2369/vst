@@ -111,6 +111,7 @@ static void soak (double minutes)
 #include "library_tests.h"
 #include "program_tests.h"
 #include "sync_tests.h"
+#include "closing_tests.h"
 
 // What the standalone application left in its settings file when it was closed.
 static int appState (const char* file)
@@ -322,6 +323,7 @@ int main (int argc, char** argv)
         if (juce::String (argv[1]) == "writer" && argc > 3) { writer (std::atoi (argv[2]), std::atoi (argv[3])); return 0; }
         if (juce::String (argv[1]) == "concurrent") { concurrentTests(); return finish(); }
         if (juce::String (argv[1]) == "cost") { cost(); return finish(); }
+        if (juce::String (argv[1]) == "closing") { closingTests(); return finish(); }
         if (juce::String (argv[1]) == "gui") { panelChecks(); return finish(); }
         if (juce::String (argv[1]) == "shots" && argc > 2) { shots (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); return 0; }
         { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } }

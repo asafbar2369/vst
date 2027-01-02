@@ -3,6 +3,7 @@ project(P5Rev3 VERSION 1.3.1 LANGUAGES C CXX)
 
 option(P5_BUILD_PLUGIN "Build the VST3 and the standalone application (needs JUCE)" ON)
 option(P5_BUILD_TESTS "Build the test programs" ON)
+option(P5_JUCE_AS_IS "Leave a fault of JUCE in, to show what the correction is for. Not for use" OFF)
 set(P5_JUCE_DIR "" CACHE PATH "A local JUCE 9.0.4 checkout; fetched from GitHub when empty")
 set(P5_PRODUCT "Prophet-5")
 
@@ -47,6 +48,11 @@ if(P5_BUILD_PLUGIN)
         include(FetchContent)
         FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.4 GIT_SHALLOW TRUE)
         FetchContent_MakeAvailable(JUCE)
+    endif()
+    # JUCE 9.0.4 waits for ever when a window is closed while IDXGIOutput::WaitForVBlank fails. See cmake/JuceVBlank.cmake.
+    if(NOT P5_JUCE_AS_IS)
+        include(cmake/JuceVBlank.cmake)
+        p5_correct_juce_vblank()
     endif()
 
     juce_add_plugin(P5

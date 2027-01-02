@@ -60,3 +60,28 @@ jobs:
           path: prophet5/stage
           if-no-files-found: error
           retention-days: 14
+
+  # Shows on real Windows what cmake/JuceVBlank.cmake corrects: the same test with JUCE as it is. Only on request, by these
+  # words in the commit message. It is expected to hang, and the test's watchdog to end it with "FAIL HANGS".
+  juce-as-is:
+    if: contains(github.event.head_commit.message, '[juce as is]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the plugin's tests with JUCE as it is
+        run: |
+          cmake -S . -B build -A x64 -DP5_JUCE_AS_IS=ON
+          cmake --build build --config Release --parallel --target plugin_tests
+      - name: Open and close windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          $env:P5_DATA_DIR = "$pwd\out\data"
+          $p = Start-Process build/Release/plugin_tests.exe closing -NoNewWindow -PassThru -RedirectStandardOutput out/juce-as-is.txt; $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Stop-Process $p -Force; "killed after 5 minutes" | Add-Content out/juce-as-is.txt }
+          "exit code $($p.ExitCode)" | Add-Content out/juce-as-is.txt
+          Get-Content out/juce-as-is.txt; Remove-Item -Recurse -Force out/data -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: juce-as-is, path: prophet5/out, retention-days: 14 }

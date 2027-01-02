@@ -14,9 +14,14 @@ function Note($name, $state, $detail) {
 }
 function Run($name, $exe, $arguments, $log) {
     $file = Join-Path $Out $log
-    $s = @{ FilePath = $exe; NoNewWindow = $true; PassThru = $true; Wait = $true; RedirectStandardOutput = $file; WorkingDirectory = $Tests }
+    $s = @{ FilePath = $exe; NoNewWindow = $true; PassThru = $true; RedirectStandardOutput = $file; WorkingDirectory = $Tests }
     if ($arguments) { $s.ArgumentList = $arguments }
-    try { $code = (Start-Process @s).ExitCode } catch { Note $name "FAIL" $_.Exception.Message; return }
+    # A program that hangs fails; it doesn't stop the rest.
+    try {
+        $p = Start-Process @s; $null = $p.Handle
+        if (-not $p.WaitForExit((40 + $Minutes) * 60000)) { Stop-Process $p -Force; Note $name "FAIL" "it hangs, and was ended"; return }
+        $p.WaitForExit(); $code = $p.ExitCode
+    } catch { Note $name "FAIL" $_.Exception.Message; return }
     $last = (Get-Content $file | Where-Object { $_.Trim() } | Select-Object -Last 1)
     if ($code -eq 0) { Note $name "PASS" $last } elseif ($code -eq 77) { Note $name "NOT RUN" "no ROM files" } else { Note $name "FAIL" "exit code $code, $last" }
 }
@@ -50,6 +55,7 @@ Run "Knobs and lights show what plays, for every sound" "$Tests\plugin_tests.exe
 Run "Saving, INIT, tuning modes, projects" "$Tests\plugin_tests.exe" "saving" "saving.txt"
 Run "Own programs in corrected pitch" "$Tests\plugin_tests.exe" "slots" "own-programs.txt"
 Run "Toolbars, menus, browser" "$Tests\plugin_tests.exe" "window" "browser.txt"
+Run "Window opened and closed while it plays, instances ended, with a failing display call too" "$Tests\plugin_tests.exe" "closing" "opening-and-closing.txt"
 Run "Endurance, $Minutes minutes of music" "$Tests\plugin_tests.exe" "soak $Minutes" "endurance.txt"
 
 $app = "$env:ProgramFiles\Prophet-5 Rev 3.0\Prophet-5.exe"; $vst = "$env:CommonProgramFiles\VST3\Prophet-5.vst3"; $dll = "$vst\Contents\x86_64-win\Prophet-5.vst3"
@@ -76,6 +82,7 @@ try {
     Run $what "$pv\pluginval.exe" "--strictness-level 10 --validate-in-process --validate `"$vst`"" "pluginval.txt"
     Run "The installed VST3 in a host" "$Tests\vst3_host.exe" "`"$vst`"" "vst3-host.txt"
     Run "Its window opened, resized and closed 40 times in a host" "$Tests\vst3_host.exe" "`"$vst`" windows" "vst3-window.txt"
+    Run "The same with a failing display call" "$Tests\vst3_host.exe" "`"$vst`" windows fault" "vst3-window-fault.txt"
 } catch { Note "pluginval, strictness 10" "NOT RUN" "could not be downloaded: $($_.Exception.Message)" }
 
 if (Test-Path $app) {
@@ -90,7 +97,14 @@ if (Test-Path $app) {
         }
         [void]$a.CloseMainWindow()
         if (-not $a.WaitForExit(10000)) { Stop-Process $a; Note "Application" "FAIL" "it doesn't close" }
-        else { Note "Application" "PASS" "starts, keeps running, closes"; Run "Application runs the firmware" "$Tests\plugin_tests.exe" "appstate `"$settings`"" "application.txt" }
+        else {
+            $ended = 0; $slowest = 0
+            foreach ($i in 1..8) {
+                $b = Start-Process $app -PassThru; $null = $b.Handle; Start-Sleep 4; if ($b.HasExited) { break }
+                $t = [Diagnostics.Stopwatch]::StartNew(); [void]$b.CloseMainWindow(); if (-not $b.WaitForExit(10000)) { Stop-Process $b -Force; break }
+                $ended++; $slowest = [Math]::Max($slowest, $t.ElapsedMilliseconds)
+            }
+            Note "Application" $(if ($ended -eq 8) { "PASS" } else { "FAIL" }) "starts, keeps running, closes; then $ended of 8 times more, ended after at most $slowest ms"; Run "Application runs the firmware" "$Tests\plugin_tests.exe" "appstate `"$settings`"" "application.txt" }
     }
 }
 if ($Uninstall -and (Test-Path "$env:ProgramFiles\Prophet-5 Rev 3.0\unins000.exe")) {

@@ -136,7 +136,7 @@ private:
     std::atomic<bool> effectiveKnown { false };
     std::atomic<float> taken[kControls] {};     // the parameter as the audio thread last saw it
     std::atomic<float> nudge[kNumKnobs];        // where a knob comes from that must be seen to move; < 0: no such thing
-    int    nudgeLeft[kNumKnobs] {};
+    int    nudgeLeft[kNumKnobs] {}, nudgeMore[kNumKnobs] {}; // samples it is held, and at most longer
     double nudgeFrom[kNumKnobs] {};
     void publishKnobs();
     std::atomic<float> moved[kControls];        // a position set by MIDI for the host to hear of, < -1 none

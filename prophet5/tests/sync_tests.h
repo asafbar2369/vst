@@ -37,12 +37,13 @@ static void syncTests()
     h.p.setOriginalTuning (false); look();
     check (watch.changes == 0 && watch.gestures == 0, "no parameter was written by that (%d), so no automation is touched", watch.changes.load());
 
-    juce::String w;
-    const auto shows = [&] (const p5::Board::Program& p) { w = {}; return differs (e, p, w) == 0; };
-    h.run (0.05, { M::programChange (1, 20) }); look(); check (shows (expected (20)), "MIDI program change %s", w.toRawUTF8());
-    h.run (0.05, { M::controllerEvent (1, 0, Processor::kVintageBank), M::programChange (1, 61), M::controllerEvent (1, 0, 0) }); look(); check (shows (expected (101)), "MIDI bank and program change to VINTAGE 062 %s", w.toRawUTF8());
-    h.p.setCurrentProgram (11); look(); check (shows (expected (11)), "the host's program parameter %s", w.toRawUTF8());
-    auto& b = e.presetBrowser(); b.open (PresetStore::factory); b.step (1); look(); const int after = h.p.shownProgram(); bool ok = after != 11 && shows (expected (after)); b.step (-1); look(); check (ok && h.p.shownProgram() == 11 && shows (expected (11)), "NEXT and PREVIOUS %s", w.toRawUTF8());
+    const auto shows = [&] (const p5::Board::Program& p) { juce::String d; return differs (e, p, d) == 0; };
+    // One check: the window against a program. What is wrong is found before the line is printed, and nothing is added when nothing is.
+    const auto checkShows = [&] (const p5::Board::Program& p, const char* name, bool also = true) { juce::String d; const int n = differs (e, p, d); check (n == 0 && also, "%s%s%s", name, n > 0 || ! also ? ": WRONG " : "", d.toRawUTF8()); };
+    h.run (0.05, { M::programChange (1, 20) }); look(); checkShows (expected (20), "MIDI program change");
+    h.run (0.05, { M::controllerEvent (1, 0, Processor::kVintageBank), M::programChange (1, 61), M::controllerEvent (1, 0, 0) }); look(); checkShows (expected (101), "MIDI bank and program change to VINTAGE 062");
+    h.p.setCurrentProgram (11); look(); checkShows (expected (11), "the host's program change (setCurrentProgram)");
+    auto& b = e.presetBrowser(); b.open (PresetStore::factory); b.step (1); look(); const int after = h.p.shownProgram(); bool ok = after != 11 && shows (expected (after)); b.step (-1); look(); checkShows (expected (11), "NEXT and PREVIOUS", ok && h.p.shownProgram() == 11);
 
     // Turning. Every knob on a program that has it elsewhere than the panel's own knob stands.
     int took = 0, others = 0; juce::String bad;
@@ -68,14 +69,39 @@ static void syncTests()
     h.run (0.05); { h.p.learn (13); h.run (0.05, { M::controllerEvent (1, 21, 1) }); h.run (0.05, { M::controllerEvent (1, 21, 100) }); juce::MessageManager::getInstance()->runDispatchLoopUntil (400); look (0.3); } check (std::fabs (e.knob (13).getValue() - 100 / 127.0) < 1e-3, "a MIDI controller on RESONANCE moves the knob, to %.3f", e.knob (13).getValue());
     const double tune = e.knob (Processor::kTune).getValue(), volume = 0.37; h.p.control (Processor::kVolume)->setValueNotifyingHost (float (volume)); juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
 
-    // INIT, after everything was moved.
-    for (int i = 0; i < kNumKnobs; ++i) e.knob (i).setValue (0.13 + 0.03 * i, juce::sendNotificationSync); look(); for (const char* id : { "swPmodFreqA", "swLfoSaw", "swOscASync", "swUnison" }) { h.p.params.getParameter (id)->setValueNotifyingHost (1); h.run (0.1); h.p.params.getParameter (id)->setValueNotifyingHost (0); h.run (0.1); }
-    look(); const bool moved = ! shows (library::program (library::kInit)); e.newPreset(); look(); check (moved && shows (library::program (library::kInit)), "INIT puts all 24 knobs and 22 lights back %s", w.toRawUTF8());
+    // INIT, after all 24 knobs and all 22 lights were put elsewhere. Its positions are written down here a second time, as
+    // the panel shows them, and not taken from the library: a wrong INIT in the library fails, too.
+    static constexpr double kPanel[] = { 0, 0, 4.58, 0, 4, 5, 4, 0, 5, 6, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 10, 0.5, 0 };
+    static_assert (std::size (kPanel) == kNumKnobs);
+    const auto init = library::program (library::kInit); const auto initPatch = Patch::from (init);
+    const auto lights = [&] (auto&& each) { for (int i = 0; i < kNumButtons; ++i) for (int k = 0; k < Patch::kSwitches; ++k) if (kPatchSwitches[k] == kButtons[i].sw) each (i, bool (initPatch.on[k])); };
+    const auto displace = [&]
+    {
+        for (int i = 0; i < 24; ++i) e.knob (i).setValue (std::fmod (kPanel[i] / 10 + 0.31 + 0.01 * i, 0.99), juce::sendNotificationSync);
+        look();
+        for (int round = 0; round < 2; ++round) lights ([&] (int i, bool on) { if ((e.lightShown (i) > 0.5f) != on) return; auto* q = h.p.params.getParameter (kButtons[i].id); q->setValueNotifyingHost (1); h.run (0.1); q->setValueNotifyingHost (0); h.run (0.1); for (int n = 0; n < 24; ++n) e.refresh(); });
+        look();
+    };
+    const auto isInit = [&] (const char* name)
+    {
+        juce::String d; int displayed = 0, lit = 0, wrongLights = 0; for (int i = 0; i < 24; ++i) if (std::fabs (e.knob (i).getValue() * 10 - kPanel[i]) < 0.05) ++displayed; else d << kKnobs[i].name << " shows " << juce::String (e.knob (i).getValue() * 10, 2) << ", should be " << juce::String (kPanel[i], 2) << "; ";
+        lights ([&] (int i, bool on) { const bool now = e.lightShown (i) > 0.5f; lit += now; if (now != on) { ++wrongLights; d << kButtons[i].group << " " << kButtons[i].name << " light; "; } });
+        p5::Board::Program inside; h.p.snapshot (inside);
+        check (displayed == 24 && wrongLights == 0 && inside == init && h.p.shownProgram() == library::kInit, "%s: %d of 24 knobs and %d of 22 lights shown as INIT has them (%d lit), %s in the instrument%s%s", name, displayed, 22 - wrongLights, lit, inside == init ? "the same 24 bytes" : "ANOTHER PROGRAM", d.isEmpty() ? "" : ": WRONG ", d.toRawUTF8());
+    };
+    for (const int press : { 1, 2 })
+    {
+        displace(); juce::String d; int away = 0; for (int i = 0; i < 24; ++i) if (std::fabs (e.knob (i).getValue() * 10 - kPanel[i]) > 0.5) ++away; else d << ", " << kKnobs[i].name << " at " << juce::String (e.knob (i).getValue() * 10, 2) << " instead of " << juce::String (std::fmod (kPanel[i] / 10 + 0.31 + 0.01 * i, 0.99) * 10, 2); int other = 0; lights ([&] (int i, bool on) { other += (e.lightShown (i) > 0.5f) != on; });
+        check (away == 24 && other == 22, "before INIT, %d of 24 knobs and %d of 22 lights stand elsewhere%s", away, other, d.toRawUTF8());
+        e.newPreset(); look(); isInit (press == 1 ? "INIT" : "INIT a second time");
+    }
+    look (2.0); isInit ("two seconds later"); h.run (0.5, { M::noteOn (1, 60, 1.0f) }); look(); isInit ("after playing a note"); h.run (0.3, { M::noteOff (1, 60) });
+    h.p.setOriginalTuning (true); displace(); e.newPreset(); look(); isInit ("INIT in original tuning"); h.p.setOriginalTuning (false); look(); isInit ("and back in corrected pitch");
     check (std::fabs (e.knob (Processor::kVolume).getValue() - volume) < 1e-4 && e.knob (Processor::kTune).getValue() == tune, "VOLUME and MASTER TUNE belong to the instrument, not to a sound, and stay");
 
     // An own preset, and a project in a new instance.
     e.knob (12).setValue (0.42, juce::sendNotificationSync); h.run (0.3); Preset mine; h.p.snapshot (mine.data); mine.name = "Mine"; mine.folder = PresetStore::user; mine.bank = "Desk"; std::vector<Preset> one { mine }; s.add (one);
-    h.p.requestProgram (3); look(); h.p.requestProgram (one[0].id); look(); check (shows (mine.data), "a USER preset %s", w.toRawUTF8());
+    h.p.requestProgram (3); look(); h.p.requestProgram (one[0].id); look(); checkShows (mine.data, "a USER preset");
     e.knob (13).setValue (0.55, juce::sendNotificationSync); h.run (0.3); h.p.snapshot (mine.data); juce::MemoryBlock project; h.p.getStateInformation (project);
     {
         Host n; n.run (0.2); std::unique_ptr<juce::AudioProcessorEditor> ne (n.p.createEditor()); auto& f = dynamic_cast<Editor&> (*ne);

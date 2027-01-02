@@ -10,6 +10,9 @@
 - **Filter**: its cutoff is exact up to the top of its range. The calculation used to fall short there, by 0.45 dB at 16 kHz and 19 cents at 10 kHz. 31 comparisons with a circuit simulation instead of 3. All 40 factory programs keep
   their level within 0.05 dB and their harmonics within 0.07 dB; the largest difference in any third of an octave is 1.2 dB, at the very top. It is the only change to the sound: without it, 140 passages from projects saved with 1.2.0 and 1.3.0 play
   back identical bit for bit.
+- **Closing can no longer hang.** The library that draws the window (JUCE 9.0.4) waited for ever when a window was closed while Windows' display call `WaitForVBlank` failed: the
+  host stood still, and the application stayed in memory. Nothing was drawn either. Every earlier version has this fault. Corrected when building, `cmake/JuceVBlank.cmake`.
+- **Many knobs moved in the same instant**: one that stood at its new place already could keep the program's value. The firmware is now given the time to see it.
 - **Found out**: why everything is 12 dB quieter than 1.1.0 (that one was too loud), and where the supplied program memory comes from. `ACCURACY_REPORT.md`, `PRESETS.md`.
 - Unchanged: plugin identity, parameters, the 40-step program parameter, program changes, oscillators, envelopes, amplifiers, Poly-Mod, processor load. Projects from 1.2.0 and 1.3.0 open as before.
 

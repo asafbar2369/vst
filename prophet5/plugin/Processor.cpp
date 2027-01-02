@@ -6,6 +6,9 @@
 #include "Tuning.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
+// Where a knob's value stands in the order of a stored program.
+static const auto place = [] { std::array<size_t, kNumKnobs> t {}; for (size_t i = 0; i < t.size(); ++i) for (size_t k = 0; k < t.size(); ++k) if (kPatchPots[k] == kKnobs[i].pot) t[i] = k; return t; }();
+
 namespace {
 constexpr int kChunk = 32;
 constexpr int kStateVersion = 1;
@@ -133,7 +136,9 @@ void Processor::updateControls()
         double& s = smooth[i];
         if (i < kTune)
         {
-            if (const float from = nudge[i].load (std::memory_order_relaxed); from >= 0) { nudge[i] = -1.0f; nudgeFrom[i] = double (from); nudgeLeft[i] = int (rate * 0.03); }
+            if (const float from = nudge[i].load (std::memory_order_relaxed); from >= 0) { nudge[i] = -1.0f; nudgeFrom[i] = double (from); nudgeLeft[i] = int (rate * 0.03); nudgeMore[i] = int (rate * 0.3); }
+            // The firmware reads the knobs in turn, and later when many move at once: the place is held until it has taken it.
+            if (nudgeLeft[i] > 0 && nudgeLeft[i] <= kChunk && nudgeMore[i] > 0 && (engine.board.ram()[0xc8 + place[size_t (i)]] & 0x80) != 0) { nudgeMore[i] -= kChunk; nudgeLeft[i] += kChunk; }
             if (nudgeLeft[i] > 0) { engine.board.setPot (kKnobs[i].pot, (nudgeLeft[i] -= kChunk) > 0 ? nudgeFrom[i] : v); s = v; continue; }
         }
         if (! fresh && v == s) continue;
@@ -307,7 +312,6 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
 void Processor::publishKnobs()
 {
     const auto& ram = engine.board.ram();
-    static const auto place = [] { std::array<size_t, kNumKnobs> t {}; for (size_t i = 0; i < t.size(); ++i) for (size_t k = 0; k < t.size(); ++k) if (kPatchPots[k] == kKnobs[i].pot) t[i] = k; return t; }();
     for (size_t i = 0; i < size_t (kNumKnobs); ++i) effective[i] = uint8_t ((ram[0xe0 + place[i]] & 0x7f) | (ram[0xc8 + place[i]] & 0x80));
     effectiveKnown = true;
 }
