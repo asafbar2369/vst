@@ -57,6 +57,8 @@ double Cem3320::tick (double sIn, double gIn, double vC, double iCr)
         const double g = aIO * fastExp (std::clamp (-vC / kVT, -40.0, 15.0));
         const double r = g / gMax, r2 = r * r;
         G = g / std::sqrt (std::sqrt (1 + r2 * r2));
+        const double x = h * G * gF * 0.5;      // see Cem3320Bank::tick
+        G *= 1 + x * x * (1.0 / 3);
         d = 1 / (1 + h * G * gF * 0.5);
     }
 
@@ -165,7 +167,11 @@ void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12
         std::copy (pin12, pin12 + kLanes, vcf);
         const Vec g = Vec (c.aIO) * vexp (vmin (vmax (Vec::load (pin12) * Vec (-1 / kVT), Vec (-40.0)), Vec (15.0)));
         const Vec r = g * Vec (1 / c.gMax), r2 = r * r;
-        const Vec gg = g / vsqrt (vsqrt (one + r2 * r2));
+        Vec gg = g / vsqrt (vsqrt (one + r2 * r2));
+        // The trapezoidal rule puts a pole of frequency f at atan(x) instead of x = pi f / rate, 2.2 % low at 16 kHz.
+        // x^2/3 more gain, the first term of tan(x)/x, puts it back to within 0.1 % there.
+        const Vec x = HH * gg * Vec (c.gF);
+        gg = gg * (one + x * x * Vec (1.0 / 3));
         gg.store (G);
         (one / (one + HH * gg * Vec (c.gF))).store (d);
     }
