@@ -29,7 +29,7 @@ strong.** MAME's model has the same error, so agreement with MAME had hidden it.
 Median over the notes of the rms difference of the first 16 harmonics, each relative to the sum, floor -45 dB, no filter trim allowed.
 All programs with at least eight usable notes are listed; the other 20 have too few. The programs at the lower end are played mostly in
 chords or with the modulation wheel. There a "single note" is often an octave or a chord whose parts can't be told apart, and the
-figure says little. The three that got worse are of this kind (14 to 34 % of the sounding time isolated); they remain unexplained.
+figure says little. The three that got worse are of this kind (16 to 40 % of the sounding time isolated); they remain unexplained.
 
 ## How it was measured
 
@@ -68,7 +68,7 @@ the VCAs, which lowers the output by 7.2 dB without changing the tone.
 |---|---|
 | Oscillators and mixer | 3-5, filter open: on keys where the two oscillators' phases happen to agree, the first twelve harmonics mostly within 1 to 2 dB |
 | Filter slope | 1-5: all harmonics within about 1 dB, down to -45 dB: four poles, as modelled |
-| Tuning | the recorded instrument is 20 to 27 cents sharp as a whole (its MASTER TUNE, or the recording). Octaves are within 2 cents in most programs. The engine stays at A = 440 Hz |
+| Tuning | the recorded instrument is 9 to 37 cents sharp depending on the program, 23 in the middle (its MASTER TUNE, or the recording). The octaves are stretched by less than 2.5 cents each in 13 of 18 programs. The engine stays at A = 440 Hz |
 | Filter trim | the recorded instrument's filters are about 3 to 4 semitones flat in some programs (1-4, 3-3, 5-6), not in others (1-5, 2-5). Not copied: it is one instrument's calibration |
 | Poly-Mod from oscillator B | **open.** In 5-6 the recording fits about a third of the engine's depth; 1-4 and 3-3 prefer 0.4 to 0.5 but hardly distinguish. Neither schematic nor data sheet gives a reason, so nothing was changed |
 | Envelope timing | decay of held notes: 1-5 -3 against -5 dB/s, 2-4 -9 against -16, 3-3 -13 against -6. Key velocity of the player's fingers, wheel and release are unknown, so this proves little |
