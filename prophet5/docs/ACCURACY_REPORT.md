@@ -85,31 +85,35 @@ notes: 1-5 9.8 before, 1.2 dB after; 3-1 10.1 and 0.8 dB; 2-5 14.0 and 2.8 dB. A
 engine now differs from it on every program with a filter envelope. Above RESONANCE 5 it already differed, because MAME's filter
 oscillates too early there; the service manual supports this project. MAME is another model, not the hardware.
 
-## 6. Plugin and Windows (version 1.2.0)
+## 6. Plugin and Windows (version 1.3.0)
 
-"Firmware" says whether the original ROM files were running during the test. Wine runs the same Windows programs on
-Linux. It is not Windows.
+"Firmware" says whether the original ROM files were running during the test. **Wine** runs the same Windows programs on
+Linux. It is not Windows. The logs of every row are in `test-logs`.
 
 | Test | Where | Firmware | Result |
 |---|---|---|---|
 | Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | succeeded |
 | `dsp_tests`, 51 checks | Windows Server 2025; Wine; Linux | not needed | pass |
-| `firmware_tests`, 92 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | pass |
+| `firmware_tests`, 24 groups: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette, every preset on 61 keys | Windows programs under Wine; Linux | yes | pass |
 | `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | pass |
-| `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | pass |
-| `plugin_tests gui`: 26 knobs, 37 switches, 61 keys, 2 wheels; 367 words and numerals touch nothing; 23 of 23 panel switches light through the firmware | Linux | yes | pass, 8 checks |
-| the same, 7 checks that need no firmware | Windows Server 2025 | no | pass |
-| `plugin_tests keys`: preset navigation, 12 checks | Linux | yes | pass |
-| the same, 9 checks that need no firmware | Windows Server 2025 | no | pass |
-| `plugin_tests cost`: no allocation on the audio thread; load of the window | Linux | yes | pass |
-| `plugin_tests soak`: random playing with everything moving | Linux, 10 minutes; Windows program under Wine, 5 minutes | yes | pass: every sample finite, peak -3.2 dBFS, silent after the last key-up; one of 112,500 blocks late on the shared Linux machine, with pluginval running beside it |
+| `presets`: 141 of 141 recalled, sounding, below full scale, all gates closing | Windows program under Wine; Linux | yes | pass, 3 checks |
+| `library`, `import`, `concurrent`: search, sorting, files, several programs saving at once, 36 programs ended while they save | Windows Server 2025; Wine; Linux | not needed | pass, 14, 4 and 12 checks |
+| `saving`, `slots`: saving, INIT, tuning modes, the user's own programs | Windows program under Wine; Linux | yes | pass, 21 and 5 checks |
+| `gui`, `window`, `keys`: panel, lettering, toolbars, menus, browser, arrow keys | Linux | yes | pass, 8, 20 and 13 checks |
+| `gui` and `keys`, the checks that need no firmware | Windows Server 2025 | no | pass, 7 and 9 checks |
+| `cost`: no allocation on the audio thread; load of the window | Linux | yes | pass |
+| `soak`: random playing with everything moving | Linux, 10 minutes; Windows program under Wine, 5 minutes | yes | pass: every sample finite, peak -3.3 dBFS, silent after the last key-up; 5 of 112,500 blocks late on the shared Linux machine, with other tests running beside it |
 | `vst3_host`, 14 checks: the finished VST3 loaded as a host does, four sample rates, presets, program change, projects | installed Windows VST3 under Wine; Linux | yes, embedded | pass |
+| Window opened, closed and resized in a host, 40 times and 200 sizes | Windows Server 2025 (no firmware); Linux (firmware) | both | pass |
+| **40 projects saved by 1.2.0**: parameter table, program, knob values, automation, program changes; audio in original tuning | Windows 1.2.0 and 1.3.0 under Wine; Linux | yes | 40 of 40 open with the same program and values; 70 of 70 passages identical bit for bit |
+| The same projects in corrected pitch | Windows program under Wine; Linux | yes | 40 of 40 in tune, otherwise the saved sound |
+| Engine of 1.2.0 and 1.3.0 in original tuning, 40 programs | Linux | yes | 40 of 40 identical bit for bit |
 | pluginval 1.0.4, strictness 10, 25 groups | Windows Server 2025 | no | success |
 | the same | Linux, 3 seeds | yes, embedded | success |
 | the same without the window groups, 21 groups | installed Windows VST3 under Wine | yes, embedded | success |
-| Setup program of the private build, alone in an empty folder, over an installed 1.1.0 | Wine | yes, embedded | old program files gone, new ones identical to the staged files, no ROM folder needed |
+| Setup program of the private build, alone in an empty folder: over an installed 1.2.0, and on a clean system | Wine | yes, embedded | pass: installed files identical to the staged ones, a user's programs and settings untouched, no ROM folder needed; they stay after uninstalling |
 | Setup program, application start and close, uninstaller, a user's own files untouched by the whole self-test | Windows Server 2025 | no | pass |
-| Application driven with real key presses, closed and reopened; settings of 1.1.0 taken over | Linux build | yes, embedded | presets select and load; preset is back |
+| Application driven with real key presses, closed and reopened; settings of 1.2.0 taken over | Linux build | yes, embedded | presets select and load; the key G sounds at 196.08 Hz (196.00); preset is back |
 | Latency | all | | reported: 18 samples (0.38 ms) at 48 kHz. A key then waits up to 20 ms for the firmware's scan, as on the hardware |
 | Processor load | Linux | yes | `PERFORMANCE.md` |
 
@@ -117,7 +121,7 @@ Linux. It is not Windows.
 
 - **The firmware running on real Windows.** The only real Windows available is GitHub's, and the ROM files must not go there.
   Everything that needs no firmware was run there; everything that does was run with the Windows programs under Wine.
-  `selftest/RUN_TESTS.cmd` closes this gap on any Windows PC in about ten minutes.
+  `selftest/RUN_TESTS.cmd` closes this gap on any Windows PC in about 15 minutes.
 - **The window on Windows with the firmware running**, and pluginval's window groups with it. Wine doesn't show JUCE's Direct2D window, and the
   programs that open it hang there. The window was seen on Windows Server 2025 without the firmware and on Linux with it.
 - **FL Studio 25**, its processor load included. `FL_STUDIO_TEST.md` is the list to go through.

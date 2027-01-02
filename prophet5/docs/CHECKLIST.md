@@ -29,7 +29,7 @@ Every requirement given for this project, kept up to date with each commit. `[x]
 | 5 | Toolbars, menus, browser, search, categories, favorites, playlists, arrows and Enter | [x] `plugin_tests window`, `keys` |
 | | High DPI and 4K, nothing overlapping or clipped; panel unchanged | [x] `plugin_tests gui`, `window`; looked at in four sizes |
 | | Menu crash; opening, closing, resizing in a VST3 host | [x] fixed; 40 windows, 200 sizes |
-| 6 | Saving: lock between programs, merging under the lock, private temporary files, flush, atomic replacement, bounded retries, recovery | [x] `plugin_tests concurrent`: 6 programs at once, 36 ended in the middle of saving |
+| 6 | Saving: lock between programs, merging under the lock, private temporary files, flush, atomic replacement, bounded retries, recovery; an unreadable file is never written over | [x] `plugin_tests concurrent`: 6 programs at once, 36 ended in the middle of saving; one file written without a pause while three threads read it |
 | 7 | Identity, parameter IDs, 40-step program parameter, program changes, knob edits, state | [x] compared with 1.2.0 by `vst3_host compare` |
 | | Fixed IDs for the other presets | [x] stored in projects, with the preset's data |
 | 8 | Load against 1.2.0, several instances; no allocation or lock on the audio thread | [x] `PERFORMANCE.md` |
