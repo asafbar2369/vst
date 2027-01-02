@@ -87,27 +87,27 @@ oscillates too early there; the service manual supports this project. MAME is an
 ## 6. Plugin and Windows (version 1.2.0)
 
 "Firmware" says whether the original ROM files were running during the test. Wine runs the same Windows programs on
-Linux. It is not Windows. Rows marked pending have not been run for this version yet.
+Linux. It is not Windows.
 
 | Test | Where | Firmware | Result |
 |---|---|---|---|
-| Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | **pending for 1.2.0** |
-| `dsp_tests`, 51 checks | Windows Server 2025; Wine; Linux | not needed | Linux: pass. Windows and Wine: **pending for 1.2.0** |
-| `firmware_tests`, 92 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
-| `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
-| `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
+| Build of VST3, EXE and setup program | Windows Server 2025 (GitHub) | - | succeeded |
+| `dsp_tests`, 51 checks | Windows Server 2025; Wine; Linux | not needed | pass |
+| `firmware_tests`, 92 checks: boot, Auto-Tune, tuning, A = 440 Hz, output level, voices, UNISON, GLIDE, programs, modulation, envelopes, cassette | Windows programs under Wine; Linux | yes | pass |
+| `plugin_tests`, 19 checks: MIDI, wheels, MIDI learn, every knob and switch, state, threads | Windows program under Wine; Linux | yes | pass |
+| `plugin_tests presets`: 40 of 40 programs recalled, sounding, all gates closing | Windows program under Wine; Linux | yes | pass |
 | `plugin_tests gui`: 26 knobs, 37 switches, 61 keys, 2 wheels; 367 words and numerals touch nothing; 23 of 23 panel switches light through the firmware | Linux | yes | pass, 8 checks |
-| the same, 7 checks that need no firmware | Windows Server 2025 | no | **pending for 1.2.0** |
+| the same, 7 checks that need no firmware | Windows Server 2025 | no | pass |
 | `plugin_tests keys`: preset navigation, 12 checks | Linux | yes | pass |
-| the same, 9 checks that need no firmware | Windows Server 2025 | no | **pending for 1.2.0** |
+| the same, 9 checks that need no firmware | Windows Server 2025 | no | pass |
 | `plugin_tests cost`: no allocation on the audio thread; load of the window | Linux | yes | pass |
-| `plugin_tests soak`: random playing with everything moving | Linux, 10 minutes; Windows program under Wine, 5 minutes | yes | Linux: pass. Windows and Wine: **pending for 1.2.0** |
-| `vst3_host`, 14 checks: the finished VST3 loaded as a host does, four sample rates, presets, program change, projects | installed Windows VST3 under Wine; Linux | yes, embedded | Linux: pass. Windows and Wine: **pending for 1.2.0** |
-| pluginval 1.0.4, strictness 10, 25 groups | Windows Server 2025 | no | **pending for 1.2.0** |
+| `plugin_tests soak`: random playing with everything moving | Linux, 10 minutes; Windows program under Wine, 5 minutes | yes | pass: every sample finite, peak -3.2 dBFS, silent after the last key-up; one of 112,500 blocks late on the shared Linux machine, with pluginval running beside it |
+| `vst3_host`, 14 checks: the finished VST3 loaded as a host does, four sample rates, presets, program change, projects | installed Windows VST3 under Wine; Linux | yes, embedded | pass |
+| pluginval 1.0.4, strictness 10, 25 groups | Windows Server 2025 | no | success |
 | the same | Linux, 3 seeds | yes, embedded | success |
-| the same without the window groups, 21 groups | installed Windows VST3 under Wine | yes, embedded | **pending for 1.2.0** |
-| Setup program of the private build, alone in an empty folder, over an installed 1.1.0 | Wine | yes, embedded | **pending for 1.2.0** |
-| Setup program, application start and close, uninstaller, a user's own files untouched by the whole self-test | Windows Server 2025 | no | **pending for 1.2.0** |
+| the same without the window groups, 21 groups | installed Windows VST3 under Wine | yes, embedded | success |
+| Setup program of the private build, alone in an empty folder, over an installed 1.1.0 | Wine | yes, embedded | old program files gone, new ones identical to the staged files, no ROM folder needed |
+| Setup program, application start and close, uninstaller, a user's own files untouched by the whole self-test | Windows Server 2025 | no | pass |
 | Application driven with real key presses, closed and reopened; settings of 1.1.0 taken over | Linux build | yes, embedded | presets select and load; preset is back |
 | Latency | all | | reported: 18 samples (0.38 ms) at 48 kHz. A key then waits up to 20 ms for the firmware's scan, as on the hardware |
 | Processor load | Linux | yes | `PERFORMANCE.md` |
@@ -115,10 +115,10 @@ Linux. It is not Windows. Rows marked pending have not been run for this version
 ## 7. Not done, and why
 
 - **The firmware running on real Windows.** The only real Windows available is GitHub's, and the ROM files must not go there.
-  What needs no firmware is run there; what does is run with the Windows programs under Wine (state: section 6).
+  Everything that needs no firmware was run there; everything that does was run with the Windows programs under Wine.
   `selftest/RUN_TESTS.cmd` closes this gap on any Windows PC in about ten minutes.
 - **The window on Windows with the firmware running**, and pluginval's window groups with it. Wine doesn't show JUCE's Direct2D window, and the
-  programs that open it hang there. The window was seen on Linux with the firmware; on Windows Server 2025 without it: pending.
+  programs that open it hang there. The window was seen on Windows Server 2025 without the firmware and on Linux with it.
 - **FL Studio 25**, its processor load included. `FL_STUDIO_TEST.md` is the list to go through.
 - **A real Prophet-5 in hand** (only MP3 recordings of one) **and commercial emulations** (no licensed installation here).
 - ASIO with a real interface.
