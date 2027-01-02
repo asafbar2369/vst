@@ -314,7 +314,7 @@ int main (int argc, char** argv)
         if (juce::String (argv[1]) == "keys") { presetKeys(); return finish(); }
         if (juce::String (argv[1]) == "library") { libraryTests(); return finish(); }
         if (juce::String (argv[1]) == "import") { importTests(); return finish(); }
-        if (juce::String (argv[1]) == "window") { browserTests(); return finish(); }
+        if (juce::String (argv[1]) == "window") { { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } } browserTests(); return finish(); }
         if (juce::String (argv[1]) == "writer" && argc > 3) { writer (std::atoi (argv[2]), std::atoi (argv[3])); return 0; }
         if (juce::String (argv[1]) == "concurrent") { concurrentTests(); return finish(); }
         if (juce::String (argv[1]) == "cost") { cost(); return finish(); }

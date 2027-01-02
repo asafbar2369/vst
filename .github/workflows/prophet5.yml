@@ -31,6 +31,7 @@ jobs:
           Copy-Item -Recurse build/P5_artefacts/Release/Standalone stage/Standalone
           Copy-Item -Recurse docs stage/docs
           Copy-Item LICENSE stage/LICENSE.txt
+          Copy-Item -Recurse presets stage/presets
           Copy-Item build/Release/dsp_tests.exe, build/Release/firmware_tests.exe, build/Release/plugin_tests.exe, build/Release/p5render.exe, build/Release/bench.exe, (Get-ChildItem -Recurse build/vst3_host_artefacts -Filter vst3_host.exe)[0].FullName, tests/windows/* stage/selftest
           python tools/embed_roms.py --check (Get-ChildItem -Recurse -File stage -Include *.exe, *.vst3).FullName
           if ($LASTEXITCODE) { exit 1 }

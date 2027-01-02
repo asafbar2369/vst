@@ -9,7 +9,7 @@
 [Setup]
 AppId={{6E7D9C52-5B0E-4C43-9B0B-7D0F5A3C5E31}
 AppName={#Name}
-AppVersion=1.2.0
+AppVersion=1.3.0
 AppPublisher=Independent Audio Research
 DefaultDirName={autopf}\{#Name}
 UsePreviousAppDir=no

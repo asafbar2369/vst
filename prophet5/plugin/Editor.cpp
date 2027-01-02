@@ -593,7 +593,7 @@ void Editor::describe (int i)
     described = i; idle = 0;
     const double v = turners[i]->getValue();
     const bool centred = i == Processor::kTune || i == 3;
-    const String value = i == Processor::kPitch ? String (v * 100, 0) + " %" : centred ? (v > 0.50004 ? "+" : "") + String (std::fabs (v - 0.5) < 5e-5 ? 0.0 : v * 10 - 5, 2) : String (v * 10, 2);
+    const String value = i == Processor::kPitch ? String (roundToInt (v * 100)) + " %" : centred ? (v > 0.50004 ? "+" : "") + String (std::fabs (v - 0.5) < 5e-5 ? 0.0 : v * 10 - 5, 2) : String (v * 10, 2);
     const int cc = proc.ccFor (i);
     info.set (proc.control (i)->getName (40).toUpperCase(), value, String ("Shift: fine    Double-click: default    Right-click: MIDI learn") + (cc >= 0 ? "    CC " + String (cc) : String()));
 }
@@ -633,7 +633,7 @@ void Editor::timerCallback()
     tuning.setToggleState (proc.originalTuning(), dontSendNotification);
     const int on5 = proc.activeVoices();
     voices.set ("VOICES", String (on5) + " / 5", float (on5) / 5);
-    if (ticks % 12 == 0) { const double l = proc.cpuLoad(); cpu.set ("CPU", String (l * 100, l < 0.1 ? 1 : 0) + " %", float (l)); }
+    if (ticks % 12 == 0) { const double l = proc.cpuLoad(); cpu.set ("CPU", String (l * 100, 1) + " %", float (l)); }
     if (job != nullptr) { if (job->done) finishImport(); else sheet.setProgress (job->progress); }
     if (focusAtStart && isShowing()) { focusAtStart = false; grabKeyboardFocus(); }
     if (browserOpen()) presets.refresh();

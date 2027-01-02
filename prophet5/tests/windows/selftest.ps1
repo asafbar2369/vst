@@ -41,7 +41,13 @@ Run "Presets from the computer keyboard" "$Tests\plugin_tests.exe" "keys" "prese
 Run "Window: lettering, controls, lights" "$Tests\plugin_tests.exe" "gui" "window.txt"
 Run "Audio thread and cost of the window" "$Tests\plugin_tests.exe" "cost" "cost.txt"
 Run "Processor load" "$Tests\bench.exe" "2" "processor-load.txt"
-Run "All 40 programs" "$Tests\plugin_tests.exe" "presets" "programs.txt"
+Run "All 141 presets: 40 factory, 100 vintage, INIT" "$Tests\plugin_tests.exe" "presets" "presets.txt"
+Run "Preset library: search, sorting, favorites, playlists" "$Tests\plugin_tests.exe" "library" "library.txt"
+Run "Import and export of presets and banks" "$Tests\plugin_tests.exe" "import" "import-export.txt"
+Run "Several programs saving presets at once, and interrupted" "$Tests\plugin_tests.exe" "concurrent" "concurrent-saving.txt"
+Run "Saving, INIT, tuning modes, projects" "$Tests\plugin_tests.exe" "saving" "saving.txt"
+Run "Own programs in corrected pitch" "$Tests\plugin_tests.exe" "slots" "own-programs.txt"
+Run "Toolbars, menus, browser" "$Tests\plugin_tests.exe" "window" "browser.txt"
 Run "Endurance, $Minutes minutes of music" "$Tests\plugin_tests.exe" "soak $Minutes" "endurance.txt"
 
 $app = "$env:ProgramFiles\Prophet-5 Rev 3.0\Prophet-5.exe"; $vst = "$env:CommonProgramFiles\VST3\Prophet-5.vst3"; $dll = "$vst\Contents\x86_64-win\Prophet-5.vst3"
@@ -67,6 +73,7 @@ try {
     $what = "pluginval 1.0.4, strictness 10, " + $(if ($inside) { "firmware running" } else { "without firmware" })
     Run $what "$pv\pluginval.exe" "--strictness-level 10 --validate-in-process --validate `"$vst`"" "pluginval.txt"
     Run "The installed VST3 in a host" "$Tests\vst3_host.exe" "`"$vst`"" "vst3-host.txt"
+    Run "Its window opened, resized and closed 40 times in a host" "$Tests\vst3_host.exe" "`"$vst`" windows" "vst3-window.txt"
 } catch { Note "pluginval, strictness 10" "NOT RUN" "could not be downloaded: $($_.Exception.Message)" }
 
 if (Test-Path $app) {
