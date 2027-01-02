@@ -34,7 +34,7 @@ Without the three firmware files the instrument stays silent and its window list
 
 ## About nvram.bin
 
-This is the battery-backed program memory: 40 programs of 24 bytes. MAME marks its dump as `BAD_DUMP`,
-because it was read from a used instrument and cannot be proved to be the factory set. All 40 programs
-are structurally sound and play. Duplicates, the only noise program and eight recordings agree with the factory set (`ACCURACY_REPORT.md`, section 8), and 28 programs bear
-out the name in the reference list; 2-8 and 4-3 differ from theirs in one interval (`PRESETS.md`). The data is used as it is, and never changed. Without this file the 40 programs are copies of the project's own INIT sound.
+This is the battery-backed program memory: 40 programs of 24 bytes. It is **not read from an instrument**. MAME marks it as `BAD_DUMP` and says: "Handcrafted from diagrams in the
+owner's manual. Won't match factory settings exactly." (Earlier versions of this document said otherwise; that was wrong.) Compared with the same manual, all switches and all but four knobs agree as far as the
+drawings can be read, but the oscillators of twelve programs are one to six semitones from the pitches printed there in words. `PRESETS.md` has the list, and PATCH SHEETS the twelve
+programs with the printed pitches. The data itself is used as it is, and never changed. Without this file the 40 programs are copies of the project's own INIT sound.

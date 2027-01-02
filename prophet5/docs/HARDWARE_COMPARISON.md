@@ -31,12 +31,30 @@ All programs with at least eight usable notes are listed; the other 20 have too 
 chords or with the modulation wheel. There a "single note" is often an octave or a chord whose parts can't be told apart, and the
 figure says little. The three that got worse are of this kind (16 to 40 % of the sounding time isolated); they remain unexplained.
 
+## Oscillator pitches of the program memory (1.3.1)
+
+Part of the table's large errors come from the program, not from the circuits. `nvram.bin` was read by eye from the patch diagrams in the Owner's Manual (`PRESETS.md`). With
+the pitches that the same sheets print in words, same notes, harmonic error in dB:
+
+| Program | As stored | As on the sheet | |
+|---|---|---|---|
+| 1-8 Percussive Organ | 10.5 | **2.3** | the sheet is right |
+| 2-7 Reed Organ | 14.7 | 11.5 | better; something else is still different |
+| 2-2 Harmonium | 10.2 | 9.6 | hardly distinguishes |
+| 2-1 Unison Glide | 9.0 | 8.6 | hardly distinguishes |
+| 3-7 Delayed Harmonic | no match | 10.1 | |
+| 1-4 Percussive Electric Piano | 5.8 | 6.3 | the stored one was kept |
+| 3-2 Sync II | 5.9 | 12.3 | the stored one is right |
+
+2-8 has a fifth in 65 of 65 places of the recording, 4-3 a fourth in 12 of 12: the sheets again. Figures with the key given by hand (`P5_KEY_OFFSET`), because the script's guess of the octave fails on
+such intervals; that is why 1-8 and 2-2 differ from the table above. PATCH SHEETS in the browser has the twelve corrected programs.
+
 ## How it was measured
 
 - **Recordings**: the factory program demonstrations at synthmania.com, File 1, 38 programs, downloaded for analysis only. They are not
   part of this project. The instrument is a Rev 3.2 upgraded to 3.3; the files are 128 kbit/s mono MP3.
-- **Same programs**: the page lists 5-7 and 5-8 as duplicates of 1-1 and 1-6. In the program memory used here they are exactly that, and
-  5-2 "Noise Sweep" is the only program with noise.
+- **Same programs**: the page lists 5-7 and 5-8 as duplicates of 1-1 and 1-6. In the program memory used here they are that, and
+  5-2 "Noise Sweep" is the only program with noise. The memory was typed in from the Owner's Manual's drawings, and the oscillator pitches of a dozen programs are off: next section.
 - **Pitch detection without the engine**: McLeod's normalised autocorrelation, then at least 97 % of the energy on harmonics of the pitch.
   About 1,000 notes. The engine then plays the same keys for the same time (`tests/hardware_compare.py`).
 - **Recording gain** doesn't matter: harmonics are compared with their own sum.
@@ -60,7 +78,7 @@ The gain is I_ABC / I over the diode current. The engine, like MAME, took the bi
    carrying all of it gives 514 plus bulk resistance.
 
 So each diode carries I_D, and the gain is half. The factor comes from the chip, and was not tuned by ear or fitted. The same formula applies to
-the VCAs, which lowers the output by 7.2 dB without changing the tone.
+the voice VCA and the master VCA. They follow each other, so the output is 2 x 6.02 = 12.04 dB lower, with the same tone (`ACCURACY_REPORT.md`, "Output level").
 
 ## What agrees, and what is open
 
@@ -70,7 +88,7 @@ the VCAs, which lowers the output by 7.2 dB without changing the tone.
 | Filter slope | 1-5: all harmonics within about 1 dB, down to -45 dB: four poles, as modelled |
 | Tuning | the recorded instrument is 9 to 37 cents sharp depending on the program, 23 in the middle (its MASTER TUNE, or the recording). The octaves are stretched by less than 2.5 cents each in 13 of 18 programs. The engine stays at A = 440 Hz |
 | Filter trim | the recorded instrument's filters are about 3 to 4 semitones flat in some programs (1-4, 3-3, 5-6), not in others (1-5, 2-5). Not copied: it is one instrument's calibration |
-| Poly-Mod from oscillator B | **open.** In 5-6 the recording fits about a third of the engine's depth; 1-4 and 3-3 prefer 0.4 to 0.5 but hardly distinguish. Neither schematic nor data sheet gives a reason, so nothing was changed |
+| Poly-Mod from oscillator B | **open, looked at again for 1.3.1.** In 5-6 carrier and four sidebands fit within 1 to 4 dB at 0.35 of the engine's depth; 1-4 and 3-3 prefer 0.4 to 0.5 but hardly distinguish. Ruled out: the filter's step size (corrected in 1.3.1, and far too small an effect); another pulse width (its sidebands would be 15 dB too strong); a misread part (R4251 200 K, R4243 and R4280 150 K, R4105 330, R4108 30 K, R4181 54.9 K, R4187 10 K, all as in the engine). The service manual's tests 4-8 and 4-18 name no depth. All three programs modulate with oscillator B's pulse. No cause found, so nothing was changed: scaling it to one recording would be a guess |
 | Envelope timing | decay of held notes: 1-5 -3 against -5 dB/s, 2-4 -9 against -16, 3-3 -13 against -6. Key velocity of the player's fingers, wheel and release are unknown, so this proves little |
 | PWM, unison | not separable in these recordings (1-1, 2-1, 4-1: chords and five beating voices) |
 | Drift, voice variation | not measurable from short MP3 files |

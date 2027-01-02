@@ -1,5 +1,17 @@
 # Changes
 
+## 1.3.1
+
+- **The panel shows what plays.** After a preset, a program change, INIT, or opening a project, all 24 program knobs and every light stand where the sound has them, in corrected pitch too. In 1.3.0 the knobs kept their last
+  positions. Showing them writes nothing: no automation, no change of the sound. A knob you turn takes over at once.
+- **Your recorded programs are safe with several instances.** Recording one program used to write all 40 back, and could undo what another instance had just recorded. Now only the recorded ones are written, under a lock, in
+  one step, and a damaged file is kept and never written over. If it can't be saved at the moment, the window says NOT SAVED YET and the plugin goes on trying.
+- **PATCH SHEETS**: twelve factory programs a second time, with the oscillator pitches printed in Sequential's Owner's Manual: a true fifth in 2-8, a true fourth in 4-3. FACTORY is unchanged, with the same numbers. `PRESETS.md`.
+- **Filter**: its cutoff is exact up to the top of its range. The calculation used to fall short there, by 0.45 dB at 16 kHz and 19 cents at 10 kHz. 31 comparisons with a circuit simulation instead of 3. 39 of the 40 factory programs sound
+  the same as in 1.3.0 within 0.07 dB; 5-6, nothing but a filter oscillating under fast modulation, is audibly closer to the circuit.
+- **Found out**: why everything is 12 dB quieter than 1.1.0 (that one was too loud), and where the supplied program memory comes from. `ACCURACY_REPORT.md`, `PRESETS.md`.
+- Unchanged: plugin identity, parameters, the 40-step program parameter, program changes, oscillators, envelopes, amplifiers, Poly-Mod, processor load. Projects from 1.2.0 and 1.3.0 open as before.
+
 ## 1.3.0
 
 - **Corrected pitch**, on by default for every preset and every project, old ones too: each key plays its note as on a piano, A = 440 Hz. Octaves, intervals, detuning and

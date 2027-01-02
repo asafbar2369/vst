@@ -5,6 +5,7 @@
 #include "../plugin/Tuning.h"
 #include "../plugin/VintageBank.h"
 #include "../plugin/InitPrograms.h"
+#include "../plugin/PatchSheets.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -691,11 +692,17 @@ static void presetPitch (int part, int parts)
     auto e = boot (1, 1);
     e->board.setRecallVersion (original, tuned); e->board.useRecallVersion (true);
     int pitched = 0, right = 0, left = 0, notes = 0; double worst = 0; std::string bad;
-    for (int n = part; n < 40 + vintage + 1; n += parts)
+    const int firstSheet = 40 + vintage + 1;
+    const bool sheets = part == parts; // the last part: the patch sheet versions
+    for (int n = sheets ? firstSheet : part; n < (sheets ? firstSheet + int (std::size (library::kSheetPrograms)) : firstSheet); n += sheets ? 1 : parts)
     {
+        const auto* sheet = n >= firstSheet ? &library::kSheetPrograms[n - firstSheet] : nullptr;
         Board::Program p = n < 40 ? slotOf (tuned, n) : n < 40 + vintage ? Board::Program {} : slotOf (init, 0);
         if (n >= 40 && n < 40 + vintage) std::copy_n (kVintagePresets[n - 40].data, 24, p.begin());
+        if (sheet != nullptr) p = pitch::transposed (library::fromSheet (*sheet, slotOf (original, sheet->slot)), sheet->shift); // as Processor::choose
         const auto x = Patch::from (p); const auto r = pitch::find (x);
+        // The lower oscillator is the root, except in a fourth: there it is the upper one.
+        const bool fourth = sheet != nullptr && std::abs (sheet->a - sheet->b) == 5;
         // Oscillator B on POLY MOD moves A all the time: the note is then the middle of that movement.
         auto still = x; still.step[Patch::pmodB] = 0;
         const bool moving = x.on[Patch::pmodFreqA] && x.step[Patch::pmodB] > 0;
@@ -704,7 +711,7 @@ static void presetPitch (int part, int parts)
         if (! x.on[Patch::unison]) e->analog.settleGlide(); // as the plugin does in corrected pitch (Processor.cpp)
         if (r.why != pitch::Root::pitched) { ++left; continue; }
         ++pitched;
-        bool ok = r.shift == 0;
+        bool ok = r.shift == 0 || fourth;
         const bool aHeard = x.step[Patch::mixA] > 0 && (x.on[Patch::aSaw] || x.on[Patch::aPulse]), sync = aHeard && x.on[Patch::aSync];
         const bool bHeard = x.step[Patch::mixB] > 0 && (x.on[Patch::bSaw] || x.on[Patch::bTri] || x.on[Patch::bPulse]) && x.on[Patch::bKbd] && ! x.on[Patch::bLow];
         for (int key = 36; key <= 96; ++key) // the whole keyboard
@@ -718,9 +725,9 @@ static void presetPitch (int part, int parts)
             if (x.on[Patch::unison] && x.step[Patch::glide] > 0) { e->keyOn (key, 100); play (*e, 0.3 + 0.9 * std::pow (2, x.step[Patch::glide] / 24.0) * 0.5); }
             const double a = e->analog.oscFrequency (v, 0), b = e->analog.oscFrequency (v, 1);
             if (x.on[Patch::unison] && x.step[Patch::glide] > 0) e->keyOff (key);
-            hz = sync ? b : aHeard && bHeard ? std::min (a, b) : aHeard ? a : b;
+            hz = sync ? b : aHeard && bHeard ? (fourth ? std::max (a, b) : std::min (a, b)) : aHeard ? a : b;
             const double off = cents (hz, 440 * std::pow (2.0, (key - 69) / 12.0)), toNote = off - 1200 * std::round (off / 1200);
-            const double detune = sync || (bHeard && (! aHeard || b < a)) ? x.step[Patch::fineB] * pitch::kFineCents : 0, rest = toNote - (detune > 60 ? detune - 100 : detune);
+            const double detune = sync || (bHeard && (! aHeard || (fourth ? b > a : b < a))) ? x.step[Patch::fineB] * pitch::kFineCents : 0, rest = toNote - (detune > 60 ? detune - 100 : detune);
             ++notes; worst = std::max (worst, std::fabs (rest)); if (std::fabs (rest) >= 6) std::printf ("        preset %d, key %d, voice %d: %+.1f cents\n", n, key, v, rest); ok &= std::fabs (rest) < 6;
         }
         if (moving && r.cents != 0)
@@ -742,10 +749,10 @@ static void presetPitch (int part, int parts)
         }
         if (n < 40 && r.cents != 0) { ok = false; bad += "a factory program with an offset, "; }
         right += ok;
-        if (! ok) bad += (n < 40 ? std::to_string (n / 8 + 1) + "-" + std::to_string (n % 8 + 1) : std::string (n < 40 + vintage ? kVintagePresets[n - 40].name : "INIT")) + ", ";
+        if (! ok) bad += (n < 40 ? std::to_string (n / 8 + 1) + "-" + std::to_string (n % 8 + 1) : (sheet != nullptr ? "sheet" + std::to_string (sheet->slot) : n < 40 + vintage ? std::string (kVintagePresets[n - 40].name) : "INIT")) + ", ";
         play (*e, 0.05);
     }
-    check (right == pitched, "part %d of %d: %d of %d pitched presets sound the note that is played, on all 61 keys (%d notes, at most %.1f cents beside their own fine detune); %d without a pitch of their own are left alone %s", part + 1, parts, right, pitched, notes, worst, left, bad.c_str());
+    check (right == pitched, "part %d of %d: %d of %d pitched presets sound the note that is played, on all 61 keys (%d notes, at most %.1f cents beside their own fine detune); %d without a pitch of their own are left alone %s", part + 1, parts + 1, right, pitched, notes, worst, left, bad.c_str());
     check (e->board.nvram() == original, "the program memory is unchanged");
 }
 
@@ -813,6 +820,6 @@ int main (int argc, char** argv)
     run ("load", load);
     run ("format", presetFormat);
     run ("intervals", storedIntervals);
-    for (int i = 0; i < 4; ++i) run (("presets" + std::to_string (i + 1)).c_str(), [i] { presetPitch (i, 4); });
+    for (int i = 0; i < 5; ++i) run (("presets" + std::to_string (i + 1)).c_str(), [i] { presetPitch (i, 4); });
     return finish();
 }

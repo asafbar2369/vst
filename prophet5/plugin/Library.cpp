@@ -3,7 +3,7 @@
 
 // The names are those of the program map in Sequential's Owner's Manual (CM1000D, 2/82, section 8), all 40 compared.
 // What the program memory holds was compared with the patch diagrams there: 857 knobs agree within 0.35 of a mark and
-// all 836 switches, which is as far as the eye reads. The pitches in words on the sheets, and recordings of a real
+// all 858 switches, which is as far as the eye reads. The pitches in words on the sheets, and recordings of a real
 // instrument, tell where the reading went wrong (docs/PRESETS.md).
 using C = library::FactoryInfo;
 const library::FactoryInfo library::kFactory[library::kSlots] = {

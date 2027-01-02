@@ -7,7 +7,9 @@ to `C:\Program Files\Prophet-5 Rev 3.0`. Windows SmartScreen may ask for confirm
 code-signed. Without the setup program: copy the folder `Prophet-5.vst3` to `C:\Program Files\Common Files\VST3`;
 the EXE runs from anywhere.
 
-Coming from version 1.2.0: the setup program replaces it. Programs, settings, projects, automation and MIDI program changes go on working.
+Coming from version 1.3.0: the setup program replaces it, and everything goes on as before. New: the knobs show the sound that plays, and the folder PATCH SHEETS.
+
+Coming from version 1.2.0: the setup program replaces it, too. Programs, settings, projects, automation and MIDI program changes go on working.
 One thing changes on purpose: **every project now opens in corrected pitch**, so a key plays its note as on a piano. 1-1 and many others used to sound
 three semitones higher. To hear a project as it was, click *PITCH: CORRECTED* at the bottom, or MENU > Original Tuning, and save it.
 
@@ -56,7 +58,7 @@ such as the space bar, letters and function keys, goes on to the DAW. If you cli
 
 - **Top**: menu, browser, previous and next, the preset's name, search, INIT, SAVE, SAVE AS, IMPORT, EXPORT, MIDI LEARN, size.
 - **Bottom**: load of the audio thread, MIDI channel, pitch mode, the value of the knob you move, sounding voices, PANIC.
-- **Libraries**: FACTORY (the 40 programs), VINTAGE 70s-80s (100), USER (yours), FAVORITES, and playlists. Click a column to sort it. Category, characteristics and designer narrow the list;
+- **Libraries**: FACTORY (the 40 programs), VINTAGE 70s-80s (100), PATCH SHEETS (12 factory programs with the pitches of the Owner's Manual), USER (yours), FAVORITES, and playlists. Click a column to sort it. Category, characteristics and designer narrow the list;
   the search looks in names, and in everything else the list shows.
 - **INIT** loads a plain sound into the edit buffer. No stored program changes.
 - **SAVE** writes your changes into the preset if it is one of yours, else it asks for a name. FACTORY and VINTAGE can't be overwritten.
@@ -74,8 +76,9 @@ such as the space bar, letters and function keys, goes on to the DAW. If you cli
   a project also keeps its own copy. Delete that file to return to the supplied set.
 - *Load programs* and *Save programs* in the menu read and write the 1024-byte program memory.
 - FREQUENCY knobs under automation play the value that is in the automation, in both pitch modes.
-- After a project is opened, knob pointers show their last positions, which can differ from the stored
-  program, as on the hardware.
+- The knobs show the sound that plays, also after a preset change or when a project is opened. In corrected pitch FREQUENCY A, FREQUENCY B and CUTOFF show the corrected values. On the hardware the
+  knobs stay where they were left. MASTER TUNE and VOLUME belong to no program and stay where you put them.
+- **NOT SAVED YET** at the bottom: a recorded program couldn't be written to the disk, for the reason given there. The plugin goes on trying; the program is also kept in the project.
 
 ## Switches worth knowing
 

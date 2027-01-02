@@ -4,7 +4,8 @@
 Compares recordings of a real instrument with the engine, harmonics relative to their sum, so gain doesn't matter.
 The notes are found without any knowledge of the engine: McLeod's normalised autocorrelation, then a check that the
 spectrum holds only harmonics of the pitch. The recordings are not in this repository (docs/HARDWARE_COMPARISON.md);
-convert each with: ffmpeg -i x.mp3 -ac 1 -ar 48000 -f f32le 11.f32   SPDX-License-Identifier: AGPL-3.0-only"""
+P5_KEY_OFFSET (semitones from key to pitch) overrules the
+engine's own, when the two oscillators' interval makes the octave ambiguous. Convert each with: ffmpeg -i x.mp3 -ac 1 -ar 48000 -f f32le 11.f32   SPDX-License-Identifier: AGPL-3.0-only"""
 import os, subprocess, sys, tempfile
 import numpy as np
 SR=48000; N=4096; HOP=480
@@ -52,7 +53,7 @@ def offset(p): # key -> pitch in this program, from the engine's own scale, same
 def rel(h): h=h[:16]; return np.maximum(20*np.log10(h/np.sqrt((h**2).sum())+1e-9),-45)
 def slope(x,a,b):
     a,b=a+.25*(b-a),b-.1*(b-a); n=int((b-a)*SR)//480; L=20*np.log10(x[int(a*SR):int(a*SR)+n*480].reshape(n,480).std(1)+1e-6); return np.polyfit(np.arange(n)*.01,L,1)[0]
-render=sys.argv[4:]; p=sys.argv[3]; x=load(f'{sys.argv[1]}/{p}.f32'); off=offset(p); c=[]
+render=sys.argv[4:]; p=sys.argv[3]; x=load(f'{sys.argv[1]}/{p}.f32'); off=(int(os.environ['P5_KEY_OFFSET']),1) if 'P5_KEY_OFFSET' in os.environ else offset(p); c=[]
 if off is None or off[1]<.6: print(p,'-'); sys.exit()
 for a,b,f,cl,l in notes(x,mind=.15):
     q=12*np.log2(f/440)+69-off[0]; k=int(round(q-.2)); h=harm(x[int((a+b)/2*SR)-N//2:][:N],f)

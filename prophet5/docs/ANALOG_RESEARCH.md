@@ -41,5 +41,7 @@ does on real ones.
 ## Numerical method
 
 Internal rate 176.4 to 192 kHz, 4x at 44.1 and 48 kHz. That is needed by the filter's resonance loop and the OTAs' curvature,
-not by the oscillators, whose edges are band-limited in themselves. No other processing is added: no saturation stage, no
+not by the oscillators, whose edges are band-limited in themselves.
+The filter is integrated with the trapezoidal rule, which puts a pole at w where tan(w T / 2) belongs; since 1.3.1 each cell's conductance carries the first
+correction term, 1 + x^2 / 3 with x = w T / 2. This is a correction of the arithmetic, not of the circuit: the component values are as before. ngspice, which uses tiny steps, confirms it (`tests/spice/compare.py`). No other processing is added: no saturation stage, no
 reverb, no stereo effect. The output is mono, as on the instrument.

@@ -13,6 +13,29 @@ Every requirement given for this project, kept up to date with each commit. `[x]
 - [x] 1.1.0 and 1.2.0 kept as backups
 - [x] Self-test uses its own temporary data folder (1.2.0)
 
+- [x] 1.3.0 kept as the reference for 1.3.1
+- [x] Corrected pitch is the default for every project and every pitched preset, old or new; original tuning only by hand; MASTER TUNE at A = 440 Hz
+- [x] The 40 factory programs, their numbers, the 40-step program parameter and program changes stay as they are
+- [x] No import of Arturia or Analog Lab presets (cancelled)
+- [x] Tests are never weakened to pass; native Windows, Wine and Linux results are told apart
+
+## C. Release 1.3.1
+| | Requirement | State |
+|---|---|---|
+| 1 | Recording programs: lock, merging slot by slot, atomic replacement, recovery, two instances and two programs | [x] `plugin_tests programs`, 22 checks |
+| 2 | Analog accuracy: change only on evidence | [x] filter arithmetic corrected; oscillators, CEM3310, VCA, sync, PWM, unison, glide, drift and saturation unchanged, no new evidence against them |
+| | POLY MOD depth | [!] open: one recording speaks for less, no cause in the circuit (`HARDWARE_COMPARISON.md`). Left as the schematic has it |
+| 3 | Filter: CEM3320 model kept; cutoff, resonance, self-oscillation, drive, audio-rate modulation against ngspice | [x] 31 of 31 cases |
+| 4 | 2-8 and 4-3: source of the discrepancy; ROM data unchanged; corrected versions kept apart | [x] PATCH SHEETS, 12 programs |
+| 5 | Piano tuning on all 61 keys, for the new presets as well | [x] 143 of 143 presets, at most 3.8 cents off |
+| 6 | Processor load: idle and playing, several instances, rates, buffers; nothing that changes the sound | [x] `PERFORMANCE.md`: where it goes, what was tried and why it was not taken |
+| 7 | Output level against 1.1.0 explained, volts to digital documented; no gain, normalisation or limiter added | [x] `ACCURACY_REPORT.md` |
+| 8 | Projects of 1.2.0 and 1.3.0, automation, program changes, MIDI learn | @COMPAT@ |
+| 9 | 40 programs against 1.3.0 | [x] 39 the same; 5-6 differs on purpose |
+| 10 | Panel in step with the sound: 24 knobs, lights, every way of changing a preset, INIT; no effect on sound or automation | [x] `plugin_tests sync`, 17 checks, 153 presets in both pitch modes |
+| 11 | The exact files of the ZIP tested: new installation, upgrade from 1.3.0, pluginval, endurance | `ACCURACY_REPORT.md`, section 6 |
+| | FL Studio 25; the firmware on real Windows | [!] can't be done here: `FL_STUDIO_TEST.md`, `selftest\RUN_TESTS.cmd` |
+
 ## B. Release 1.3.0
 | | Requirement | State |
 |---|---|---|

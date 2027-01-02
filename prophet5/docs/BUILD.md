@@ -20,9 +20,11 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
     dsp_tests                              circuit models; no ROMs needed
     firmware_tests <ROM folder> [group]    the whole instrument. Groups: boot tuning tuning2 tuning3 pitch a440 wheel
                                            voices programs state modulation envelopes service cassette sound output drift rates load
-                                           format intervals presets1 to presets4 (pitch of every preset on 61 keys)
+                                           format intervals presets1 to presets5 (pitch of every preset on 61 keys)
     plugin_tests                           the plugin; finds the ROMs as the plugin does (ROMs folder beside it)
-    plugin_tests presets                   all 141 presets through the plugin, with levels
+    plugin_tests presets                   all 153 presets through the plugin, with levels
+    plugin_tests sync                      knobs and lights against the sound, for every preset and way of changing it
+    plugin_tests programs                  the recorded programs' file: several instances, damage, no rights to write
     plugin_tests keys                      preset navigation in a real window
     plugin_tests gui                       the panel: every control by mouse, lettering that touches nothing, lights
     plugin_tests cost                      allocations on the audio thread, load of the window
@@ -41,7 +43,7 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
     hardware_compare.py, note_render.cpp   comparison with recordings of an instrument
     plugin_tests soak <minutes>            random playing with everything moving
     vst3_host "Prophet-5.vst3"             loads the finished plugin as a host does and plays it
-    python3 tests/spice/compare.py <filter_trace>     the filter against ngspice
+    python3 tests/spice/compare.py <filter_trace> [1/4]     the filter against ngspice, 31 cases, or a part of them
     p5render <ROM folder> 1-1 out.wav 48,55,64        plays a program into a WAV file
 
 Exit code 77 means "not run, no ROM files".

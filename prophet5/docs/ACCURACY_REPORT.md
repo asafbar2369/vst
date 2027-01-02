@@ -44,7 +44,7 @@ The strongest independent evidence: the manual's own "normal indications" (TM100
 | 61 keys x 10 oscillators, three units | worst 4.5 cents, rms 1.0 to 1.4 cents |
 | 1 V per octave | scale error at most 0.32 cent per octave |
 | Five voices at A = 440 Hz | 439.76 to 440.24 Hz (within 0.93 cent) |
-| Every preset with a pitch, 133 of 141, in corrected pitch, 61 keys each | at most 3.8 cents beside the note and the preset's own FINE detuning |
+| Every preset with a pitch, 143 of 153, in corrected pitch, 61 keys each | at most 3.8 cents beside the note and the preset's own FINE detuning |
 | MASTER TUNE | -274 to +332 cents |
 | TUNE button | an oscillator 51 cents off returns to -0.17 cents in 7.1 s |
 
@@ -58,9 +58,9 @@ The few cents left are the resolution of the firmware's own tuning, and are kept
 | Aliasing, saws up to 8.4 kHz | strongest alias below 20 kHz -110 dB |
 | Sync, with the 2.6 us hold | -117 dB off the pattern |
 | Filter | 17.81 mV per octave; within 0.49 dB of four ideal poles |
-| Self-oscillation | starts at 36.5 uA; sine, 7 to 18 cents below the pole frequency |
+| Self-oscillation | starts at 36.5 uA; a sine, @OSC@ |
 | Envelope times | within 0.07 % of theory |
-| Filter against ngspice, same network | -47.8, -52.7 and -56.4 dB difference; self-oscillating amplitude within 0.6 % |
+| Filter against ngspice, same network, 31 cases (1.3.1) | all within their limits: @SPICE@ |
 | Whole instrument, 7.9 kHz saw | strongest non-harmonic component -74 dB |
 | Noise floor | -103.9 dBFS rms (0 dBFS is 10 V) |
 | Filter temperature drift | 21 cents per kelvin at 250 Hz; the oscillators 0.4. The manual: "There is also no temperature compensation" |
@@ -69,7 +69,24 @@ The few cents left are the resolution of the firmware's own tuning, and are kept
 
 ### Output level
 
-The gain from the voices to the jack is the circuit's. 0 dBFS is 10 V. The plugin needs no limiter and has none.
+The gain from the voices to the jack is the circuit's, resistor by resistor, and the last step is a division by 10: **0 dBFS is 10 V** at the AUDIO OUT jack. That is the only figure that isn't the instrument's,
+because a digital file has no volts. Two things set it:
+
+- The loudest the instrument can do is 9.5 V (VOLUME 10, every source full, five voices), so nothing can ever reach full scale, and no limiter is needed.
+- 10 V peak is a sine of +19.2 dBu. Converters in studios are aligned to +18 dBu (EBU R68) up to +24 dBu (SMPTE RP 155): a Prophet recorded straight into one would read about the same.
+
+**Against 1.1.0** everything is 12 dB quieter. All of it is one corrected error: each diode of a CA3280 carries the whole bias current, which halves the gain of both amplifiers between a voice and the jack.
+
+| Amplifier | Parts | Gain in 1.1.0 | since 1.2.0 | |
+|---|---|---|---|---|
+| Voice VCA U477, mA per V at 1 mA | 68 K, 20 K, 20 K | 0.0968 | 0.0484 | -6.02 dB |
+| Master VCA U477, the same | 68 K, 15 K, 15 K | 0.1291 | 0.0645 | -6.02 dB |
+| Both | | | | **-12.04 dB** |
+
+The engines of 1.1.0 and 1.3.1, rendered: programs without an envelope on filter or pitch are 12.2 to 12.3 dB apart. The last 0.2 dB are the voice volume trimmers, which
+1.2.0 sets by the service procedure 4-22: louder voices down to the softest. Those with one differ by 7 to 20 dB, because the filter also opens half as far.
+0 dBFS was 10 V in both. (Earlier documents said 7.2 dB: measured against a scale of 17.5 V that was in use for a day.) So 1.1.0 was too loud, and there is nothing to make up for. The evidence for the corrected gain is in
+`HARDWARE_COMPARISON.md`. No manual gives the level at the jack, so the absolute voltage could not be checked on an instrument.
 
 | Setting | Highest peak |
 |---|---|
@@ -149,5 +166,5 @@ numbers, some labels and scales) the manual was followed. The walnut is calculat
 | Sequencer, CV and cassette jacks | not connected in the plugin (cassette is tested in the engine) |
 | The firmware's scale mode | not tested |
 | RELEASE 10 | rings for well over 20 s, which the service manual asks for. Presets that use it (4-7, 5-1, 5-5 and others) go on sounding after key-up; RELEASE off stops them |
-| nvram.bin | marked as a bad dump in MAME, but it is the factory set: its duplicates (5-7 = 1-1, 5-8 = 1-6) and its only noise program (5-2) are those that the owner of a Prophet-5 lists, and eight programs fit the recordings within 6 dB |
+| nvram.bin | typed in from the Owner's Manual's patch diagrams for MAME, not read from an instrument. The same programs as the factory's, knobs to about a third of a mark, and the pitches of twelve programs beside what the manual prints (`PRESETS.md`) |
 | Poly-Mod from oscillator B | one recording (5-6) fits about a third of the depth; no cause found in schematic or data sheet, so unchanged |

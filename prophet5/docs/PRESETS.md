@@ -1,7 +1,7 @@
 # Presets
 
-141 presets are built in: FACTORY (the 40 programs of the program memory), VINTAGE 70s-80s (100), and INIT, which has its
-own button. Your own are in USER.
+153 presets are built in: FACTORY (the 40 programs of the program memory), VINTAGE 70s-80s (100), PATCH SHEETS (12 factory programs with the
+oscillator pitches that Sequential printed), and INIT, which has its own button. Your own are in USER.
 
 ## Pitch
 
@@ -28,8 +28,8 @@ Depth, ratio and modulation are untouched, and no other preset or instance is af
 | 097 Hollow Space Bell | 20.4 | -20.4 | at most 2.3 |
 | 100 Ceramic Percussion | 37.3 | -37.3 | at most 3.7 |
 
-**Measured**: all 61 keys of every preset that has a pitch, 133 presets, 8113 notes. The largest deviation is 3.8 cents, beside the preset's own FINE detuning
-(`firmware_tests`, groups presets1 to presets4). Eight presets have no pitch, a swept or a fixed one.
+**Measured**: all 61 keys of every preset that has a pitch, 143 presets, 8723 notes. The largest deviation is 3.8 cents, beside the preset's own FINE detuning
+(`firmware_tests`, groups presets1 to presets5). Ten presets have no pitch, a swept or a fixed one.
 
 ### How far the tone changes
 
@@ -40,7 +40,8 @@ Corrected and original program, both at the pitch where they match: 19 of 22 mov
 
 ### Programs with an ambiguous root
 
-Marked * below. Their oscillators form neither octaves nor fifths, so more than one reading is possible. The rule is the same for all: the lower oscillator is the root.
+Marked * below. Their oscillators form neither octaves nor fifths, so more than one reading is possible. The rule is the same for all: the lower oscillator is the root. The PATCH SHEETS versions of the same
+programs have octaves, a fifth, a fourth or a third, and no such doubt.
 
 | Program | B from A | Played as C |
 |---|---|---|
@@ -56,61 +57,84 @@ Marked * below. Their oscillators form neither octaves nor fifths, so more than 
 
 ## FACTORY
 
-The names come from `presets/factory_name_reference.json`. Sequential's own patch sheets were not available, so none is called confirmed. "agrees" means that the stored program, or a recording of a real instrument,
-bears the name out. "reference" means that the name is only taken from the list. "differs" means that the program contradicts its name.
+The names are those of the program map in Sequential's Owner's Manual (CM1000D, February 1982, section 8); all 40 match. Its patch sheets show every knob and switch of every program.
+"agrees" means that the stored program is the one on its sheet, or fits a recording of a real instrument. "differs" means that the pitches of its oscillators are not those on the sheet.
 
 | No. | Name | Category | Root as stored, for a C | Correction in semitones | Check |
 |---|---|---|---|---|---|
-| 1-1 | Brass | Brass | D# | -3, filter -0.25 V | reference |
+| 1-1 | Brass | Brass | D# | -3, filter -0.25 V | agrees: as on its patch sheet. Oscillator B is off; the sheet has it an octave above A, stored are 9 semitones |
 | 1-2 | Low Strings | Strings | D# | -3 | agrees: two detuned pulse waves with pulse width modulation, 21 semitones below 3-4 |
-| 1-3 | Muted Clav. | Keys | D# | -3 | agrees: narrow pulse waves, no sustain |
-| 1-4 | Percussive Electric Piano | Keys | C | 0 | agrees: matches a recording of the real instrument |
+| 1-3 | Muted Clav. | Keys | D# | -3 | agrees: as on its patch sheet, except DECAY of the amplifier: 5 here, 0 there. That would be a click, and the real instrument holds its notes |
+| 1-4 | Percussive Electric Piano | Keys | C | 0 | agrees: matches a recording of the real instrument. Its patch sheet has the synced oscillator A 5 semitones lower, which fits the recording slightly less |
 | 1-5 | Flutes | Organs | C | 0 | agrees: matches a recording of the real instrument |
-| 1-6 | Harpsichord | Keys | D# (B +9 from A) * | -3 | agrees: narrow pulse waves, no sustain. Its duplicate 5-8 has oscillator A three semitones lower, an octave under B |
+| 1-6 | Harpsichord | Keys | D# (B +9 from A) * | -3 | differs: its patch sheet has oscillator B an octave above A, stored are 9 semitones |
 | 1-7 | Sync I | Leads | D# | -3 | agrees: oscillator sync, swept by the filter envelope |
-| 1-8 | Percussive Organ | Organs | D# (B -27 from A) * | -3 | reference |
-| 2-1 | Unison Glide With Resonance | Leads | F# (B -9 from A) * | -6 | agrees: unison, glide 6, resonance 6.5 |
-| 2-2 | Harmonium | Organs | C (B -3 from A) * | 0 | reference |
+| 1-8 | Percussive Organ | Organs | D# (B -27 from A) * | -3 | differs: its patch sheet has oscillator A two octaves and a fifth above B, stored are 27 semitones. The recording of a real instrument fits the sheet |
+| 2-1 | Unison Glide With Resonance | Leads | F# (B -9 from A) * | -6 | differs: its patch sheet has oscillator A an octave above B, stored are 9 semitones |
+| 2-2 | Harmonium | Organs | C (B -3 from A) * | 0 | differs: its patch sheet has both oscillators at the same pitch, slightly detuned; stored is A three semitones higher |
 | 2-3 | Organ With Resonance | Organs | D# | -3 | agrees: sustained, resonance 7 |
 | 2-4 | Toy Piano | Keys | C | 0 | agrees: matches a recording of the real instrument |
 | 2-5 | Trumpet/Flute | Brass | D# | -3 | agrees: matches a recording of the real instrument |
 | 2-6 | Filter Mod | Effects and Atmospheres | D# | -3 | agrees: Poly-Mod on the filter |
-| 2-7 | Reed Organ | Organs | C | 0 | reference |
-| 2-8 | Brass In Fifths | Brass | D# (B +6 from A) * | -3 | differs: the oscillators stand 6 semitones apart in the program memory supplied with this instrument; a recording of the real instrument has a fifth, 7. FREQUENCY B two steps (one semitone) higher makes it one |
+| 2-7 | Reed Organ | Organs | C | 0 | differs: its patch sheet has the synced oscillator A an octave and a third up, stored is one semitone less |
+| 2-8 | Brass In Fifths | Brass | D# (B +6 from A) * | -3 | differs: its patch sheet and a recording of a real instrument have a fifth, 7 semitones, between the oscillators; stored are 6 |
 | 3-1 | Pipe Organ Flutes | Organs | C | 0 | agrees: matches a recording of the real instrument |
-| 3-2 | Sync II | Leads | D# | -3 | agrees: oscillator sync, and matches a recording of the real instrument |
+| 3-2 | Sync II | Leads | D# | -3 | agrees: matches a recording of the real instrument. Its patch sheet gives both oscillators the same pitch in words, but draws A higher, and the recording bears that out |
 | 3-3 | Electric Piano | Keys | D# | -3 | agrees: matches a recording of the real instrument |
 | 3-4 | High Strings | Strings | C | 0 | agrees: two detuned pulse waves with pulse width modulation, 21 semitones above 1-2 |
 | 3-5 | Octave Sawteeth | Poly Synths | D# | -3 | agrees: two sawtooth waves exactly an octave apart |
-| 3-6 | Release-Repeat | Effects and Atmospheres | D# | -3 | reference |
-| 3-7 | Delayed Harmonic | Effects and Atmospheres | D# (B -33 from A) * | -3 | reference |
-| 3-8 | Echo-Repeat | Effects and Atmospheres | C | 0 | reference |
+| 3-6 | Release-Repeat | Effects and Atmospheres | D# | -3 | agrees: as on its patch sheet |
+| 3-7 | Delayed Harmonic | Effects and Atmospheres | D# (B -33 from A) * | -3 | differs: its patch sheet has oscillator A three octaves above B, stored are 33 semitones |
+| 3-8 | Echo-Repeat | Effects and Atmospheres | C | 0 | agrees: as on its patch sheet |
 | 4-1 | Pulse-Width Mod | Pads | D# | -3 | agrees: oscillator B as a slow modulator of A's pulse width |
 | 4-2 | Slow Sync Sweep | Effects and Atmospheres | D# | -3 | agrees: oscillator sync, swept by a slow filter envelope |
-| 4-3 | Fourths With Resonance | Poly Synths | C (B -3 from A) * | 0 | differs: resonance 7, but the oscillators stand 3 semitones apart in the program memory supplied with this instrument; a recording of the real instrument has a fourth, 5. FREQUENCY A two semitones higher makes it one |
-| 4-4 | Sweeping Harmonics | Effects and Atmospheres | C | 0 | reference |
-| 4-5 | Slow Sync | Effects and Atmospheres | C | 0 | agrees: oscillator sync with a slow attack |
+| 4-3 | Fourths With Resonance | Poly Synths | C (B -3 from A) * | 0 | differs: its patch sheet and a recording of a real instrument have a fourth, 5 semitones, between the oscillators; stored are 3 |
+| 4-4 | Sweeping Harmonics | Effects and Atmospheres | C | 0 | agrees: as on its patch sheet |
+| 4-5 | Slow Sync | Effects and Atmospheres | C | 0 | differs: its patch sheet has the synced oscillator A three semitones lower |
 | 4-6 | Random Arpeggiator | Plucks and Sequences | D# | -3 | agrees: a low-frequency oscillator B steps the filter |
 | 4-7 | Sawtooth Arpeggiator | Plucks and Sequences | D# | -3 | agrees: a low-frequency sawtooth on oscillator B moves the filter |
-| 4-8 | Clangorous Bells | Percussion | D# | -3 | agrees: oscillator B modulates A's frequency at full depth, no sustain |
-| 5-1 | Alien | Effects and Atmospheres | no oscillator is heard | left alone | reference |
+| 4-8 | Clangorous Bells | Percussion | D# | -3 | differs: its patch sheet has the oscillators 7 semitones apart, stored are 3 |
+| 5-1 | Alien | Effects and Atmospheres | no oscillator is heard | left alone | agrees: as on its patch sheet |
 | 5-2 | Noise Sweep | Effects and Atmospheres | no oscillator is heard | left alone | agrees: the only program with noise, its filter swept slowly |
-| 5-3 | Descending Bells | Percussion | swept by the envelope | left alone | agrees: oscillator B modulates A's frequency, with the envelope |
+| 5-3 | Descending Bells | Percussion | swept by the envelope | left alone | differs: its patch sheet has both oscillators at the same pitch, stored is B three semitones higher |
 | 5-4 | Descending Pulse Wave Mod | Effects and Atmospheres | swept by the envelope | left alone | agrees: a low-frequency pulse wave and the envelope move a pulse wave's pitch |
-| 5-5 | Helicopter | Effects and Atmospheres | does not follow the keys | left alone | reference |
+| 5-5 | Helicopter | Effects and Atmospheres | does not follow the keys | left alone | differs: its patch sheet has oscillator B on a low E, stored is the A above it |
 | 5-6 | Resonance Bells | Percussion | no oscillator is heard | left alone | agrees: nothing but the filter's own resonance, modulated by oscillator B |
-| 5-7 | Dupe Prog 11 | Brass | D# | -3, filter -0.25 V | agrees: sounds like 1-1: only the pulse widths differ, and no pulse wave is on |
-| 5-8 | Dupe Prog 16 | Keys | C | 0 | agrees: as 1-6, but oscillator A is set to 4.0 instead of 4.5 |
+| 5-7 | Dupe Prog 11 | Brass | D# | -3, filter -0.25 V | agrees: the duplicate of 1-1 |
+| 5-8 | Dupe Prog 16 | Keys | C | 0 | agrees: the duplicate of 1-6, with the right octave between the oscillators |
 
-### 2-8 and 4-3
+### Where the program memory comes from
 
-Brass In Fifths is stored with 6 semitones, Fourths With Resonance with 3; recordings of a real instrument have 7 and 5. Traced from end to end:
+`nvram.bin` is **not a dump of an instrument**. MAME, its source, says so: "Handcrafted from diagrams in the owner's manual. Won't match factory settings exactly."
+Somebody read the knobs off the drawings. Most knobs need no more than that, but a FREQUENCY knob has a mark for every five semitones, and a small error of reading is another interval. Its FREQUENCY
+values are all multiples of three semitones, so a fifth or a fourth can't occur.
 
-- The files have the checksums of the known dump, and every one of the 960 values is a whole multiple of the firmware's recall step: nothing suggests a flipped bit.
-- The firmware turns 2 steps into one semitone, the converter's voltages agree, and the oscillators sound 6.01 and 3.00 semitones apart.
-- Programs that store true fourths, fifths and octaves are rendered as such (5.00 to 7.01, 12.00 semitones).
+Compared with the sheets again, by eye: 857 knobs agree within 0.35 of a mark, and all 858 switches. Four knobs don't, and were left alone: AMPLIFIER DECAY of 1-3, FILTER ENVELOPE AMOUNT of 1-4 and LFO
+FREQUENCY of 3-5 differ by more, one in 2-3 can't be read. But the sheets also give the oscillators' pitches **in words**, and there more than a dozen programs differ, 2-8 and 4-3 among them.
 
-So the emulation plays what is stored, and the difference is in the stored data. It was not changed. To make the intervals by hand: in 2-8 FREQUENCY B one semitone up, in 4-3 FREQUENCY A two semitones up.
+The emulation plays what is stored: files, firmware, converter and oscillators were traced from end to end, and 2-8 sounds 6.01 semitones apart, 4-3 3.00. The file was not changed, and FACTORY still plays it exactly.
+
+## PATCH SHEETS
+
+Twelve factory programs with both oscillators set to the pitches in words. Nothing else differs from the program in FACTORY. They have IDs of their own, and neither the 40 programs, their numbers nor the host's list are touched.
+
+| Preset | Oscillator A | Oscillator B | Interval in FACTORY | Interval here | Recording of a real instrument |
+|---|---|---|---|---|---|
+| 1-6 S | 0 | +12 | 9 | 12, an octave | no single notes to compare |
+| 1-8 S | +19 | -12 | 27 | 31, two octaves and a fifth | harmonics 10.5 dB off as stored, **2.3 dB** here |
+| 2-1 S | 0 | -12 | 9 | 12, an octave | 9.0 and 8.6 dB |
+| 2-2 S | 0 | 0 | 3 | the same pitch, slightly detuned | 10.2 and 9.6 dB |
+| 2-7 S | +16 | 0 | 15 | 16, an octave and a third | 14.7 and **11.5 dB** |
+| 2-8 S | -12 | -5 | 6 | **7, a fifth** | a fifth in 65 of 65 places |
+| 3-7 S | +24 | -12 | 33 | 36, three octaves | not recognisable as stored, 10.1 dB here |
+| 4-3 S | 0 | -5 | 3 | **5, a fourth** | a fourth in 12 of 12 places |
+| 4-5 S | 0 | -24 | 27 | 24, two octaves | no single notes to compare |
+| 4-8 S | +6 | -1 | 3 | 7, a fifth | no single notes to compare |
+| 5-3 S | -12 | -12 | 3 | the same pitch | no single notes to compare |
+| 5-5 S | -24 | -8 | 21 | 16 | doesn't follow the keys |
+
+Pitches in semitones from the C of the keyboard. Two sheets were **not** followed, because the recording speaks against them: 1-4 (5.8 dB as stored, 6.3 by the sheet) and 3-2 (5.9 and 12.3 dB).
+In 1-1 and 5-7 oscillator B stands 9 semitones up instead of 12, but is switched off.
 
 ## VINTAGE 70s-80s
 
@@ -125,7 +149,7 @@ Seven were refined afterwards (`presets/vintage_refinements.json`).
 | 004 | Satin Octaves | Strings | |
 | 005 | Dusk Cello | Strings | |
 | 006 | Airborne Violins | Strings | |
-| 007 | Tape String Cloud | Strings |; refined: 7 dB below the other strings: mixer up, same balance, filter a little wider |
+| 007 | Tape String Cloud | Strings | refined: 7 dB below the other strings: mixer up, same balance, filter a little wider |
 | 008 | Copper Quartet | Strings | |
 | 009 | Night String Machine | Strings | |
 | 010 | Golden Arco | Strings | |
@@ -137,7 +161,7 @@ Seven were refined afterwards (`presets/vintage_refinements.json`).
 | 016 | Soft Orbit | Pads | |
 | 017 | Ashen Air | Pads | |
 | 018 | Velour Fifths | Pads | |
-| 019 | Polar Bloom | Pads |; refined: barely audible in the first two seconds: faster attacks, still the slowest pad, and mixer up |
+| 019 | Polar Bloom | Pads | refined: barely audible in the first two seconds: faster attacks, still the slowest pad, and mixer up |
 | 020 | Evening Film | Pads | |
 | 021 | Neon Horns | Brass | |
 | 022 | Studio Brass Stack | Brass | |
@@ -156,7 +180,7 @@ Seven were refined afterwards (`presets/vintage_refinements.json`).
 | 035 | Chrome Bassline | Bass | |
 | 036 | Dark Current | Bass | |
 | 037 | Pocket Mono | Bass | |
-| 038 | Resonant Pluck Bass | Bass |; refined: 10 dB below the other basses, the filter hardly opened: cutoff, decay and mixer up |
+| 038 | Resonant Pluck Bass | Bass | refined: 10 dB below the other basses, the filter hardly opened: cutoff, decay and mixer up |
 | 039 | Warm Octave Bass | Bass | |
 | 040 | Voltage Thump | Bass | |
 | 041 | Velvet EP | Keys | |
@@ -203,7 +227,7 @@ Seven were refined afterwards (`presets/vintage_refinements.json`).
 | 082 | Neon Pluck | Plucks and Sequences | |
 | 083 | Knob Tick | Plucks and Sequences | |
 | 084 | Octave Step | Plucks and Sequences | |
-| 085 | Swoop Pluck | Plucks and Sequences |; refined: quiet for a pluck: mixer up, and the envelope opens the filter for the swoop |
+| 085 | Swoop Pluck | Plucks and Sequences | refined: quiet for a pluck: mixer up, and the envelope opens the filter for the swoop |
 | 086 | Soft Sequence | Plucks and Sequences | |
 | 087 | Glass Steps | Plucks and Sequences | |
 | 088 | Bright Pulse Gate | Plucks and Sequences | |
@@ -217,7 +241,7 @@ Seven were refined afterwards (`presets/vintage_refinements.json`).
 | 096 | Airfield | Effects and Atmospheres | no pitch of its own; refined: quiet: more noise, filter a little wider |
 | 097 | Hollow Space Bell | Effects and Atmospheres | offset -20.4 cents |
 | 098 | Distant Siren | Effects and Atmospheres | |
-| 099 | Voltage Fog | Effects and Atmospheres |; refined: quiet: mixer up, same balance, faster attack |
+| 099 | Voltage Fog | Effects and Atmospheres | refined: quiet: mixer up, same balance, faster attack |
 | 100 | Ceramic Percussion | Effects and Atmospheres | offset -37.3 cents |
 
 ## Files
