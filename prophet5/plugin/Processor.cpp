@@ -63,9 +63,10 @@ void Processor::start()
     factory = programs;
     haveFactory = roms.have[3];
     juce::MemoryBlock own;
-    if (RomLibrary::userFolder().getChildFile ("Programs.bin").loadFileAsData (own) && own.getSize() == programs.size())
-        std::memcpy (programs.data(), own.getData(), programs.size());
-    heardSlots = uint64_t (RomLibrary::userFolder().getChildFile ("Programs.tuning").loadFileAsString().getHexValue64());
+    const auto mine = RomLibrary::userFolder().getChildFile ("Programs.bin"), heard = RomLibrary::userFolder().getChildFile ("Programs.tuning");
+    programsUnread = mine.existsAsFile() && ! PresetStore::readWhole (mine, own);
+    if (own.getSize() == programs.size()) std::memcpy (programs.data(), own.getData(), programs.size());
+    if (own.reset(); heard.existsAsFile() && PresetStore::readWhole (heard, own)) heardSlots = uint64_t (own.toString().getHexValue64());
     storedPrograms = programs;
     noteChanges (storedPrograms);
     correctSlots();
@@ -461,8 +462,11 @@ void Processor::rememberPrograms()
     correctSlots();
     const auto folder = RomLibrary::userFolder();
     folder.createDirectory();
-    PresetStore::writeWhole (folder.getChildFile ("Programs.bin"), now.data(), now.size());
-    folder.getChildFile ("Programs.tuning").replaceWithText (juce::String::toHexString (juce::int64 (heardSlots)));
+    const auto mine = folder.getChildFile ("Programs.bin");
+    if (programsUnread) { if (mine.existsAsFile() && ! mine.moveFileTo (folder.getNonexistentChildFile ("Programs kept", ".bin"))) return; programsUnread = false; } // never write over programs that couldn't be read
+    PresetStore::writeWhole (mine, now.data(), now.size());
+    const auto mask = juce::String::toHexString (juce::int64 (heardSlots));
+    PresetStore::writeWhole (folder.getChildFile ("Programs.tuning"), mask.toRawUTF8(), mask.getNumBytesAsUTF8());
 }
 
 // Prepares the version of every slot that corrected pitch recalls. The memory itself is never changed.
@@ -535,7 +539,7 @@ bool Processor::loadPrograms (const juce::File& f)
     rememberPrograms();
     heardSlots = 0;             // a file says nothing about how it was heard: every program in it is corrected
     correctSlots();
-    RomLibrary::userFolder().getChildFile ("Programs.tuning").replaceWithText ("0");
+    RomLibrary::userFolder().getChildFile ("Programs.tuning").replaceWithText ("0", false, false, nullptr);
     const juce::SpinLock::ScopedLockType sl (lock);
     engine.selectProgram (engine.currentProgram());
     return true;

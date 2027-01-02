@@ -170,6 +170,7 @@ static int windows (juce::AudioPluginFormat& format, const juce::PluginDescripti
     section ("The window in a host, again and again");
     juce::String error; auto p = format.createInstanceFromDescription (type, 48000, 512, error); p->enableAllBuses(); p->prepareToPlay (48000, 512); run (*p, 48000, 0.3);
     const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    const bool plays = level (run (*p, 48000, 0.5, { Msg::noteOn (1, 60, 1.0f) })) > 1e-4; run (*p, 48000, 0.1, { Msg::noteOff (1, 60) });
     int opened = 0, sized = 0, asked = 0, shown = 0; juce::String got;
     const auto memory = [] { juce::String s = juce::File ("/proc/self/statm").loadFileAsString(); return s.fromFirstOccurrenceOf (" ", false, false).getIntValue() * 4 / 1024; };
     int before = 0;
@@ -192,7 +193,8 @@ static int windows (juce::AudioPluginFormat& format, const juce::PluginDescripti
     const auto sound = run (*p, 48000, 0.5, { Msg::noteOn (1, 60, 1.0f) });
     check (opened == times && shown == times, "opened and closed %d times while it plays", opened);
     check (sized == asked, "%d of %d sizes are taken on %s", sized, asked, got.substring (0, 200).toRawUTF8());
-    check (level (sound) > 1e-4, "and it still plays (%.1f dBFS)", db (level (sound)));
+    if (plays) check (level (sound) > 1e-4, "and it still plays (%.1f dBFS)", db (level (sound)));
+    else std::printf ("  NOT RUN  whether it still plays: no ROM files\n");
     if (before > 0) check (memory() - before < 40, "memory grew by %d MB over the last %d windows", memory() - before, times - times / 3);
     return finish();
 }

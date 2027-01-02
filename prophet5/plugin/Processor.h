@@ -139,6 +139,7 @@ private:
     std::atomic<bool> rawTuning { false };
     std::array<double, 40> slotCv {}, slotTune {}; // volts and cents that belong to the slots' corrected versions
     uint64_t heardSlots = 0;                    // slots recorded with corrected pitch on: they hold what was heard
+    bool programsUnread = false;
     uint32_t recallsSeen = 0;
     int      settleIn = 0;
     double libraryCv = 0, filterCvNow = 0, libraryTune = 0;

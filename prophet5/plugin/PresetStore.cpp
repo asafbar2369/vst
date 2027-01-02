@@ -122,8 +122,31 @@ void PresetStore::addBuiltIn()
     }
 }
 
+// Two instances, perhaps in two programs, must not write over each other between reading and writing.
+static const char* const kBusy = "Another instance is saving presets at the moment. Nothing was changed; please try again.";
+namespace { struct Alone { juce::InterProcessLock lock { "Prophet-5 presets " + String::toHexString (PresetStore::root().getFullPathName().hashCode64()) }; const bool held = lock.enter (5000); }; }
+
+bool PresetStore::readWhole (const juce::File& f, juce::MemoryBlock& out)
+{
+    // Windows may refuse to open a file for a moment: while it is being replaced, or while a virus scanner
+    // has it. That is not the same as an empty file, and whoever asks must be told.
+    for (int i = 0; i < 40; ++i)
+    {
+        {
+            juce::FileInputStream in (f);
+            if (in.openedOk()) { out.reset(); const auto size = in.getTotalLength(); if (size == 0 || juce::int64 (in.readIntoMemoryBlock (out)) == size) return true; }
+        }
+        if (i > 3 && ! f.exists()) return false;
+        juce::Thread::sleep (25);
+    }
+    return false;
+}
+static bool readText (const juce::File& f, String& text) { juce::MemoryBlock m; if (! PresetStore::readWhole (f, m)) return false; text = m.toString(); return true; }
+static String unreadable (const juce::File& f) { return f.getFullPathName() + " can't be read at the moment, or is damaged. It was left as it is, and nothing was saved. Try again, or choose another bank."; }
+
 void PresetStore::reload()
 {
+    const Alone alone; // nobody replaces a file while this reads
     presets.clear(); files.clear();
     clearUnfinished();
     readLibrary();
@@ -141,7 +164,8 @@ void PresetStore::readBank (BankFile& b)
 {
     std::vector<Preset> in;
     String bank;
-    const auto text = b.file.loadFileAsString();
+    String text;
+    readText (b.file, text);
     b.read = text.hashCode64();
     if (! fromJson (text, bank, in)) { if (b.bank.isEmpty()) b.bank = b.file.getFileNameWithoutExtension(); return; }
     b.bank = bank.isNotEmpty() ? bank : b.file.getFileNameWithoutExtension();
@@ -160,23 +184,26 @@ PresetStore::BankFile& PresetStore::bankFile (int folder, const String& bank)
         // Another process may have made it since; take it if it is this bank.
         BankFile other { folder, {}, f, {} };
         String there; std::vector<Preset> in;
-        if (fromJson (f.loadFileAsString(), there, in) && there.equalsIgnoreCase (bank)) { files.push_back (other); readBank (files.back()); index(); return files.back(); }
+        String text;
+        if (readText (f, text) && fromJson (text, there, in) && there.equalsIgnoreCase (bank)) { files.push_back (other); readBank (files.back()); index(); return files.back(); }
         f = f.getNonexistentSibling();
     }
     files.push_back ({ folder, bank, f, {} });
     return files.back();
 }
 
-void PresetStore::refresh (BankFile& b)
+bool PresetStore::refresh (BankFile& b)
 {
     // Another instance may have written the file a moment ago: its time stamp is too coarse to tell.
-    if (! b.file.existsAsFile()) return;
-    const auto text = b.file.loadFileAsString();
-    String bank; std::vector<Preset> in;
-    if (text.hashCode64() == b.read || ! fromJson (text, bank, in)) return;
+    // False: there is a file, but what it holds is not known. Then it must not be written either.
+    if (! b.file.existsAsFile()) return true;
+    String text, bank; std::vector<Preset> in;
+    if (! readText (b.file, text) || ! fromJson (text, bank, in)) return false;
+    if (text.hashCode64() == b.read) return true;
     presets.erase (std::remove_if (presets.begin(), presets.end(), [&] (const Preset& p) { return p.folder == b.folder && p.bank == b.bank; }), presets.end());
     readBank (b);
     index();
+    return true;
 }
 
 bool PresetStore::writeWhole (const juce::File& f, const void* data, size_t size)
@@ -211,10 +238,6 @@ void PresetStore::clearUnfinished()
     }
 }
 
-// Two instances, perhaps in two programs, must not write over each other between reading and writing.
-static const char* const kBusy = "Another instance is saving presets at the moment. Nothing was changed; please try again.";
-namespace { struct Alone { juce::InterProcessLock lock { "Prophet-5 presets " + String::toHexString (PresetStore::root().getFullPathName().hashCode64()) }; const bool held = lock.enter (5000); }; }
-
 String PresetStore::write (BankFile& b)
 {
     std::vector<const Preset*> out;
@@ -238,7 +261,7 @@ String PresetStore::add (std::vector<Preset>& in, int* added, int* known)
     {
         // By index: bankFile() and refresh() may move the vector's contents.
         auto& b = bankFile (where.first, list.front()->bank);
-        refresh (b);
+        if (! refresh (b)) { error = unreadable (b.file); continue; }
         std::map<String, int> names; // lower case -> index in presets
         for (size_t i = 0; i < presets.size(); ++i) if (presets[i].folder == b.folder && presets[i].bank == b.bank) names[presets[i].name.toLowerCase()] = int (i);
         for (auto* p : list)
@@ -276,7 +299,7 @@ String PresetStore::update (const Preset& changed)
     if (! alone.held) return kBusy;
     if (library::isSlot (changed.id))
     {
-        readLibrary();
+        if (! readLibrary()) return kBusy;
         slotTexts[changed.uid] = changed;
         for (auto& p : presets) if (p.id == changed.id) { p.name = changed.name; p.category = changed.category; p.designer = changed.designer; p.comment = changed.comment; p.tags = changed.tags; finish (p); }
         ++changes;
@@ -290,8 +313,8 @@ String PresetStore::update (const Preset& changed)
     next.folder = folder;
     next.bank = next.bank.trim().isEmpty() ? from : next.bank.trim();
     next.name = next.name.trim().isEmpty() ? String ("Untitled") : next.name.trim();
-    refresh (bankFile (folder, from));
-    if (! next.bank.equalsIgnoreCase (from)) { auto& to = bankFile (folder, next.bank); refresh (to); next.bank = to.bank; }
+    if (auto& b = bankFile (folder, from); ! refresh (b)) return unreadable (b.file);
+    if (! next.bank.equalsIgnoreCase (from)) { auto& to = bankFile (folder, next.bank); if (! refresh (to)) return unreadable (to.file); next.bank = to.bank; }
     finish (next);
     const auto now = byId.find (changed.id);
     if (now == byId.end()) return "The preset has been deleted elsewhere.";
@@ -311,7 +334,7 @@ String PresetStore::remove (const std::vector<int>& which)
     String error;
     for (const auto& [where, uids] : banksOf)
     {
-        refresh (bankFile (where.first, where.second));
+        if (auto& there = bankFile (where.first, where.second); ! refresh (there)) { error = unreadable (there.file); continue; }
         presets.erase (std::remove_if (presets.begin(), presets.end(), [&uids = uids] (const Preset& p) { return uids.contains (p.uid); }), presets.end());
         index();
         auto& b = bankFile (where.first, where.second);
@@ -335,12 +358,14 @@ int PresetStore::count (int folder) const { int n = 0; for (const auto& p : pres
 
 // ------------------------------------------------------------------------ favorites and playlists
 
-void PresetStore::readLibrary()
+bool PresetStore::readLibrary()
 {
     const auto f = root().getChildFile ("Library.json");
-    if (! f.existsAsFile()) return;
-    const auto v = juce::JSON::parse (f);
-    if (! v.isObject()) return; // damaged: what is in memory is kept and written again
+    if (! f.existsAsFile()) return true;
+    String text;
+    if (! readText (f, text)) return false;
+    const auto v = juce::JSON::parse (text);
+    if (! v.isObject()) return f.moveFileTo (f.getNonexistentSibling().withFileExtension ("damaged")); // kept aside; what is in memory is written anew
     favorites = strings (v["favorites"]);
     lists.clear();
     if (const auto* a = v["playlists"].getArray()) for (const auto& x : *a) lists.push_back ({ x["name"].toString(), strings (x["presets"]) });
@@ -351,6 +376,7 @@ void PresetStore::readLibrary()
             Preset p; p.uid = x["uid"].toString(); p.name = x["name"].toString(); p.category = x["category"].toString(); p.designer = x["designer"].toString(); p.comment = x["comment"].toString(); p.tags = strings (x["characteristics"]);
             slotTexts[p.uid] = p;
         }
+    return true;
 }
 
 String PresetStore::writeLibrary()
@@ -380,15 +406,14 @@ String PresetStore::writeLibrary()
 String PresetStore::setFavorite (const String& uid, bool yes)
 {
     const Alone alone;
-    if (! alone.held) return kBusy;
-    readLibrary();
+    if (! alone.held || ! readLibrary()) return kBusy;
     if (yes) favorites.addIfNotAlreadyThere (uid); else favorites.removeString (uid);
     return writeLibrary();
 }
-String PresetStore::newPlaylist (const String& name) { const Alone alone; if (! alone.held) return kBusy; readLibrary(); lists.push_back ({ name.trim().isEmpty() ? "Playlist " + String (lists.size() + 1) : name.trim(), {} }); return writeLibrary(); }
-String PresetStore::renamePlaylist (int i, const String& name) { const Alone alone; if (! alone.held) return kBusy; readLibrary(); if (i < 0 || i >= int (lists.size()) || name.trim().isEmpty()) return {}; lists[size_t (i)].name = name.trim(); return writeLibrary(); }
-String PresetStore::deletePlaylist (int i) { const Alone alone; if (! alone.held) return kBusy; readLibrary(); if (i < 0 || i >= int (lists.size())) return {}; lists.erase (lists.begin() + i); return writeLibrary(); }
-String PresetStore::setPlaylist (int i, const StringArray& uids) { const Alone alone; if (! alone.held) return kBusy; readLibrary(); if (i < 0 || i >= int (lists.size())) return {}; lists[size_t (i)].uids = uids; return writeLibrary(); }
+String PresetStore::newPlaylist (const String& name) { const Alone alone; if (! alone.held) return kBusy; if (! readLibrary()) return kBusy; lists.push_back ({ name.trim().isEmpty() ? "Playlist " + String (lists.size() + 1) : name.trim(), {} }); return writeLibrary(); }
+String PresetStore::renamePlaylist (int i, const String& name) { const Alone alone; if (! alone.held) return kBusy; if (! readLibrary()) return kBusy; if (i < 0 || i >= int (lists.size()) || name.trim().isEmpty()) return {}; lists[size_t (i)].name = name.trim(); return writeLibrary(); }
+String PresetStore::deletePlaylist (int i) { const Alone alone; if (! alone.held) return kBusy; if (! readLibrary()) return kBusy; if (i < 0 || i >= int (lists.size())) return {}; lists.erase (lists.begin() + i); return writeLibrary(); }
+String PresetStore::setPlaylist (int i, const StringArray& uids) { const Alone alone; if (! alone.held) return kBusy; if (! readLibrary()) return kBusy; if (i < 0 || i >= int (lists.size())) return {}; lists[size_t (i)].uids = uids; return writeLibrary(); }
 
 // ------------------------------------------------------------------------------------- searching
 

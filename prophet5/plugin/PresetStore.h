@@ -81,6 +81,7 @@ public:
     void reload();
 
     static bool writeWhole (const juce::File&, const void* data, size_t size); // atomically
+    static bool readWhole (const juce::File&, juce::MemoryBlock&); // false if it can't be read, which doesn't mean that it is empty
     static void clearUnfinished();
 
 private:
@@ -90,9 +91,9 @@ private:
     void addBuiltIn();
     void readBank (BankFile&);
     BankFile& bankFile (int folder, const juce::String& bank);
-    void refresh (BankFile&);                   // when another process has written it
+    bool refresh (BankFile&);                   // when another process has written it
     juce::String write (BankFile&);
-    void readLibrary();
+    bool readLibrary();
     juce::String writeLibrary();
 
     std::vector<Preset> presets;

@@ -136,18 +136,24 @@ static void concurrentTests()
     juce::OwnedArray<juce::ChildProcess> all;
     for (int i = 0; i < writers; ++i) all.add (new juce::ChildProcess())->start (juce::StringArray { self, "writer", juce::String (i), juce::String (each) });
     // Meanwhile a reader: a file must never be seen half written.
-    int reads = 0, torn = 0; bool running = true;
+    int reads = 0, torn = 0, refused = 0, failed = 0; bool running = true;
     while (running)
     {
         running = false; for (auto* c : all) running = running || c->isRunning();
-        for (const auto& f : PresetStore::root().getChildFile ("USER").findChildFiles (juce::File::findFiles, false, "*.p5bank")) { juce::String bank; std::vector<Preset> in; const auto text = f.loadFileAsString(); if (text.isEmpty() && ! f.existsAsFile()) continue; ++reads; torn += ! PresetStore::fromJson (text, bank, in); }
+        for (const auto& f : PresetStore::root().getChildFile ("USER").findChildFiles (juce::File::findFiles, false, "*.p5bank")) 
+        {
+            // Windows refuses to open a file in the instant it is replaced. What could be opened must be whole, and the library's own way of reading must always get through.
+            juce::String bank; std::vector<Preset> in; juce::MemoryBlock m;
+            { juce::FileInputStream once (f); if (once.openedOk()) { once.readIntoMemoryBlock (m); ++reads; torn += ! PresetStore::fromJson (m.toString(), bank, in); } else ++refused; }
+            if (PresetStore::readWhole (f, m)) { ++reads; torn += ! PresetStore::fromJson (m.toString(), bank, in); } else ++failed;
+        }
     }
     int failures = 0; for (auto* c : all) failures += c->getExitCode() != 0;
     PresetStore t; int edited = 0; juce::StringArray uids; for (const auto& p : t.all()) if (p.folder == PresetStore::user) { edited += p.comment == "edited"; uids.add (p.uid); }
     const int had = uids.size(); uids.removeDuplicates (false); PresetStore::Query q; q.place = PresetStore::kFavorites;
     check (failures == 0 && had == writers * each && uids.size() == had, "%d processes saved %d presets each into the same two banks: %d of %d are there, each once", writers, each, had, writers * each);
     check (edited == writers * ((each + 6) / 7) && int (t.search (q).size()) == writers * ((each + 4) / 5), "no edit and no favorite is lost (%d edits, %d favorites)", edited, int (t.search (q).size()));
-    check (torn == 0 && reads > 10, "read %d times meanwhile: never a half written file", reads);
+    check (torn == 0 && failed == 0 && reads > 10, "read %d times meanwhile: never a half written file (%d half written, %d never readable; %d times not to be opened in that instant)", reads, torn, failed, refused);
     check (PresetStore::root().findChildFiles (juce::File::findFiles, true).size() == 3, "no temporary files are left");
 
     // Ended in the middle of saving, again and again: what is there stays whole, and saving goes on.
@@ -169,6 +175,15 @@ static void concurrentTests()
     // A file that can't be replaced: a folder stands in its place.
     const auto at = PresetStore::root().getChildFile ("blocked"); at.getChildFile ("x").create();
     check (! PresetStore::writeWhole (at, "new", 3) && at.getChildFile ("x").existsAsFile() && PresetStore::root().findChildFiles (juce::File::findFiles, false, "*.part").isEmpty(), "if a file can't be replaced, saving says so and leaves what is there"); at.deleteRecursively();
+    // A bank that holds something else than presets: nothing is known about it, so it is not written over.
+    {
+        PresetStore v; const auto f = PresetStore::root().getChildFile ("USER/Shared Too.p5bank"); const auto good = f.loadFileAsString(); f.replaceWithText (good.substring (0, good.length() / 2));
+        std::vector<Preset> more { make ("Not now", 7, PresetStore::user, "Shared Too") }; const auto said = v.add (more);
+        check (said.isNotEmpty() && f.loadFileAsString() == good.substring (0, good.length() / 2), "a damaged bank is left as it is, and saving into it says so"); f.replaceWithText (good);
+        check (PresetStore().add (more).isEmpty() && PresetStore().findUid (more[0].uid) != nullptr, "and works again when the file does");
+        const auto lib = PresetStore::root().getChildFile ("Library.json"); const auto was = lib.loadFileAsString(); PresetStore w; lib.replaceWithText ("{ broken"); w.setFavorite (more[0].uid, true);
+        check (juce::JSON::parse (lib.loadFileAsString())["favorites"].size() == juce::JSON::parse (was)["favorites"].size() + 1 && lib.withFileExtension ("damaged").existsAsFile() + PresetStore::root().findChildFiles (juce::File::findFiles, false, "*.damaged").size() > 0, "a damaged list of favorites is kept aside; what the running instrument knows is written anew");
+    }
     const auto shared = PresetStore::root().getChildFile ("USER").findChildFiles (juce::File::findFiles, false, "Shared.p5bank")[0]; const auto text = shared.loadFileAsString(); const auto orphan = shared.getSiblingFile (shared.getFileName() + ".0123.part");
     shared.moveFileTo (orphan); orphan.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (1)); { PresetStore back; }
     check (shared.loadFileAsString() == text && ! orphan.exists(), "a bank of which only the complete temporary file is left is brought back");
