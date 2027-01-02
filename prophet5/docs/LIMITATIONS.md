@@ -4,7 +4,7 @@
 
 - FL Studio 25: `FL_STUDIO_TEST.md` is the list to go through.
 - The firmware on a real Windows PC. The Windows programs ran with the firmware under Wine, and without it on Windows Server 2025, because the
-  ROM files must not leave this project. `selftest\RUN_TESTS.cmd` runs everything on your PC in about ten minutes.
+  ROM files must not leave this project. `selftest\RUN_TESTS.cmd` runs everything on your PC in about 15 minutes.
 - The plugin's window on Windows with the firmware running; it was seen there without it, and on Linux with it.
 - ASIO with a real interface.
 
