@@ -1,0 +1,286 @@
+{
+  "source": "Sequential original factory patch sheets and Synthmania File 1 index; ROM slot contents not inspected here",
+  "count": 40,
+  "programs": [
+    {
+      "bank": 1,
+      "program": 1,
+      "display": "1-1",
+      "factory_reference_name": "Brass",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 2,
+      "display": "1-2",
+      "factory_reference_name": "Low Strings",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 3,
+      "display": "1-3",
+      "factory_reference_name": "Muted Clav.",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 4,
+      "display": "1-4",
+      "factory_reference_name": "Percussive Electric Piano",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 5,
+      "display": "1-5",
+      "factory_reference_name": "Flutes",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 6,
+      "display": "1-6",
+      "factory_reference_name": "Harpsichord",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 7,
+      "display": "1-7",
+      "factory_reference_name": "Sync I",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 1,
+      "program": 8,
+      "display": "1-8",
+      "factory_reference_name": "Percussive Organ",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 1,
+      "display": "2-1",
+      "factory_reference_name": "Unison Glide With Resonance",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 2,
+      "display": "2-2",
+      "factory_reference_name": "Harmonium",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 3,
+      "display": "2-3",
+      "factory_reference_name": "Organ With Resonance",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 4,
+      "display": "2-4",
+      "factory_reference_name": "Toy Piano",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 5,
+      "display": "2-5",
+      "factory_reference_name": "Trumpet/Flute",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 6,
+      "display": "2-6",
+      "factory_reference_name": "Filter Mod",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 7,
+      "display": "2-7",
+      "factory_reference_name": "Reed Organ",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 2,
+      "program": 8,
+      "display": "2-8",
+      "factory_reference_name": "Brass In Fifths",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 1,
+      "display": "3-1",
+      "factory_reference_name": "Pipe Organ Flutes",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 2,
+      "display": "3-2",
+      "factory_reference_name": "Sync II",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 3,
+      "display": "3-3",
+      "factory_reference_name": "Electric Piano",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 4,
+      "display": "3-4",
+      "factory_reference_name": "High Strings",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 5,
+      "display": "3-5",
+      "factory_reference_name": "Octave Sawteeth",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 6,
+      "display": "3-6",
+      "factory_reference_name": "Release-Repeat",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 7,
+      "display": "3-7",
+      "factory_reference_name": "Delayed Harmonic",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 3,
+      "program": 8,
+      "display": "3-8",
+      "factory_reference_name": "Echo-Repeat",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 1,
+      "display": "4-1",
+      "factory_reference_name": "Pulse-Width Mod",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 2,
+      "display": "4-2",
+      "factory_reference_name": "Slow Sync Sweep",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 3,
+      "display": "4-3",
+      "factory_reference_name": "Fourths With Resonance",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 4,
+      "display": "4-4",
+      "factory_reference_name": "Sweeping Harmonics",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 5,
+      "display": "4-5",
+      "factory_reference_name": "Slow Sync",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 6,
+      "display": "4-6",
+      "factory_reference_name": "Random Arpeggiator",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 7,
+      "display": "4-7",
+      "factory_reference_name": "Sawtooth Arpeggiator",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 4,
+      "program": 8,
+      "display": "4-8",
+      "factory_reference_name": "Clangorous Bells",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 1,
+      "display": "5-1",
+      "factory_reference_name": "Alien",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 2,
+      "display": "5-2",
+      "factory_reference_name": "Noise Sweep",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 3,
+      "display": "5-3",
+      "factory_reference_name": "Descending Bells",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 4,
+      "display": "5-4",
+      "factory_reference_name": "Descending Pulse Wave Mod",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 5,
+      "display": "5-5",
+      "factory_reference_name": "Helicopter",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 6,
+      "display": "5-6",
+      "factory_reference_name": "Resonance Bells",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 7,
+      "display": "5-7",
+      "factory_reference_name": "Dupe Prog 11",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    },
+    {
+      "bank": 5,
+      "program": 8,
+      "display": "5-8",
+      "factory_reference_name": "Dupe Prog 16",
+      "verification": "Verify stored parameters against official patch sheet before marking confirmed"
+    }
+  ]
+}

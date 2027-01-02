@@ -1,0 +1,80 @@
+{
+  "schema": "prophet5-rev3-portable-recipe/1",
+  "id": "INIT",
+  "name": "INIT",
+  "folder": "INIT",
+  "category": "INIT",
+  "era_inspiration": null,
+  "character": "Neutral single saw oscillator initialization",
+  "audition": {
+    "midi_note": 60,
+    "fl_studio_label": "C5",
+    "scientific_label": "C4",
+    "reference_hz_at_unison": 261.625565,
+    "concert_pitch_a4_hz": 440,
+    "velocity": 100,
+    "mod_wheel_recommended": 0.0
+  },
+  "oscillator_a": {
+    "waveforms": [
+      "saw"
+    ],
+    "coarse_offset_semitones": 0,
+    "pulse_width_panel": 5.0,
+    "sync_to_b": false
+  },
+  "oscillator_b": {
+    "waveforms": [],
+    "coarse_offset_semitones": 0,
+    "fine_detune_target_cents": 0.0,
+    "pulse_width_panel": 5.0,
+    "low_frequency": false,
+    "keyboard_tracking": true
+  },
+  "mixer_panel": {
+    "osc_a": 6.0,
+    "osc_b": 0.0,
+    "noise": 0.0
+  },
+  "filter_panel": {
+    "cutoff": 10.0,
+    "resonance": 0.0,
+    "envelope_amount": 0.0,
+    "keyboard_tracking": true,
+    "adsr": {
+      "attack": 0.0,
+      "decay": 0.0,
+      "sustain": 10.0,
+      "release": 0.0
+    }
+  },
+  "amplifier_envelope_panel": {
+    "attack": 0.0,
+    "decay": 0.0,
+    "sustain": 10.0,
+    "release": 0.5
+  },
+  "lfo": {
+    "waveforms": [
+      "triangle"
+    ],
+    "rate_target_hz": 1.0
+  },
+  "wheel_mod": {
+    "source_mix_panel": 0,
+    "destinations": []
+  },
+  "poly_mod": {
+    "filter_envelope_amount_panel": 0.0,
+    "osc_b_amount_panel": 0.0,
+    "destinations": []
+  },
+  "performance": {
+    "unison": false,
+    "glide_panel": 0.0,
+    "release_enabled": false,
+    "master_transpose_semitones": 0,
+    "master_tune_cents": 0,
+    "pitch_sweeping_or_unpitched": false
+  }
+}

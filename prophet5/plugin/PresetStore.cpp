@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "PresetStore.h"
+#include "RomLibrary.h"
+
+using juce::String;
+using juce::StringArray;
+using juce::var;
+
+namespace {
+const char* const kFormat = "Prophet-5 Rev 3.0 presets";
+
+StringArray strings (const var& v) { StringArray s; if (const auto* a = v.getArray()) for (const auto& x : *a) s.add (x.toString()); return s; }
+var array (const StringArray& s) { juce::Array<var> a; for (const auto& x : s) a.add (x); return a; }
+String hex (const p5::Board::Program& p) { return String::toHexString (p.data(), int (p.size()), 0); }
+
+var toVar (const Preset& p)
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("name", p.name);
+    o->setProperty ("program", hex (p.data));
+    o->setProperty ("uid", p.uid);
+    const auto text = [o] (const char* id, const String& s) { if (s.isNotEmpty()) o->setProperty (id, s); };
+    text ("category", p.category); text ("designer", p.designer); text ("comment", p.comment); text ("source", p.source);
+    if (! p.tags.isEmpty())  o->setProperty ("characteristics", array (p.tags));
+    if (! p.notes.isEmpty()) o->setProperty ("notes", array (p.notes));
+    if (p.quality != Preset::native) o->setProperty ("conversion", p.quality == Preset::converted ? "converted" : "approximation");
+    o->setProperty ("date", juce::Time (p.date).toISO8601 (true));
+    return var (o);
+}
+bool fromVar (const var& v, Preset& p)
+{
+    juce::MemoryBlock m;
+    m.loadFromHexString (v["program"].toString());
+    if (m.getSize() != p.data.size()) return false;
+    std::copy_n (static_cast<const uint8_t*> (m.getData()), p.data.size(), p.data.begin());
+    p.name = v["name"].toString().substring (0, 200); p.uid = v["uid"].toString();
+    p.category = v["category"].toString(); p.designer = v["designer"].toString(); p.comment = v["comment"].toString(); p.source = v["source"].toString();
+    p.tags = strings (v["characteristics"]); p.notes = strings (v["notes"]);
+    const auto q = v["conversion"].toString();
+    p.quality = q == "converted" ? Preset::converted : q == "approximation" ? Preset::approximation : Preset::native;
+    p.date = juce::Time::fromISO8601 (v["date"].toString()).toMilliseconds();
+    return true;
+}
+}
+
+StringArray Preset::allTags() const
+{
+    StringArray t (tags);
+    const auto p = Patch::from (data);
+    const auto add = [&t] (bool yes, const char* s) { if (yes) t.addIfNotAlreadyThere (s, true); };
+    add ((p.step[Patch::pmodB] > 0 || p.step[Patch::pmodEnv] > 0) && (p.on[Patch::pmodFreqA] || p.on[Patch::pmodPwA] || p.on[Patch::pmodFilt]), "Poly-Mod");
+    add (p.on[Patch::aSync], "Sync");
+    add (p.on[Patch::unison], "Unison");
+    add (p.step[Patch::noise] > 0, "Noise");
+    add (p.step[Patch::resonance] >= 84, "Resonant");
+    add (p.step[Patch::ampA] >= 72, "Slow attack");
+    add (p.on[Patch::bLow], "Low Osc B");
+    return t;
+}
+
+const char* PresetStore::folderName (int f)
+{
+    static const char* const n[] = { "FACTORY", "VINTAGE 70s-80s", "ARTURIA IMPORTED", "ANALOG LAB IMPORTED", "USER" };
+    return f >= 0 && f < kFolders ? n[f] : "";
+}
+const StringArray& PresetStore::categories()
+{
+    static const StringArray c { "Bass", "Brass", "Effects and Atmospheres", "Keys", "Leads", "Organs", "Pads", "Percussion", "Plucks and Sequences", "Poly Synths", "Strings", "Voices", "Template" };
+    return c;
+}
+juce::File PresetStore::root() { return RomLibrary::userFolder().getChildFile ("Presets"); }
+
+PresetStore::PresetStore() { reload(); }
+
+void PresetStore::finish (Preset& p)
+{
+    if (p.id < 0)
+    {
+        if (p.uid.isEmpty()) p.uid = juce::Uuid().toString();
+        auto& known = ids[p.uid];
+        if (known == 0) known = nextId++;
+        p.id = known;
+    }
+    p.shownTags = p.allTags();
+    p.key = (p.name + "\n" + p.bank + "\n" + p.category + "\n" + p.designer + "\n" + p.shownTags.joinIntoString ("\n") + "\n" + folderName (p.folder)).toLowerCase();
+    if (library::isSlot (p.id)) p.key = library::number (p.id) + "\n" + p.key;
+}
+
+void PresetStore::index()
+{
+    byId.clear(); byUid.clear();
+    for (size_t i = 0; i < presets.size(); ++i) { byId[presets[i].id] = i; byUid[presets[i].uid] = i; }
+    ++changes;
+}
+
+void PresetStore::addBuiltIn()
+{
+    for (int i = 0; i < library::kItems; ++i)
+    {
+        Preset p;
+        p.id = i;
+        if (library::isSlot (i))
+        {
+            p.folder = factory; p.uid = "slot " + library::number (i); p.bank = "Bank " + String (i / 8 + 1); p.name = library::kFactory[i].name; p.category = library::kFactory[i].category;
+            p.designer = "Sequential Circuits";
+            if (const auto s = slotTexts.find (p.uid); s != slotTexts.end()) { p.name = s->second.name; p.category = s->second.category; p.designer = s->second.designer; p.comment = s->second.comment; p.tags = s->second.tags; }
+        }
+        else if (library::isVintage (i))
+        {
+            const auto& v = kVintagePresets[i - library::kSlots];
+            p.folder = vintage; p.uid = "vintage " + library::number (i); p.name = v.name; p.bank = v.group; p.category = v.category; p.comment = v.comment; p.designer = v.designer;
+            p.data = library::program (i);
+        }
+        else { p.folder = -1; p.uid = "INIT"; p.name = "INIT"; p.category = "Template"; p.comment = "A plain sawtooth voice to start from."; p.data = library::program (i); }
+        finish (p);
+        presets.push_back (std::move (p));
+    }
+}
+
+void PresetStore::reload()
+{
+    presets.clear(); files.clear();
+    readLibrary();
+    addBuiltIn();
+    for (int f = arturia; f < kFolders; ++f)
+    {
+        auto found = root().getChildFile (folderName (f)).findChildFiles (juce::File::findFiles, false, "*.p5bank");
+        found.sort();
+        for (const auto& x : found) { files.push_back ({ f, {}, x, {} }); readBank (files.back()); }
+    }
+    index();
+}
+
+void PresetStore::readBank (BankFile& b)
+{
+    std::vector<Preset> in;
+    String bank;
+    b.read = b.file.getLastModificationTime();
+    if (! fromJson (b.file.loadFileAsString(), bank, in)) { if (b.bank.isEmpty()) b.bank = b.file.getFileNameWithoutExtension(); return; }
+    b.bank = bank.isNotEmpty() ? bank : b.file.getFileNameWithoutExtension();
+    for (auto& p : in) { p.folder = b.folder; p.bank = b.bank; finish (p); presets.push_back (std::move (p)); }
+}
+
+PresetStore::BankFile& PresetStore::bankFile (int folder, const String& bank)
+{
+    for (auto& b : files) if (b.folder == folder && b.bank.equalsIgnoreCase (bank)) return b;
+    auto name = juce::File::createLegalFileName (bank).trim().trimCharactersAtEnd (".").substring (0, 80);
+    if (name.isEmpty()) name = "Bank";
+    const auto dir = root().getChildFile (folderName (folder));
+    auto f = dir.getChildFile (name + ".p5bank");
+    if (f.existsAsFile())
+    {
+        // Another process may have made it since; take it if it is this bank.
+        BankFile other { folder, {}, f, {} };
+        String there; std::vector<Preset> in;
+        if (fromJson (f.loadFileAsString(), there, in) && there.equalsIgnoreCase (bank)) { files.push_back (other); readBank (files.back()); index(); return files.back(); }
+        f = f.getNonexistentSibling();
+    }
+    files.push_back ({ folder, bank, f, {} });
+    return files.back();
+}
+
+void PresetStore::refresh (BankFile& b)
+{
+    if (! b.file.existsAsFile() || b.file.getLastModificationTime() == b.read) return;
+    String bank; std::vector<Preset> in;
+    if (! fromJson (b.file.loadFileAsString(), bank, in)) return;
+    presets.erase (std::remove_if (presets.begin(), presets.end(), [&] (const Preset& p) { return p.folder == b.folder && p.bank == b.bank; }), presets.end());
+    readBank (b);
+    index();
+}
+
+String PresetStore::write (BankFile& b)
+{
+    std::vector<const Preset*> out;
+    for (const auto& p : presets) if (p.folder == b.folder && p.bank == b.bank) out.push_back (&p);
+    if (out.empty()) return ! b.file.existsAsFile() || b.file.deleteFile() ? String() : "Could not delete " + b.file.getFullPathName();
+    b.file.getParentDirectory().createDirectory();
+    if (! b.file.replaceWithText (toJson (b.bank, out))) return "Could not write " + b.file.getFullPathName();
+    b.read = b.file.getLastModificationTime();
+    return {};
+}
+
+String PresetStore::add (std::vector<Preset>& in, int* added, int* known)
+{
+    String error;
+    std::map<std::pair<int, String>, std::vector<Preset*>> groups;
+    for (auto& p : in) { if (p.bank.trim().isEmpty()) p.bank = "Imported"; p.bank = p.bank.trim(); groups[{ p.folder, p.bank.toLowerCase() }].push_back (&p); }
+    for (auto& [where, list] : groups)
+    {
+        // By index: bankFile() and refresh() may move the vector's contents.
+        auto& b = bankFile (where.first, list.front()->bank);
+        refresh (b);
+        std::map<String, int> names; // lower case -> index in presets
+        for (size_t i = 0; i < presets.size(); ++i) if (presets[i].folder == b.folder && presets[i].bank == b.bank) names[presets[i].name.toLowerCase()] = int (i);
+        for (auto* p : list)
+        {
+            p->bank = b.bank;
+            const auto wanted = p->name.trim().isEmpty() ? String ("Untitled") : p->name.trim();
+            p->name = wanted;
+            bool same = false;
+            for (int n = 2; ; ++n)
+            {
+                const auto at = names.find (p->name.toLowerCase());
+                if (at == names.end()) break;
+                if (presets[size_t (at->second)].data == p->data) { p->id = presets[size_t (at->second)].id; p->uid = presets[size_t (at->second)].uid; same = true; break; }
+                p->name = wanted + " (" + String (n) + ")";
+            }
+            if (same) { if (known != nullptr) ++*known; continue; }
+            if (p->uid.isEmpty() || byUid.count (p->uid) > 0) p->uid = juce::Uuid().toString();
+            p->id = -1;
+            if (p->date == 0) p->date = juce::Time::currentTimeMillis();
+            finish (*p);
+            names[p->name.toLowerCase()] = int (presets.size());
+            byUid[p->uid] = presets.size();
+            presets.push_back (*p);
+            if (added != nullptr) ++*added;
+        }
+        if (const auto e = write (b); e.isNotEmpty()) error = e;
+    }
+    index();
+    return error;
+}
+
+String PresetStore::update (const Preset& changed)
+{
+    if (library::isSlot (changed.id))
+    {
+        readLibrary();
+        slotTexts[changed.uid] = changed;
+        for (auto& p : presets) if (p.id == changed.id) { p.name = changed.name; p.category = changed.category; p.designer = changed.designer; p.comment = changed.comment; p.tags = changed.tags; finish (p); }
+        ++changes;
+        return writeLibrary();
+    }
+    const auto at = byId.find (changed.id);
+    if (at == byId.end() || ! isOwn (changed.id)) return "This preset is part of the instrument and can't be changed.";
+    const int folder = presets[at->second].folder;
+    const auto from = presets[at->second].bank;
+    auto next = changed;
+    next.folder = folder;
+    next.bank = next.bank.trim().isEmpty() ? from : next.bank.trim();
+    next.name = next.name.trim().isEmpty() ? String ("Untitled") : next.name.trim();
+    refresh (bankFile (folder, from));
+    if (! next.bank.equalsIgnoreCase (from)) { auto& to = bankFile (folder, next.bank); refresh (to); next.bank = to.bank; }
+    finish (next);
+    const auto now = byId.find (changed.id);
+    if (now == byId.end()) return "The preset has been deleted elsewhere.";
+    presets[now->second] = next;
+    index();
+    String error = write (bankFile (folder, next.bank));
+    if (next.bank != from) if (const auto e = write (bankFile (folder, from)); e.isNotEmpty()) error = e;
+    return error;
+}
+
+String PresetStore::remove (const std::vector<int>& which)
+{
+    std::map<std::pair<int, String>, StringArray> banksOf;
+    for (const int id : which) if (const auto* p = find (id); p != nullptr && isOwn (id)) banksOf[{ p->folder, p->bank }].add (p->uid);
+    String error;
+    for (const auto& [where, uids] : banksOf)
+    {
+        refresh (bankFile (where.first, where.second));
+        presets.erase (std::remove_if (presets.begin(), presets.end(), [&uids = uids] (const Preset& p) { return uids.contains (p.uid); }), presets.end());
+        index();
+        auto& b = bankFile (where.first, where.second);
+        if (const auto e = write (b); e.isNotEmpty()) error = e;
+        if (! b.file.existsAsFile()) files.erase (files.begin() + (&b - files.data()));
+    }
+    return error;
+}
+
+const Preset* PresetStore::find (int id) const { const auto i = byId.find (id); return i == byId.end() ? nullptr : &presets[i->second]; }
+const Preset* PresetStore::findUid (const String& u) const { const auto i = byUid.find (u); return i == byUid.end() ? nullptr : &presets[i->second]; }
+
+StringArray PresetStore::banks (int folder) const
+{
+    StringArray b;
+    for (const auto& p : presets) if (p.folder == folder && (b.isEmpty() || b[b.size() - 1] != p.bank)) b.addIfNotAlreadyThere (p.bank);
+    if (folder >= arturia) b.sortNatural();
+    return b;
+}
+int PresetStore::count (int folder) const { int n = 0; for (const auto& p : presets) n += folder == kEverything || p.folder == folder; return n; }
+
+// ------------------------------------------------------------------------ favorites and playlists
+
+void PresetStore::readLibrary()
+{
+    const auto f = root().getChildFile ("Library.json");
+    if (! f.existsAsFile()) return;
+    const auto v = juce::JSON::parse (f);
+    if (! v.isObject()) return; // damaged: what is in memory is kept and written again
+    favorites = strings (v["favorites"]);
+    lists.clear();
+    if (const auto* a = v["playlists"].getArray()) for (const auto& x : *a) lists.push_back ({ x["name"].toString(), strings (x["presets"]) });
+    slotTexts.clear();
+    if (const auto* a = v["slots"].getArray())
+        for (const auto& x : *a)
+        {
+            Preset p; p.uid = x["uid"].toString(); p.name = x["name"].toString(); p.category = x["category"].toString(); p.designer = x["designer"].toString(); p.comment = x["comment"].toString(); p.tags = strings (x["characteristics"]);
+            slotTexts[p.uid] = p;
+        }
+}
+
+String PresetStore::writeLibrary()
+{
+    auto* o = new juce::DynamicObject();
+    const var all (o);
+    o->setProperty ("format", "Prophet-5 Rev 3.0 library");
+    o->setProperty ("version", 1);
+    o->setProperty ("favorites", array (favorites));
+    juce::Array<var> l, s;
+    for (const auto& x : lists) { auto* e = new juce::DynamicObject(); e->setProperty ("name", x.name); e->setProperty ("presets", array (x.uids)); l.add (var (e)); }
+    for (const auto& [uid, p] : slotTexts)
+    {
+        auto* e = new juce::DynamicObject();
+        e->setProperty ("uid", uid); e->setProperty ("name", p.name); e->setProperty ("category", p.category); e->setProperty ("designer", p.designer); e->setProperty ("comment", p.comment); e->setProperty ("characteristics", array (p.tags));
+        s.add (var (e));
+    }
+    o->setProperty ("playlists", l);
+    o->setProperty ("slots", s);
+    root().createDirectory();
+    const auto f = root().getChildFile ("Library.json");
+    ++changes;
+    return f.replaceWithText (juce::JSON::toString (all)) ? String() : "Could not write " + f.getFullPathName();
+}
+
+String PresetStore::setFavorite (const String& uid, bool yes)
+{
+    readLibrary();
+    if (yes) favorites.addIfNotAlreadyThere (uid); else favorites.removeString (uid);
+    return writeLibrary();
+}
+String PresetStore::newPlaylist (const String& name) { readLibrary(); lists.push_back ({ name.trim().isEmpty() ? "Playlist " + String (lists.size() + 1) : name.trim(), {} }); return writeLibrary(); }
+String PresetStore::renamePlaylist (int i, const String& name) { readLibrary(); if (i < 0 || i >= int (lists.size()) || name.trim().isEmpty()) return {}; lists[size_t (i)].name = name.trim(); return writeLibrary(); }
+String PresetStore::deletePlaylist (int i) { readLibrary(); if (i < 0 || i >= int (lists.size())) return {}; lists.erase (lists.begin() + i); return writeLibrary(); }
+String PresetStore::setPlaylist (int i, const StringArray& uids) { readLibrary(); if (i < 0 || i >= int (lists.size())) return {}; lists[size_t (i)].uids = uids; return writeLibrary(); }
+
+// ------------------------------------------------------------------------------------- searching
+
+std::vector<int> PresetStore::search (const Query& q) const
+{
+    const auto words = StringArray::fromTokens (q.text.toLowerCase(), " ", "\"");
+    std::vector<const Preset*> hit;
+    const auto wanted = [&] (const Preset& p)
+    {
+        if (q.bank.isNotEmpty() && p.bank != q.bank) return false;
+        if (q.category.isNotEmpty() && ! p.category.equalsIgnoreCase (q.category)) return false;
+        if (q.designer.isNotEmpty() && p.designer != q.designer) return false;
+        if (q.tag.isNotEmpty() && ! p.shownTags.contains (q.tag, true)) return false;
+        for (const auto& w : words) if (w.isNotEmpty() && ! p.key.contains (w.unquoted())) return false;
+        return true;
+    };
+    if (q.place >= kPlaylists)
+    {
+        if (const size_t i = size_t (q.place - kPlaylists); i < lists.size())
+            for (const auto& u : lists[i].uids) if (const auto* p = findUid (u); p != nullptr && wanted (*p)) hit.push_back (p);
+    }
+    else
+        for (const auto& p : presets)
+            if ((q.place == kEverything || (q.place == kFavorites ? favorites.contains (p.uid) : p.folder == q.place)) && wanted (p)) hit.push_back (&p);
+
+    if (q.sort != byNumber)
+    {
+        const auto text = [&q] (const Preset& p) -> const String& { return q.sort == byCategory ? p.category : q.sort == byBank ? p.bank : q.sort == byDesigner ? p.designer : p.name; };
+        std::stable_sort (hit.begin(), hit.end(), [&] (const Preset* a, const Preset* b)
+        {
+            if (q.sort == byFavorite) return int (favorites.contains (a->uid)) > int (favorites.contains (b->uid));
+            const auto& x = text (*a); const auto& y = text (*b);
+            if (x.isEmpty() != y.isEmpty()) return y.isEmpty() != q.descending; // empty ones last, both ways
+            const int c = x.compareNatural (y);
+            return c != 0 ? c < 0 : a->name.compareNatural (b->name) < 0;
+        });
+    }
+    if (q.descending) std::reverse (hit.begin(), hit.end());
+    std::vector<int> out;
+    out.reserve (hit.size());
+    for (const auto* p : hit) out.push_back (p->id);
+    return out;
+}
+
+StringArray PresetStore::valuesOf (const Query& query, int what) const
+{
+    auto q = query;
+    (what == 0 ? q.category : what == 1 ? q.tag : q.designer) = {};
+    q.sort = byNumber;
+    StringArray v;
+    for (const int id : search (q))
+    {
+        const auto* p = find (id);
+        if (what == 1) for (const auto& t : p->shownTags) v.addIfNotAlreadyThere (t, true);
+        else if (const auto& s = what == 0 ? p->category : p->designer; s.isNotEmpty()) v.addIfNotAlreadyThere (s, what == 0);
+    }
+    v.sortNatural();
+    return v;
+}
+
+// ------------------------------------------------------------------------------------ native files
+
+String PresetStore::toJson (const String& bank, const std::vector<const Preset*>& list)
+{
+    auto* o = new juce::DynamicObject();
+    const var all (o);
+    o->setProperty ("format", kFormat);
+    o->setProperty ("version", 1);
+    o->setProperty ("bank", bank);
+    juce::Array<var> a;
+    for (const auto* p : list) a.add (toVar (*p));
+    o->setProperty ("presets", a);
+    return juce::JSON::toString (all);
+}
+
+bool PresetStore::fromJson (const String& text, String& bank, std::vector<Preset>& out)
+{
+    var v;
+    if (juce::JSON::parse (text, v).failed() || v["format"].toString() != kFormat || int (v["version"]) != 1) return false;
+    bank = v["bank"].toString().trim();
+    if (const auto* a = v["presets"].getArray()) for (const auto& x : *a) { Preset p; if (fromVar (x, p)) { p.bank = bank; out.push_back (std::move (p)); } }
+    return true;
+}

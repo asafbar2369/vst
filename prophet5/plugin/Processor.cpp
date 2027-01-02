@@ -295,7 +295,7 @@ juce::String Processor::nameOf (int item) const
 {
     if (library::isVintage (item)) return kVintagePresets[item - library::kSlots].name;
     if (! library::isSlot (item)) return "INIT";
-    return slotChanged (item) ? "(own program)" : haveFactory ? library::kFactoryNames[item] : "INIT";
+    return slotChanged (item) ? "(own program)" : haveFactory ? juce::String (library::kFactory[item].name) : "INIT";
 }
 
 void Processor::restoreFactory (int slot)

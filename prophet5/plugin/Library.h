@@ -11,8 +11,13 @@ namespace library {
 constexpr int kSlots = 40, kVintage = int (std::size (kVintagePresets)) - 1; // the table ends with an empty entry
 constexpr int kInit = kSlots + kVintage, kItems = kInit + 1;
 
-// Names of the original programs: see docs/PRESETS.md for the source and what was checked.
-extern const char* const kFactoryNames[kSlots];
+// Names of the original programs, and how far the program memory's contents bear them out.
+struct FactoryInfo
+{
+    enum Check { reference, agrees, differs };
+    const char* name; const char* category; Check check; const char* why;
+};
+extern const FactoryInfo kFactory[kSlots];
 
 inline bool isSlot (int i)    { return i >= 0 && i < kSlots; }
 inline bool isVintage (int i) { return i >= kSlots && i < kInit; }
