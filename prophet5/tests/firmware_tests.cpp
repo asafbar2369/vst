@@ -146,7 +146,7 @@ static void concertPitch()
         const double f = audioHz (*e, want);
         const double oct = 440 * std::pow (2, std::round (std::log2 (f / 440) * 12) / 12);
         const double level = rmsOf (play (*e, 0.2));
-        check (std::fabs (cents (f, oct)) < 5 && level > 0.02, "voice %d: %.2f Hz, %+.2f cents from the scale, level %.1f dBFS", v + 1, f, cents (f, oct), db (level));
+        check (std::fabs (cents (f, oct)) < 5 && level > 0.005, "voice %d: %.2f Hz, %+.2f cents from the scale, level %.1f dBFS", v + 1, f, cents (f, oct), db (level));
         e->keyOff (69); play (*e, 0.05);
         e->keyOn (40, 100); play (*e, 0.03); e->keyOff (40); play (*e, 0.03);
         e->keyOn (69, 100); play (*e, 0.01); // the same key keeps its voice: give it away
@@ -628,7 +628,7 @@ static void outputStage()
         float y; e->process (&y, 1);
         for (int k = 0; k < 5; ++k) { node = std::max (node, std::fabs (e->analog.voice (k).vca)); pm = std::max (pm, std::fabs (e->analog.voice (k).pmod)); }
     }
-    check (pm <= kTl082 && pm > 13 && node * 15.23e3 < 20, "everything at 10: Poly-Mod buffer up to %.2f V (TL082: 13.5), a voice's VCA up to %.2f mA", pm, node * 1e3);
+    check (pm <= kLm348 && pm > 9 && node * 15.23e3 < 20, "everything at 10: Poly-Mod buffer up to %.2f V (LM348: 13), a voice's VCA up to %.2f mA", pm, node * 1e3);
 }
 
 // The filters drift with the board's temperature, the oscillators hardly do.

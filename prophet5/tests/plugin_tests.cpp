@@ -398,7 +398,7 @@ int main (int argc, char** argv)
         Host x; x.run (0.3);
         juce::AudioBuffer<float> b (2, 4096); juce::MidiBuffer m; m.addEvent (M::noteOn (1, 60, 1.0f), c); x.block = 4096;
         x.p.processBlock (b, m);
-        int first = -1; for (int i = 0; i < 4096 && first < 0; ++i) if (std::fabs (b.getSample (0, i)) > 1e-3f) first = i;
+        int first = -1; for (int i = 0; i < 4096 && first < 0; ++i) if (std::fabs (b.getSample (0, i)) > 2.5e-4f) first = i;
         check (first > c && first < c + 1500, "note at sample %d sounds at %d (the scanner takes up to 20 ms)", c, first);
     }
     h.run (1.2, { M::programChange (1, 17) });

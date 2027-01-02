@@ -119,10 +119,13 @@ inline double swing (double v, double lo, double hi, double knee = 0.3)
     if (v < lo + knee) return lo + knee * std::exp ((v - (lo + knee)) / knee);
     return v;
 }
-// Data sheets, typical, +-15 V: CA3280 at 500 uA (RCA/Intersil "peak output voltage"); TL082 into 10K.
-constexpr double kOtaHigh = 13.7, kOtaLow = -14.3, kTl082 = 13.5;
+// Data sheets, typical, +-15 V: CA3280 at 500 uA (RCA/Intersil "peak output voltage"); LM348 into 10K.
+constexpr double kOtaHigh = 13.7, kOtaLow = -14.3, kLm348 = 13.0;
 
-// Linearized CA3280 half (diode bias current I_D through R_D from +15 V).
+// Linearized CA3280 half (diode bias current I_D through R_D from +15 V). Each of the two diodes
+// carries I_D; they don't share it. The data sheet's 700 ohms between the inputs at I_D = 100 uA
+// allow nothing else (two diodes at 50 uA: at least 1028 ohms; at 100 uA: 514 and their bulk
+// resistance), and recordings of a Prophet-5 show it in two stages: docs/HARDWARE_COMPARISON.md.
 struct LinOta
 {
     double id = 0, k = 0, offset = 0;
@@ -130,13 +133,13 @@ struct LinOta
     // vRef: voltage behind rm. NaN trims the balance control for zero output at zero input.
     void set (double rd, double rp, double rm, double trimError)
     {
-        id = (kVplus - (kVminus + 1.2)) / rd;
+        id = 2 * (kVplus - (kVminus + 1.2)) / rd; // both diodes
         k = 2.0 / (rp + rm);
         offset = trimError * id;
     }
     double operator() (double iabc, double v) const
     {
-        // Im - Ip is linear until one diode takes all of I_D.
+        // Im - Ip is linear until one diode takes it all.
         double d = (v * k + offset) / id;
         if (d > 0.95)       d = 1.0 - 0.05 * std::exp (-(d - 0.95) / 0.05);
         else if (d < -0.95) d = -1.0 + 0.05 * std::exp ((d + 0.95) / 0.05);

@@ -228,6 +228,10 @@ static void vca()
     LinOta l; l.set (68 * K, 20 * K, 20 * K, 0);
     check (std::fabs (l (1e-3, 2) / l (1e-3, 1) - 2) < 1e-6, "the linearised half is linear inside its range");
     check (std::fabs (l (1e-3, 20)) <= 1e-3 * kCa3280Iout * 1.0001, "and limits at the bias current's share");
+    // The data sheet's impedance between the inputs, 700 ohms at I_D = 100 uA: the diodes' own plus bulk resistance.
+    LinOta m; m.set (28.8 / 100e-6, 20 * K, 20 * K, 0);
+    const double rD = m (1e-3, 0.1) / (1e-3 * kCa3280Iout) * 2 * kVT / (0.1 / (40 * K));
+    check (rD > 450 && rD < 700, "its diodes are %.0f ohms at 100 uA: below the data sheet's 700, as ideal ones must be", rD);
     const double i1 = ota (100e-6, 1e-4), want = 100e-6 * kCa3280Iout * 1e-4 / (2 * kVT);
     check (std::fabs (i1 / want - 1) < 1e-4, "open loop half: gm = I_ABC k / 2V_T");
     check (std::fabs (pnpCurrent (5, 3.3 * K) * 3.3 * K + 0.6 + kVT * std::log (pnpCurrent (5, 3.3 * K) / 100e-6) - 5) < 1e-9, "the V-to-I converter solves its own loop equation");

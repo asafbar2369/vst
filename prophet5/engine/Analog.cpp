@@ -514,7 +514,7 @@ double Analog::tick (const AnalogControl& c, bool a440)
         double pm = 0;
         if (iPmodOsc > 0) pm += ota (iPmodOsc, pSaw * sB + pPul * pB + pTri * tV);
         if (iPmodEnv > 0) pm += v.pmodEnvVca (iPmodEnv, fe);
-        v.pmod = swing (pm * 30 * K, -kTl082, kTl082); // U431A; the OTAs themselves go a little further
+        v.pmod = swing (pm * 30 * K, -kLm348, kLm348); // U431A; the OTAs themselves go a little further
 
         // Mixer OTAs U464A and U464B: their output currents and the noise meet at U469 pin 1.
         oscA[i] = aSaw * sA - aPul * pA;
