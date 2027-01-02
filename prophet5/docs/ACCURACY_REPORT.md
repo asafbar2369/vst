@@ -44,6 +44,7 @@ The strongest independent evidence: the manual's own "normal indications" (TM100
 | 61 keys x 10 oscillators, three units | worst 4.5 cents, rms 1.0 to 1.4 cents |
 | 1 V per octave | scale error at most 0.32 cent per octave |
 | Five voices at A = 440 Hz | 439.76 to 440.24 Hz (within 0.93 cent) |
+| Every preset with a pitch, 133 of 141, in corrected pitch, 61 keys each | at most 3.8 cents beside the note and the preset's own FINE detuning |
 | MASTER TUNE | -274 to +332 cents |
 | TUNE button | an oscillator 51 cents off returns to -0.17 cents in 7.1 s |
 

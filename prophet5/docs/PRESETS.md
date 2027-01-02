@@ -28,8 +28,8 @@ Depth, ratio and modulation are untouched, and no other preset or instance is af
 | 097 Hollow Space Bell | 20.4 | -20.4 | at most 2.3 |
 | 100 Ceramic Percussion | 37.3 | -37.3 | at most 3.7 |
 
-**Measured**: all 61 keys of every pitched preset, 133 presets. Every one is within 6 cents of the note, beside its own FINE detuning; the largest deviation is in
-`test-logs` (`firmware-presets1` to `4`).
+**Measured**: all 61 keys of every preset that has a pitch, 133 presets, 8113 notes. The largest deviation is 3.8 cents, beside the preset's own FINE detuning
+(`firmware_tests`, groups presets1 to presets4). Eight presets have no pitch, a swept or a fixed one.
 
 ### How far the tone changes
 

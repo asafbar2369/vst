@@ -18,7 +18,7 @@ Every requirement given for this project, kept up to date with each commit. `[x]
 |---|---|---|
 | 1 | Non-regression: 1.2.0 is the reference | [x] tag and backup; original tuning bit-identical: 40 programs in the engine, 70 passages of saved projects in the plugin |
 | 2 | Analog engine unchanged: oscillators, filter, VCA, envelopes, POLY MOD, glide, unison, rate, precision | [x] same; no EQ, limiter, clipper or normalisation |
-| 3 | Piano pitch: MIDI 60 = 261.63 Hz, MIDI 69 = 440 Hz, all 61 keys, every pitched preset | [x] 133 of 133 presets within 6 cents |
+| 3 | Piano pitch: MIDI 60 = 261.63 Hz, MIDI 69 = 440 Hz, all 61 keys, every pitched preset | [x] 133 of 133 presets, at most 3.8 cents off |
 | | Corrected pitch for all projects, old ones too; original tuning only by hand | [x] 40 of 40 projects of 1.2.0 |
 | | Intervals, octaves, detuning, vibrato, POLY MOD kept; MASTER TUNE at A440; offsets belong to one preset in one instance | [x] |
 | | FILTER CV correction checked against the service manual | [x] `PRESETS.md` |
