@@ -24,7 +24,7 @@ Four instances with five voices each, 48 kHz, 256 samples: 38.6 → 39.9. **Not 
 ### Why it works when nobody plays
 
 Idle costs nearly as much as playing, and that is the instrument. Ten oscillators never stop, five filters follow their control voltages, and capacitors charge; only the last amplifier closes. Where the time goes (instructions, callgrind, no
-notes, program 1-1): filters 36 %, oscillators 21 %, the voices' other circuits 32 %, modulation common to all voices 5 %, processor, memory and converters 4 %, output filter 1 %.
+notes, program 1-1): filters about 34 %, oscillators 20 %, the other circuits of the voices 33 %, modulation common to all voices 5 %, the rest processor, memory, converters and output filter.
 
 Looked at for 1.3.1, and not taken:
 

@@ -98,17 +98,18 @@ static void importTests()
     check (wrong == 0, "4000 damaged files are read or refused without harm (%d presets still readable)", got);
 }
 
-// The built-in libraries as bank files. FACTORY holds the supplied program memory: not for publishing.
+// The built-in libraries as bank files. FACTORY and PATCH SHEETS hold the supplied program memory: not for publishing.
 static int writeBanks (const juce::File& dir)
 {
     Host h; PresetStore s; dir.createDirectory(); int bad = 0;
-    for (const int folder : { int (PresetStore::factory), int (PresetStore::vintage) })
+    for (const int folder : { int (PresetStore::factory), int (PresetStore::vintage), int (PresetStore::sheets) })
     {
+        const juce::String title = folder == PresetStore::factory ? "Factory" : folder == PresetStore::vintage ? "Vintage 70s-80s" : "Patch Sheets";
         std::vector<Preset> lot; for (const auto& p : s.all()) if (p.folder == folder) lot.push_back (p);
         std::sort (lot.begin(), lot.end(), [] (const Preset& a, const Preset& b) { return a.id < b.id; });
         std::vector<const Preset*> list;
-        for (auto& p : lot) { if (folder == PresetStore::factory) { p.data = h.p.slotData (p.id); const auto r = pitch::find (Patch::from (p.data)); p.transpose = r.shift; p.transposeCents = r.cents; } list.push_back (&p); }
-        const auto f = dir.getChildFile (folder == PresetStore::factory ? "Factory.p5bank" : "Vintage 70s-80s.p5bank"); f.replaceWithText (PresetStore::toJson (folder == PresetStore::factory ? "Factory" : "Vintage 70s-80s", list));
+        for (auto& p : lot) { if (folder == PresetStore::factory) { p.data = h.p.slotData (p.id); const auto r = pitch::find (Patch::from (p.data)); p.transpose = r.shift; p.transposeCents = r.cents; } if (library::isSheet (p.id)) { p.data = h.p.dataOf (p.id); p.transpose = library::kSheetPrograms[p.id - library::kFirstSheet].shift; } list.push_back (&p); }
+        const auto f = dir.getChildFile (title + ".p5bank"); f.replaceWithText (PresetStore::toJson (title, list));
         const auto back = importer::read ({ f }); size_t same = 0; for (size_t i = 0; i < std::min (back.presets.size(), lot.size()); ++i) same += back.presets[i].name == lot[i].name && back.presets[i].data == lot[i].data && back.presets[i].transpose == lot[i].transpose;
         bad += same != lot.size(); std::printf ("%s: %d presets, %d read back unchanged\n", f.getFileName().toRawUTF8(), int (lot.size()), int (same));
     }
