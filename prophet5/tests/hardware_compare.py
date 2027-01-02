@@ -4,7 +4,7 @@
 Compares recordings of a real instrument with the engine, harmonics relative to their sum, so gain doesn't matter.
 The notes are found without any knowledge of the engine: McLeod's normalised autocorrelation, then a check that the
 spectrum holds only harmonics of the pitch. The recordings are not in this repository (docs/HARDWARE_COMPARISON.md);
-P5_KEY_OFFSET (semitones from key to pitch) overrules the
+P5_JSON=file writes the median harmonics. P5_KEY_OFFSET (semitones from key to pitch) overrules the
 engine's own, when the two oscillators' interval makes the octave ambiguous. Convert each with: ffmpeg -i x.mp3 -ac 1 -ar 48000 -f f32le 11.f32   SPDX-License-Identifier: AGPL-3.0-only"""
 import os, subprocess, sys, tempfile
 import numpy as np
@@ -65,11 +65,13 @@ for l,a,b,f,k,ct in sel: L+=[f'{t:.3f} {k} 1',f'{t+b-a:.3f} {k} 0']; at.append(t
 R2={}
 for eng in range(len(render)):
     for d in (0,-3,-6):
-        y=play(render[eng],p,L,t,d); e=[]; s=[]
+        y=play(render[eng],p,L,t,d); e=[]; s=[]; H=[]
         for (l,a,b,f,k,ct),t0 in zip(sel,at):
-            i=int((a+b)/2*SR)-N//2; j=int((t0+(b-a)/2)*SR)-N//2; h=rel(harm(x[i:i+N],f)); g=rel(harm(y[j:j+N],f*2**(-ct/1200))); n=min(len(h),len(g)); e.append(np.sqrt(((h[:n]-g[:n])**2).mean()))
+            i=int((a+b)/2*SR)-N//2; j=int((t0+(b-a)/2)*SR)-N//2; h=rel(harm(x[i:i+N],f)); g=rel(harm(y[j:j+N],f*2**(-ct/1200))); n=min(len(h),len(g)); H.append([np.pad(q[:n],(0,16-n),constant_values=np.nan) for q in (h,g)]); e.append(np.sqrt(((h[:n]-g[:n])**2).mean()))
             if b-a>.45: s.append((slope(x,a,b),slope(y,t0,t0+b-a)))
         R2[eng,d]=np.median(e); 
-        if d==0: S=np.array(s)
+        if d==0:
+            S=np.array(s)
+            if 'P5_JSON' in os.environ: import json; json.dump(dict(program=p,notes=len(sel),error=float(np.median(e)),recording=np.nanmedian(np.array(H)[:,0],0).tolist(),engine=np.nanmedian(np.array(H)[:,1],0).tolist()),open(os.environ['P5_JSON'],'w'))
 k=np.array([z[4] for z in sel]); ct=np.array([z[5] for z in sel]); m=np.median(ct); st=np.polyfit(k/12,ct,1)[0]
 print(p,'%2d notes | error dB, filter trim 0/-3/-6: %s | tuning %+.0f c, %+.1f c/oct, spread %.1f c | decay dB/s rec %s ours %s (%d)'%(len(sel),'   '.join(' '.join('%5.1f'%R2[q,d] for d in (0,-3,-6)) for q in range(len(render))),m,st,np.std(ct-np.polyval(np.polyfit(k/12,ct,1),k/12)),*( ('%.0f'%np.median(S[:,0]),'%.0f'%np.median(S[:,1])) if len(S) else ('-','-')),len(S)))
