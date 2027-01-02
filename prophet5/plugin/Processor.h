@@ -27,7 +27,9 @@ public:
     double getTailLengthSeconds() const override { return 10; }
     // The host's preset list. In a VST3 this is also the way MIDI program changes arrive.
     // The last entry stands for whatever imported or own preset is loaded; choosing it changes nothing.
-    int getNumPrograms() override { return library::kItems + 1; }
+    // The 40 slots, as since the first version: hosts store automation of the program as a fraction of the
+    // list's length, so a longer list would send old projects to other programs.
+    int getNumPrograms() override { return library::kSlots; }
     int getCurrentProgram() override { return hostProgram.load(); }
     void setCurrentProgram (int) override;
     const juce::String getProgramName (int) override;
@@ -43,11 +45,11 @@ public:
     void requestProgram (int p);                // any item of library::, or a preset of the store (message thread)
     int  shownProgram() const;                  // the same numbers; kForeign: a project's preset that isn't in the store
     juce::String nameOf (int item) const;       // without its number
-    static constexpr int kForeign = 999;
+    static constexpr int kForeign = 999, kVintageBank = 80;
     PresetStore& store() { return *presets; }   // message thread
     // What the instrument plays now, as 24 bytes: the edit buffer with every knob moved since, or the panel.
     // Works on a copy of the machine, through the firmware's own RECORD; nothing is heard or stored.
-    bool snapshot (p5::Board::Program&, double* filterCv = nullptr);
+    bool snapshot (p5::Board::Program&, double* filterCv = nullptr, double* tuneCents = nullptr);
     void showSaved (int id, const p5::Board::Program&); // that state now carries this preset's name
     bool writeSlot (int slot, const p5::Board::Program&);
     p5::Board::Program slotData (int slot);
@@ -61,6 +63,9 @@ public:
     double cpuLoad() const { return load.getLoadAsProportion(); }
     int  activeVoices() const { return voicesOn.load(); }
     void panic();
+    bool slotHeard (int p) const { return heardSlots >> p & 1; } // recorded with corrected pitch on
+    static double builtInTune (int item);                      // cents, for the presets that need it
+    double tuneOffset() const { return tuneNow; }
     bool slotChanged (int p) const { return (changedSlots.load() >> p) & 1; } // no longer the factory program
     bool anySlotChanged() const { return changedSlots.load() != 0; }
     void restoreFactory (int slot);                             // one slot, or all with -1
@@ -94,6 +99,8 @@ private:
     void move (int control, float value);       // from MIDI, on the audio thread
     void render (float* out, int n);
     void rememberPrograms();
+    void correctSlots();
+    bool bytesOf (const p5::Engine::Saved&, p5::Board::Program&) const;
     void noteChanges (const std::array<uint8_t, 0x400>&);
     void choose (int item);                     // on the audio thread
     void remember (int id, const juce::String& name, const juce::String& uid);
@@ -125,13 +132,17 @@ private:
     std::atomic<uint64_t> changedSlots { 0 };
     std::atomic<bool> haveFactory { false };
     juce::SharedResourcePointer<PresetStore> presets;
-    struct Handed { int id = -1; p5::Board::Program data {}; double cv = 0; } handed; // a preset on its way to the audio thread
+    struct Handed { int id = -1; p5::Board::Program data {}; double cv = 0, tune = 0; } handed; // a preset on its way to the audio thread
     juce::SpinLock handedLock;
     juce::CriticalSection namesLock;            // names of the presets that were loaded, for any thread
     std::map<int, std::pair<juce::String, juce::String>> names; // id -> name, uid
     std::atomic<bool> rawTuning { false };
-    std::array<double, 40> slotCv {};           // pitch::filterCv of the slots
-    double libraryCv = 0, filterCvNow = 0;
+    std::array<double, 40> slotCv {}, slotTune {}; // volts and cents that belong to the slots' corrected versions
+    uint64_t heardSlots = 0;                    // slots recorded with corrected pitch on: they hold what was heard
+    uint32_t recallsSeen = 0;
+    int      settleIn = 0;
+    double libraryCv = 0, filterCvNow = 0, libraryTune = 0;
+    std::atomic<double> tuneNow { 0 };           // this instance's offset for the loaded preset; MASTER TUNE is not touched
     std::atomic<int> channel { 0 }, voicesOn { 0 };
     std::atomic<bool> panicNow { false };
     juce::MidiBuffer heard;

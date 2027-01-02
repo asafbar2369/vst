@@ -163,14 +163,13 @@ void PresetBrowser::fillInfo()
     info.clear();
     const auto say = [this] (const String& s, float size, Colour c) { info.setFont (size > 20 ? Font (FontOptions (art.wide).withHeight (size)) : art.font (size)); info.setColour (TextEditor::textColourId, c); info.insertTextAtCaret (s); };
     if (which.size() > 1) { say (String (which.size()) + " presets selected", 22, text); return; }
-    if (! one) { say (found.empty() ? "Nothing found" : "No preset selected", 22, dim); if (found.empty() && q.place >= PresetStore::arturia && q.place < PresetStore::kFolders) say ("\n\nIMPORT in the toolbar reads presets and banks, or drop files and folders on this window.", 17, text); return; }
+    if (! one) { say (found.empty() ? "Nothing found" : "No preset selected", 22, dim); if (found.empty() && q.place >= PresetStore::user && q.place < PresetStore::kFolders) say ("\n\nIMPORT in the toolbar reads presets and banks, or drop files and folders on this window.", 17, text); return; }
     say (nameOf (p->id) + "\n", 24, Colours::white);
     say (String (p->folder >= 0 ? PresetStore::folderName (p->folder) : "") + (p->bank.isNotEmpty() ? " / " + p->bank : String()) + (p->id < PresetStore::kFirstId ? "   " + library::number (p->id) : String()) + "\n\n", 16, dim);
     const auto entry = [&] (const char* name, const String& v) { if (v.isNotEmpty()) { say (String (name) + "  ", 16, dim); say (v + "\n", 17, text); } };
     entry ("Category", p->category); entry ("Designer", p->designer);
     entry ("Characteristics", p->shownTags.joinIntoString (", "));
     if (p->comment.isNotEmpty()) say ("\n" + p->comment + "\n", 17, text);
-    if (p->quality != Preset::native) say (p->quality == Preset::converted ? "\nCONVERTED from the same instrument\n" : "\nAPPROXIMATION of another instrument or mode\n", 17, p->quality == Preset::converted ? Colour (0xff8fd18a) : amber);
     entry ("From", p->source);
     if (! p->notes.isEmpty()) { say ("\nWhat changed or was left out\n", 16, dim); for (const auto& n : p->notes) say ("- " + n + "\n", 16, text); }
     if (library::isSlot (p->id))
@@ -356,7 +355,6 @@ void PresetBrowser::paintCell (Graphics& g, int row, int col, int w, int h, bool
     g.setColour (playing && col <= colName ? red.brighter (0.25f) : col == colName ? Colours::white : col == colNumber ? dim : text.withAlpha (0.86f));
     g.setFont (art.font (col == colName ? 18.5f : 16.5f));
     auto r = Rectangle<int> (w, h).withTrimmedLeft (6).withTrimmedRight (4);
-    if (col == colName && p->quality == Preset::approximation) { g.saveState(); g.setColour (amber); g.setFont (art.font (14)); g.drawText ("APPROX.", r.removeFromRight (54), Justification::centredRight, false); g.restoreState(); }
     g.drawText (s, r, Justification::centredLeft, true);
 }
 String PresetBrowser::getCellTooltip (int row, int col)

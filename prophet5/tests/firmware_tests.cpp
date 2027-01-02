@@ -2,6 +2,9 @@
 // Without the ROM files they are skipped (exit code 77), never replaced by something else.
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "testing.h"
+#include "../plugin/Tuning.h"
+#include "../plugin/VintageBank.h"
+#include "../plugin/InitPrograms.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -643,6 +646,137 @@ static void filterDrift()
     check (c > 0 && c < 30, "one kelvin moves a filter at %.0f Hz by %.1f cents (an oscillator: 0.4)", pole (0), c);
 }
 
+// ------------------------------------------------------------------------------ the preset library
+
+static Board::Program slotOf (const std::array<uint8_t, 0x400>& m, int p) { Board::Program x; std::copy_n (m.begin() + p * 24, 24, x.begin()); return x; }
+
+// plugin/Patch.h against the instrument: the panel is set by hand, RECORD stores it, and the bytes must agree.
+static void presetFormat()
+{
+    section ("The program format: panel, RECORD, memory");
+    auto e = boot (1, 0);
+    int same = 0, tried = 0; std::string bad;
+    for (int n = 0; n < 12; ++n)
+    {
+        Board::Program want; std::copy_n (kVintagePresets[n * 9].data, 24, want.begin());
+        const auto p = Patch::from (want);
+        for (int i = 0; i < Patch::kKnobs; ++i) e->board.setPot (kPatchPots[i], p.get (i));
+        if (e->board.ram()[0x84] & 0x80) press (*e, swPreset);
+        play (*e, 0.15);
+        const auto record = [&] { press (*e, swRecord); press (*e, swPs8); play (*e, 0.1); return slotOf (e->board.nvram(), e->currentProgram()); };
+        for (int round = 0; round < 2; ++round)
+        {
+            const auto now = Patch::from (record());
+            if (e->board.ram()[0x84] & 0x80) press (*e, swPreset);
+            play (*e, 0.1);
+            for (int i = 0; i < Patch::kSwitches; ++i) if (now.on[i] != p.on[i]) press (*e, kPatchSwitches[i]);
+        }
+        const auto got = record();
+        ++tried; same += got == want;
+        if (got != want) for (size_t i = 0; i < 24; ++i) if (got[i] != want[i]) bad += std::string (kVintagePresets[n * 9].name) + " byte " + std::to_string (i) + "; ";
+    }
+    check (same == tried, "%d of %d presets set on the panel by hand are recorded by the firmware as the same 24 bytes %s", same, tried, bad.c_str());
+}
+
+// Every preset on keys over the whole range, right after it is chosen: does C sound a C?
+static void presetPitch (int part, int parts)
+{
+    section ("Concert pitch of every preset");
+    const auto original = roms.part[3];
+    auto tuned = original;
+    std::vector<double> slotCv (40);
+    for (int p = 0; p < 40; ++p) { const auto x = slotOf (original, p); const auto r = pitch::find (Patch::from (x)); slotCv[size_t (p)] = pitch::filterCv (x, r.shift); const auto y = pitch::transposed (x, r.shift); std::copy_n (y.begin(), 24, tuned.begin() + p * 24); }
+    const int vintage = int (std::size (kVintagePresets)) - 1;
+    const auto init = initPrograms();
+    auto e = boot (1, 1);
+    e->board.setRecallVersion (original, tuned); e->board.useRecallVersion (true);
+    int pitched = 0, right = 0, left = 0, notes = 0; double worst = 0; std::string bad;
+    for (int n = part; n < 40 + vintage + 1; n += parts)
+    {
+        Board::Program p = n < 40 ? slotOf (tuned, n) : n < 40 + vintage ? Board::Program {} : slotOf (init, 0);
+        if (n >= 40 && n < 40 + vintage) std::copy_n (kVintagePresets[n - 40].data, 24, p.begin());
+        const auto x = Patch::from (p); const auto r = pitch::find (x);
+        // Oscillator B on POLY MOD moves A all the time: the note is then the middle of that movement.
+        auto still = x; still.step[Patch::pmodB] = 0;
+        const bool moving = x.on[Patch::pmodFreqA] && x.step[Patch::pmodB] > 0;
+        if (n < 40 && ! moving) e->selectProgram (n); else e->selectLibrary (1000 + n, moving ? still.bytes() : p);
+        play (*e, 0.45);
+        if (! x.on[Patch::unison]) e->analog.settleGlide(); // as the plugin does in corrected pitch (Processor.cpp)
+        if (r.why != pitch::Root::pitched) { ++left; continue; }
+        ++pitched;
+        bool ok = r.shift == 0;
+        const bool aHeard = x.step[Patch::mixA] > 0 && (x.on[Patch::aSaw] || x.on[Patch::aPulse]), sync = aHeard && x.on[Patch::aSync];
+        const bool bHeard = x.step[Patch::mixB] > 0 && (x.on[Patch::bSaw] || x.on[Patch::bTri] || x.on[Patch::bPulse]) && x.on[Patch::bKbd] && ! x.on[Patch::bLow];
+        for (int key = 36; key <= 96; ++key) // the whole keyboard
+        {
+            const auto before = ctl (*e).gates;
+            e->keyOn (key, 100); play (*e, x.on[Patch::unison] ? 0.05 : 0.04);
+            const int v = x.on[Patch::unison] ? 0 : newVoice (before, ctl (*e).gates);
+            e->keyOff (key);
+            if (v < 0) { ok = false; continue; }
+            double hz;
+            if (x.on[Patch::unison] && x.step[Patch::glide] > 0) { e->keyOn (key, 100); play (*e, 0.3 + 0.9 * std::pow (2, x.step[Patch::glide] / 24.0) * 0.5); }
+            const double a = e->analog.oscFrequency (v, 0), b = e->analog.oscFrequency (v, 1);
+            if (x.on[Patch::unison] && x.step[Patch::glide] > 0) e->keyOff (key);
+            hz = sync ? b : aHeard && bHeard ? std::min (a, b) : aHeard ? a : b;
+            const double off = cents (hz, 440 * std::pow (2.0, (key - 69) / 12.0)), toNote = off - 1200 * std::round (off / 1200);
+            const double detune = sync || (bHeard && (! aHeard || b < a)) ? x.step[Patch::fineB] * pitch::kFineCents : 0, rest = toNote - (detune > 60 ? detune - 100 : detune);
+            ++notes; worst = std::max (worst, std::fabs (rest)); if (std::fabs (rest) >= 6) std::printf ("        preset %d, key %d, voice %d: %+.1f cents\n", n, key, v, rest); ok &= std::fabs (rest) < 6;
+        }
+        if (moving && r.cents != 0)
+        {
+            // Modulation by a tone raises the average, as it does in the circuit; the preset's own offset
+            // brings it back. Measured as the instrument plays it, POLY MOD at its full recipe depth.
+            e->analog.setTuneOffset (r.cents); e->selectLibrary (2000 + n, p); play (*e, 0.45);
+            double most = 0, sum2 = 0; int count = 0;
+            for (int key = 36; key <= 96; ++key)
+            {
+                const auto before = ctl (*e).gates; e->keyOn (key, 100); play (*e, 0.04); const int v = newVoice (before, ctl (*e).gates);
+                double sum = 0; const int len = key < 60 ? 9600 : 2400; for (int i = 0; i < len; ++i) { play (*e, 1 / 48000.0); sum += e->analog.oscFrequency (std::max (v, 0), 0); }
+                e->keyOff (key); play (*e, 0.02);
+                const double off = cents (sum / len, 440 * std::pow (2.0, (key - 69) / 12.0)); ++count; sum2 += off; most = std::max (most, std::fabs (off));
+            }
+            e->analog.setTuneOffset (0);
+            std::printf ("        %s: POLY MOD raises oscillator A by %.1f cents, offset %+.1f: %+.1f cents on average over %d keys, at most %.1f\n", n < 40 ? "factory" : kVintagePresets[n - 40].name, r.rise, r.cents, sum2 / count, count, most);
+            ok &= most < 6;
+        }
+        if (n < 40 && r.cents != 0) { ok = false; bad += "a factory program with an offset, "; }
+        right += ok;
+        if (! ok) bad += (n < 40 ? std::to_string (n / 8 + 1) + "-" + std::to_string (n % 8 + 1) : std::string (n < 40 + vintage ? kVintagePresets[n - 40].name : "INIT")) + ", ";
+        play (*e, 0.05);
+    }
+    check (right == pitched, "part %d of %d: %d of %d pitched presets sound the note that is played, on all 61 keys (%d notes, at most %.1f cents beside their own fine detune); %d without a pitch of their own are left alone %s", part + 1, parts, right, pitched, notes, worst, left, bad.c_str());
+    check (e->board.nvram() == original, "the program memory is unchanged");
+}
+
+static void storedIntervals()
+{
+    section ("Stored intervals, and Original Tuning");
+    // 2-8 and 4-3 differ from recordings of the real instrument; the cause is the data, not this engine.
+    const struct { int slot, semitones; const char* name; } expect[] = { { 15, 6, "2-8 Brass In Fifths" }, { 26, -3, "4-3 Fourths With Resonance" }, { 20, 12, "3-5 Octave Sawteeth" }, { 9, -3, "2-2 Harmonium" } };
+    for (const auto& x : expect)
+    {
+        auto e = boot (1, 0); e->selectProgram (x.slot); play (*e, 0.5); e->keyOn (60, 100); play (*e, 0.2);
+        const auto p = Patch::from (slotOf (roms.part[3], x.slot)); int v = 0; for (int i = 0; i < 5; ++i) if (ctl (*e).gates >> i & 1) v = i;
+        const double got = cents (e->analog.oscFrequency (v, 1), e->analog.oscFrequency (v, 0)) / 100 - p.step[Patch::fineB] * pitch::kFineCents / 100;
+        check (std::fabs (got - x.semitones) < 0.03 && (p.step[Patch::freqB] - p.step[Patch::freqA]) / 2 == x.semitones, "%s: %d semitones in the data, %.2f played", x.name, x.semitones, got);
+    }
+    for (int base : { 30, 48 })
+        for (int n : { 5, 7 })
+        {
+            auto e = boot (1, 0); Patch p; p.step[Patch::ampS] = 120; p.step[Patch::mixA] = p.step[Patch::mixB] = 72; p.on[Patch::aSaw] = p.on[Patch::bSaw] = p.on[Patch::bKbd] = true; p.step[Patch::freqA] = base; p.step[Patch::freqB] = base + 2 * n;
+            e->selectLibrary (1000, p.bytes()); play (*e, 0.4); e->keyOn (60, 100); play (*e, 0.2); int v = 0; for (int i = 0; i < 5; ++i) if (ctl (*e).gates >> i & 1) v = i;
+            const double got = cents (e->analog.oscFrequency (v, 1), e->analog.oscFrequency (v, 0)) / 100;
+            check (std::fabs (got - n) < 0.03, "a true %s is stored and played as one: %.2f semitones", n == 5 ? "fourth" : "fifth", got);
+        }
+    // Original Tuning is the build without the correction: the same samples.
+    auto tuned = roms.part[3]; { const auto y = pitch::atConcertPitch (slotOf (roms.part[3], 0)); std::copy_n (y.begin(), 24, tuned.begin()); }
+    Buf y[3];
+    for (int k = 0; k < 3; ++k) { auto e = boot (1, 1, 1); if (k > 0) { e->board.setRecallVersion (roms.part[3], tuned); e->board.useRecallVersion (k == 2); } e->selectProgram (0); play (*e, 0.4); e->keyOn (60, 100); y[k] = play (*e, 0.6); }
+    check (y[0] == y[1], "Original Tuning: 1-1 is sample for sample what it is without the correction in the program");
+    check (y[0] != y[2], "and corrected pitch does change it");
+}
+
 int main (int argc, char** argv)
 {
     const char* env = std::getenv ("P5_ROMS");
@@ -677,5 +811,8 @@ int main (int argc, char** argv)
     run ("drift", filterDrift);
     run ("rates", rates);
     run ("load", load);
+    run ("format", presetFormat);
+    run ("intervals", storedIntervals);
+    for (int i = 0; i < 4; ++i) run (("presets" + std::to_string (i + 1)).c_str(), [i] { presetPitch (i, 4); });
     return finish();
 }

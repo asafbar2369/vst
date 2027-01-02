@@ -127,7 +127,9 @@ public:
     // The same for the 40 slots: while a slot still holds `original`, the copy reads `instead`.
     void setRecallVersion (const std::array<uint8_t, 0x400>& original, const std::array<uint8_t, 0x400>& instead) { slotOriginal = original; slotInstead = instead; }
     void useRecallVersion (bool on)        { recallVersion = on; }
-    int  recalledVersion() const           { return versionSlot; } // the slot whose other version is playing, or -1
+    int  recalledVersion() const           { return versionSlot; } // the slot whose other version is playing, -1: the memory's own, kLent: what was lent
+    static constexpr int kLent = -2;
+    uint32_t recalls() const               { return recallCount; } // how often a program was copied to the edit buffer
     void setRecalledVersion (int slot)     { versionSlot = slot; }
     void protectMemory (bool p)            { guarded = p; } // no writes, whatever the firmware is doing
     const std::array<uint8_t, 0x400>& ram() const { return s.ram; }
@@ -196,6 +198,7 @@ private:
     std::array<uint8_t, 0x400> slotOriginal {}, slotInstead {};
     bool recallVersion = false;
     int  versionSlot = -1;
+    uint32_t recallCount = 0;
     std::array<uint8_t, 0xc00> rom {};
     State s;
     AnalogControl ctl;

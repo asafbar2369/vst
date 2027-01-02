@@ -15,13 +15,13 @@
 
 struct Preset
 {
-    enum Quality : int { native, converted, approximation };
     int id = -1, folder = -1;                   // id: library:: item, or a number of its own from kFirstId on
     juce::String uid, name, bank, category, designer, comment, source;
     juce::StringArray tags, notes;              // characteristics; what an import could not carry over
-    int quality = native;
     double filterCv = 0;                        // volts at FILTER CV IN, where a saved sound needs more than the CUTOFF knob's range
     int transpose = 0;                          // semitones to concert pitch, added when it is recalled (Tuning.h)
+    double transposeCents = 0;                  // and what whole semitones leave over (Tuning.h)
+    double tuneCents = 0;                       // the tuning offset a saved sound was heard with
     juce::int64 date = 0;
     p5::Board::Program data {};
 
@@ -33,7 +33,7 @@ struct Preset
 class PresetStore
 {
 public:
-    enum Folder : int { factory, vintage, arturia, analogLab, user, kFolders };
+    enum Folder : int { factory, vintage, user, kFolders };
     static constexpr int kFirstId = 1000;
     static const char* folderName (int);
     static const juce::StringArray& categories();
@@ -46,7 +46,7 @@ public:
     int  generation() const { return changes; } // goes up with every change
     juce::StringArray banks (int folder) const;
     int  count (int folder) const;
-    bool isOwn (int id) const { const auto* p = find (id); return p != nullptr && p->folder >= arturia; }
+    bool isOwn (int id) const { const auto* p = find (id); return p != nullptr && p->folder >= user; }
 
     // All return an error message, empty when it worked.
     juce::String add (std::vector<Preset>&, int* added = nullptr, int* known = nullptr); // sets ids and uids
@@ -80,8 +80,11 @@ public:
     static juce::File root();
     void reload();
 
+    static bool writeWhole (const juce::File&, const void* data, size_t size); // atomically
+    static void clearUnfinished();
+
 private:
-    struct BankFile { int folder; juce::String bank; juce::File file; juce::Time read; };
+    struct BankFile { int folder; juce::String bank; juce::File file; juce::int64 read = 0; }; // read: a hash of what the file held when it was last read or written
     void finish (Preset&);
     void index();
     void addBuiltIn();

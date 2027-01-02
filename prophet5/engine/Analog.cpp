@@ -296,6 +296,26 @@ double Analog::a440TunePosition()
     return 0.5 * (lo + hi);
 }
 
+double Analog::polyModRise (double amountCv, bool saw, bool triangle, bool pulse, double pulseWidthCv)
+{
+    // The networks, levels and OTA of updateCv() and tick(), over one cycle of oscillator B.
+    const double iAbc = pnpCurrent (amountCv, 5.6 * K) / kVoices;
+    if (iAbc <= 0 || ! (saw || triangle || pulse)) return 0;
+    const double g = 1 / 330.0 + 1 / (150 * K) + (saw ? 1 / (150 * K) : 0) + (pulse ? 1 / (200 * K) : 0);
+    const double width = std::clamp (pulseWidthCv * 0.523, 0.0, 5.0) * 0.2;
+    constexpr int n = 400;
+    double sum = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        const double x = (i + 0.5) / n;
+        const double v = (saw ? 10 * x / (150 * K) : 0) + (pulse && x < width ? 13.5 / (200 * K) : 0)
+                       + (triangle ? ((5.386 + 4.601) * (1 - std::fabs (2 * x - 1)) - 4.601) / (150 * K) : 0);
+        const double out = swing (ota (iAbc, v / g) * 30 * K, -kLm348, kLm348);
+        sum += std::exp2 (1.0105 * out / (301 * K) * (100 * K)); // R4357; 10 uA an octave, less the 1 % Auto-Tune takes out of the key voltages
+    }
+    return 1200 * std::log2 (sum / n);
+}
+
 void Analog::updateControls (const AnalogControl& c)
 {
     // Mod wheel: the VCAs' current into R3113 10K || R2 100K, and the part of R2 below the wiper.
@@ -310,6 +330,7 @@ void Analog::updateControls (const AnalogControl& c)
         const double rb = 100 * K * masterTune, rt = 100 * K - rb;
         const double iTune = rb <= 0 ? 0 : kV5 * divider (rt, par (rb, 1 * M)) / (1 * M); // R104, R377
         iPitch = iTune + wheelVolts (pitchWheel, wheelTravel()) / (100 * K);              // R3102
+        iPitch += iOffset;
     }
 
     // Master volume: R113 loaded by R4535, from +5 V through R345 or the AMPLIFIER CV input.

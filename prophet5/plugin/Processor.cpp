@@ -45,6 +45,7 @@ Processor::Processor()
     for (auto& c : ccMap) c = -1;
     for (int i = 0; i < kControls; ++i) { moved[i] = -2.0f; written[i] = -2.0f; }
     engine.prepare (rate);
+    builtInTune (0);
     start();
     startTimerHz (4);
 }
@@ -61,30 +62,22 @@ void Processor::start()
     std::array<uint8_t, 0x400> programs = roms.have[3] ? roms.part[3] : initPrograms();
     factory = programs;
     haveFactory = roms.have[3];
-    auto tuned = factory;
-    for (size_t p = 0; p < 40; ++p)
-    {
-        p5::Board::Program x;
-        std::copy_n (factory.begin() + long (p) * 24, 24, x.begin());
-        slotCv[p] = pitch::filterCv (x, pitch::find (Patch::from (x)).shift);
-        x = pitch::atConcertPitch (x);
-        std::copy_n (x.begin(), 24, tuned.begin() + long (p) * 24);
-    }
     juce::MemoryBlock own;
     if (RomLibrary::userFolder().getChildFile ("Programs.bin").loadFileAsData (own) && own.getSize() == programs.size())
         std::memcpy (programs.data(), own.getData(), programs.size());
+    heardSlots = uint64_t (RomLibrary::userFolder().getChildFile ("Programs.tuning").loadFileAsString().getHexValue64());
+    storedPrograms = programs;
+    noteChanges (storedPrograms);
+    correctSlots();
 
     const juce::SpinLock::ScopedLockType sl (lock);
     engine.setUnit (uint32_t (unit.load()), 1);
     engine.loadRoms (roms.firmware());
     engine.board.nvram() = programs;
-    engine.board.setRecallVersion (factory, tuned);
     engine.board.useRecallVersion (! rawTuning);
     fresh = true;
     updateControls();
     const bool ok = engine.powerOn (true);
-    storedPrograms = engine.board.nvram();
-    noteChanges (storedPrograms);
     programsLoaded = true;
     ready = ok;
 }
@@ -170,16 +163,28 @@ void Processor::updateControls()
         {
             engine.selectLibrary (handed.id, handed.data);
             libraryCv = handed.cv;
+            libraryTune = handed.tune;
         }
     }
-    const int version = engine.board.recalledVersion();
-    if (const double cv = engine.library() >= 0 ? libraryCv : version >= 0 ? slotCv[size_t (version)] : 0.0; cv != filterCvNow) engine.analog.setFilterCvIn (filterCvNow = cv);
+    const int version = engine.board.recalledVersion() == p5::Board::kLent || engine.library() >= 0 ? -1 : engine.board.recalledVersion();
+    const bool lent = engine.library() >= 0 || engine.board.recalledVersion() == p5::Board::kLent;
+    if (const double cv = lent ? libraryCv : version >= 0 ? slotCv[size_t (version)] : 0.0; cv != filterCvNow) engine.analog.setFilterCvIn (filterCvNow = cv);
+    if (const double c = lent ? libraryTune : version >= 0 ? slotTune[size_t (version)] : 0.0; c != tuneNow) engine.analog.setTuneOffset (tuneNow = c);
+    if (const auto n = engine.board.recalls(); n != recallsSeen) { recallsSeen = n; settleIn = rawTuning ? 0 : int (rate * 0.03); }
+    if (settleIn > 0 && (settleIn -= kChunk) <= 0 && ! (engine.board.ram()[0x80] & 0x80)) engine.analog.settleGlide(); // in tune from the first note on, also after a UNISON program with GLIDE
+}
+
+// The VINTAGE presets whose POLY MOD raises their pitch. Worked out once, before any audio.
+double Processor::builtInTune (int item)
+{
+    static const auto table = [] { std::array<double, library::kItems> t {}; for (int i = library::kSlots; i < library::kItems; ++i) t[size_t (i)] = pitch::find (Patch::from (library::program (i))).cents; return t; }();
+    return item >= 0 && item < library::kItems ? table[size_t (item)] : 0.0;
 }
 
 void Processor::choose (int item)
 {
     if (library::isSlot (item)) engine.selectProgram (item);
-    else if (item < library::kItems) { engine.selectLibrary (item, library::program (item)); libraryCv = 0; }
+    else if (item < library::kItems) { engine.selectLibrary (item, library::program (item)); libraryCv = 0; libraryTune = rawTuning ? 0.0 : builtInTune (item); }
 }
 
 void Processor::move (int i, float v)
@@ -196,9 +201,11 @@ void Processor::handle (const juce::MidiMessage& m)
         move (kPitch, m.getPitchWheelValue() >= 8192 ? float (m.getPitchWheelValue() - 8192) / 8191.0f : float (m.getPitchWheelValue() - 8192) / 8192.0f);
     else if (m.isProgramChange())
     {
-        // Bank 0: the whole list from 1-1 on. Bank 1: the VINTAGE presets.
-        const int p = m.getProgramChangeNumber() + (midiBank == 1 ? library::kSlots : 0);
-        if (midiBank <= 1 && p < library::kInit) choose (p);
+        // 0-39 are the slots and anything above is ignored, as in every version before. The VINTAGE presets
+        // have a bank of their own (CC 0 = 80), and program changes 0-99 in it.
+        const int p = m.getProgramChangeNumber();
+        if (midiBank == kVintageBank) { if (p < library::kVintage) choose (library::kSlots + p); }
+        else if (p < library::kSlots) choose (p);
     }
     else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allKeysUp();
     else if (m.isController())
@@ -268,7 +275,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     program = engine.library() >= 0 ? engine.library() : engine.currentProgram();
     tuningNow = engine.tuning();
     int sounding = 0;
-    for (const auto& v : engine.analog.voices) sounding += v.ampEg.gate || v.ampEg.v > 0.005; // 5 V is the peak: 60 dB
+    for (const auto& v : engine.analog.voices) sounding += v.ampEg.gate || v.ampEg.v > 0.03; // 5 V is the peak; the envelopes rest at up to 25 mV, as their parts do
     voicesOn = sounding;
     if ((ledWait -= n) <= 0)
     {
@@ -291,7 +298,7 @@ void Processor::timerCallback()
         }
     // Tell the host when the program changed here. The firmware steps through the banks on its way,
     // so only a program that stays for a moment counts.
-    if (const int p = juce::jmin (program.load(), library::kItems); programRequest.load() < 0 && p != hostProgram.load())
+    if (const int p = program.load(); programRequest.load() < 0 && library::isSlot (p) && p != hostProgram.load())
     {
         if (++hostSettle >= 4) { hostProgram = p; hostSettle = 0; }
     }
@@ -302,14 +309,13 @@ void Processor::timerCallback()
 
 void Processor::setCurrentProgram (int p)
 {
-    if (p < 0 || p >= library::kItems || hostProgram.exchange (p) == p) return; // a host repeating the present one must not undo edits
+    if (! library::isSlot (p) || hostProgram.exchange (p) == p) return; // a host repeating the present one must not undo edits
     programRequest = p;
 }
 
 const juce::String Processor::getProgramName (int p)
 {
-    if (p >= library::kItems) { const int now = program.load(); return now >= library::kItems ? nameOf (now) : juce::String ("(imported or own preset)"); }
-    return library::number (p) + (p == library::kInit ? juce::String() : "  " + nameOf (p));
+    return library::isSlot (p) ? library::number (p) + "  " + nameOf (p) : juce::String();
 }
 
 void Processor::remember (int id, const juce::String& name, const juce::String& uid)
@@ -326,7 +332,7 @@ void Processor::requestProgram (int p)
         if (x == nullptr) return;
         remember (p, x->name, x->uid);
         const juce::SpinLock::ScopedLockType sl (handedLock);
-        handed = { p, rawTuning ? x->data : pitch::transposed (x->data, x->transpose), x->filterCv + (rawTuning ? 0.0 : pitch::filterCv (x->data, x->transpose)) };
+        handed = { p, rawTuning ? x->data : pitch::transposed (x->data, x->transpose), x->filterCv + (rawTuning ? 0.0 : pitch::filterCv (x->data, x->transpose)), x->tuneCents + (rawTuning ? 0.0 : x->transposeCents) };
         programRequest = p;
     }
     else if (p >= 0 && p < library::kItems) programRequest = p;
@@ -347,7 +353,7 @@ void Processor::setOriginalTuning (bool raw)
     if (rawTuning.exchange (raw) == raw) return;
     { const juce::SpinLock::ScopedLockType sl (lock); engine.board.useRecallVersion (! raw); }
     const int p = shownProgram();
-    if (library::isSlot (p) ? ! slotChanged (p) : p >= PresetStore::kFirstId && presets->find (p) != nullptr && presets->find (p)->transpose != 0) requestProgram (p); // hear it at once
+    if (library::isSlot (p) ? true : p >= PresetStore::kFirstId ? presets->find (p) != nullptr && (presets->find (p)->transpose != 0 || presets->find (p)->transposeCents != 0) : builtInTune (p) != 0) requestProgram (p); // hear it at once
 }
 
 void Processor::panic()
@@ -356,7 +362,7 @@ void Processor::panic()
     panicNow = true;
 }
 
-bool Processor::snapshot (p5::Board::Program& out, double* filterCv)
+bool Processor::snapshot (p5::Board::Program& out, double* filterCv, double* tuneCents)
 {
     p5::Engine::Saved s;
     {
@@ -364,7 +370,14 @@ bool Processor::snapshot (p5::Board::Program& out, double* filterCv)
         if (! ready) return false;
         s = engine.save();
         if (filterCv != nullptr) *filterCv = filterCvNow;
+        if (tuneCents != nullptr) *tuneCents = tuneNow;
     }
+    return bytesOf (s, out);
+}
+
+// What RECORD would store in this state, found out on an instrument of its own.
+bool Processor::bytesOf (const p5::Engine::Saved& s, p5::Board::Program& out) const
+{
     juce::String none;
     const auto roms = RomLibrary::find (&none);
     if (! roms.complete()) return false;
@@ -396,7 +409,7 @@ void Processor::showSaved (int id, const p5::Board::Program& data)
     programRequest = -1;
     if (const auto* x = presets->find (id)) remember (id, x->name, x->uid);
     const juce::SpinLock::ScopedLockType sl (lock);
-    if (engine.library() < 0) { const int v = engine.board.recalledVersion(); libraryCv = v >= 0 ? slotCv[size_t (v)] : 0.0; }
+    libraryCv = filterCvNow; libraryTune = tuneNow;
     engine.resumeLibrary (id, data);
     program = id;
 }
@@ -433,10 +446,44 @@ void Processor::rememberPrograms()
     }
     noteChanges (now);
     if (now == storedPrograms) return;
+    // What RECORD or Save stored while corrected pitch is on is stored as it was heard. Anything else is
+    // corrected when it is recalled, like the factory programs.
+    uint64_t heard = heardSlots;
+    for (size_t p = 0; p < 40; ++p)
+        if (! std::equal (now.begin() + long (p) * 24, now.begin() + long (p + 1) * 24, storedPrograms.begin() + long (p) * 24))
+        {
+            const uint64_t bit = uint64_t (1) << p;
+            const bool own = (changedSlots.load() & bit) != 0;
+            heard = own && ! rawTuning ? heard | bit : heard & ~bit;
+        }
+    heardSlots = heard;
     storedPrograms = now;
+    correctSlots();
     const auto folder = RomLibrary::userFolder();
     folder.createDirectory();
-    folder.getChildFile ("Programs.bin").replaceWithData (now.data(), now.size());
+    PresetStore::writeWhole (folder.getChildFile ("Programs.bin"), now.data(), now.size());
+    folder.getChildFile ("Programs.tuning").replaceWithText (juce::String::toHexString (juce::int64 (heardSlots)));
+}
+
+// Prepares the version of every slot that corrected pitch recalls. The memory itself is never changed.
+void Processor::correctSlots()
+{
+    auto tuned = storedPrograms;
+    std::array<double, 40> cv {}, tune {};
+    for (size_t p = 0; p < 40; ++p)
+    {
+        p5::Board::Program x;
+        std::copy_n (storedPrograms.begin() + long (p) * 24, 24, x.begin());
+        const auto root = pitch::find (Patch::from (x));
+        if (heardSlots >> p & 1) { if (root.shift == 0) tune[p] = root.cents; continue; }
+        cv[p] = pitch::filterCv (x, root.shift);
+        tune[p] = root.cents;
+        x = pitch::transposed (x, root.shift);
+        std::copy_n (x.begin(), 24, tuned.begin() + long (p) * 24);
+    }
+    const juce::SpinLock::ScopedLockType sl (lock);
+    engine.board.setRecallVersion (storedPrograms, tuned);
+    slotCv = cv; slotTune = tune;
 }
 
 void Processor::noteChanges (const std::array<uint8_t, 0x400>& now)
@@ -479,13 +526,25 @@ bool Processor::loadPrograms (const juce::File& f)
 {
     juce::MemoryBlock m;
     if (! f.loadFileAsData (m) || m.getSize() != 1024) return false;
+    std::array<uint8_t, 0x400> now;
+    std::memcpy (now.data(), m.getData(), 1024);
+    {
+        const juce::SpinLock::ScopedLockType sl (lock);
+        engine.board.nvram() = now;
+    }
+    rememberPrograms();
+    heardSlots = 0;             // a file says nothing about how it was heard: every program in it is corrected
+    correctSlots();
+    RomLibrary::userFolder().getChildFile ("Programs.tuning").replaceWithText ("0");
     const juce::SpinLock::ScopedLockType sl (lock);
-    std::memcpy (engine.board.nvram().data(), m.getData(), 1024);
     engine.selectProgram (engine.currentProgram());
     return true;
 }
 
 // --------------------------------------------------------------------------------------- state
+
+// The IDs that projects, favorites and playlists know the built-in library by. They must never change.
+static juce::String builtInUid (int item) { return item == library::kInit ? juce::String ("INIT") : "vintage " + library::number (item); }
 
 void Processor::getStateInformation (juce::MemoryBlock& out)
 {
@@ -502,16 +561,19 @@ void Processor::getStateInformation (juce::MemoryBlock& out)
     if (ready)
     {
         p5::Engine::Saved s;
-        int item, corrected; double cv; p5::Board::Program lent;
-        { const juce::SpinLock::ScopedLockType sl (lock); s = engine.save(); item = engine.library(); lent = engine.board.lentProgram(); corrected = engine.board.recalledVersion(); cv = libraryCv; }
+        int item, corrected; double cv, tune; p5::Board::Program lent;
+        { const juce::SpinLock::ScopedLockType sl (lock); s = engine.save(); item = engine.library(); lent = engine.board.lentProgram(); corrected = engine.board.recalledVersion(); cv = libraryCv; tune = libraryTune; }
         if (item >= 0)
         {
             t.setProperty ("preset", item == library::kInit ? juce::String ("INIT") : nameOf (item), nullptr);
-            if (item >= library::kItems) { const juce::ScopedLock sl (namesLock); if (const auto i = names.find (item); i != names.end()) t.setProperty ("presetUid", i->second.second, nullptr); }
+            if (item < library::kItems) t.setProperty ("presetUid", builtInUid (item), nullptr);
+            else { const juce::ScopedLock sl (namesLock); if (const auto i = names.find (item); i != names.end()) t.setProperty ("presetUid", i->second.second, nullptr); }
             t.setProperty ("presetData", juce::MemoryBlock (lent.data(), lent.size()), nullptr);
         }
         t.setProperty ("correctedSlot", corrected, nullptr);
+        t.setProperty ("slotsAsHeard", juce::int64 (heardSlots), nullptr);
         t.setProperty ("presetFilterCv", cv, nullptr);
+        t.setProperty ("presetTuneCents", tune, nullptr);
         t.setProperty ("machine", juce::MemoryBlock (&s, sizeof s), nullptr);
     }
     juce::MemoryOutputStream os (out, false);
@@ -531,38 +593,56 @@ void Processor::setStateInformation (const void* data, int size)
             if (c >= 0 && c < 128 && k >= 0 && k < kControls) ccMap[c] = k;
         }
     channel = juce::jlimit (0, 16, int (t["midiChannel"]));
+    // Corrected pitch is on unless it was switched off by hand. Projects from before 1.3.0 know nothing of it:
+    // the sound they were saved with is corrected as well, with every knob that was moved.
     rawTuning = bool (t["originalTuning"]);
+    const bool old = ! t.hasProperty ("originalTuning");
     const int u = juce::jlimit (1, 64, int (t["unit"]));
     const auto* m = t["machine"].getBinaryData();
+    p5::Engine::Saved s;
+    const bool whole = ready && m != nullptr && m->getSize() == sizeof s;
+    if (whole) std::memcpy (&s, m->getData(), sizeof s);
+    p5::Board::Program sound {};
+    pitch::Root root;
+    if (old && whole && (s.board.ram[0x84] & 0x80) && bytesOf (s, sound)) root = pitch::find (Patch::from (sound)); // not with PRESET off: then the knobs are the sound
+    if (whole)
+    {
+        heardSlots = uint64_t (juce::int64 (t["slotsAsHeard"]));
+        storedPrograms = s.board.nvram; // a project brings its own programs; they don't replace the user's stored ones
+        noteChanges (storedPrograms);
+        correctSlots();
+    }
     const juce::SpinLock::ScopedLockType sl (lock);
     unit = u;
     engine.setUnit (uint32_t (u), 1);
     engine.board.useRecallVersion (! rawTuning);
     fresh = true;
-    if (ready && m != nullptr && m->getSize() == sizeof (p5::Engine::Saved))
+    if (whole)
     {
-        p5::Engine::Saved s;
-        std::memcpy (&s, m->getData(), sizeof s);
         engine.restore (s);
-        engine.board.setRecalledVersion (t.hasProperty ("correctedSlot") ? juce::jlimit (-1, 39, int (t["correctedSlot"])) : -1);
+        engine.board.setRecalledVersion (t.hasProperty ("correctedSlot") ? juce::jlimit (-2, 39, int (t["correctedSlot"])) : -1);
         libraryCv = juce::jlimit (-2.0, 2.0, double (t["presetFilterCv"]));
-        // A project brings its own programs; they don't replace the user's stored ones.
-        storedPrograms = engine.board.nvram();
-        noteChanges (storedPrograms);
+        libraryTune = juce::jlimit (-100.0, 100.0, double (t["presetTuneCents"]));
+        if (root.shift != 0 || root.cents != 0)
+        {
+            engine.recallInstead (pitch::transposed (sound, root.shift));
+            libraryCv = pitch::filterCv (sound, root.shift);
+            libraryTune = root.cents;
+        }
         if (const auto* d = t["presetData"].getBinaryData(); d != nullptr && d->getSize() == 24)
         {
-            // The built-in ones are found by name. Any other, known to this computer or not, comes back from
+            // The built-in ones have fixed IDs. Any other, known to this computer or not, comes back from
             // the project itself; shownProgram() looks it up in the library.
             p5::Board::Program lent;
             std::memcpy (lent.data(), d->getData(), 24);
             const auto name = t["preset"].toString(), uid = t["presetUid"].toString();
             int item = kForeign;
-            if (uid.isEmpty()) for (int i = library::kSlots; i < library::kItems; ++i) if (name == nameOf (i)) item = i;
+            for (int i = library::kSlots; i < library::kItems; ++i) if (uid.isEmpty() ? name == nameOf (i) : uid == builtInUid (i)) item = i;
             if (item == kForeign) remember (kForeign, name, uid);
             engine.resumeLibrary (item, lent);
         }
         program = engine.library() >= 0 ? engine.library() : engine.currentProgram();
-        hostProgram = juce::jmin (program.load(), library::kItems);
+        hostProgram = engine.currentProgram(); // the slot, also below a library preset
         programRequest = -1;
     }
 }

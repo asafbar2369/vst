@@ -106,7 +106,7 @@ void Engine::stepScript()
 {
     scriptLeft -= 1 / rate;
     if (scriptLeft > 0) return;
-    if (scriptPos >= scriptLen) { scriptLen = scriptPos = 0; board.protectMemory (false); return; }
+    if (scriptPos >= scriptLen) { scriptLen = scriptPos = 0; board.protectMemory (false); if (lendOnce) leaveLibrary(); return; }
     const auto& p = script[scriptPos++];
     if (p.sw >= 0) board.setSwitch (p.sw, p.down);
     scriptLeft = p.seconds;
@@ -148,6 +148,12 @@ void Engine::selectLibrary (int id, const Board::Program& data)
     beginScript();
     if (board.ram()[0x84] & 1) addPress (swRecord); // RECORD is lit: put it out, or the next press would store
     addPress (swPs1 + slot % 8);
+}
+
+void Engine::recallInstead (const Board::Program& data)
+{
+    selectLibrary (-1, data);
+    lendOnce = true;
 }
 
 void Engine::resumeLibrary (int id, const Board::Program& data)

@@ -42,6 +42,9 @@ public:
     void selectLibrary (int id, const Board::Program&);
     int  library() const { return libraryId; }          // the id, or -1: one of the 40 slots
     void resumeLibrary (int id, const Board::Program&); // after restore(): the edit buffer is already there
+    // Recalls `data` in place of the present slot's program, once: the slot stays selected, and choosing it
+    // again brings back what the memory holds.
+    void recallInstead (const Board::Program& data);
     void pressSwitch (int sw, bool down);               // a hand on the panel
     int  currentProgram() const { return std::min<int> (board.ram()[0x90], 4) * 8 + (board.ram()[0x91] & 7); }
 
@@ -64,7 +67,8 @@ private:
     void stepScript();
     void beginScript();
     void addPress (int sw);
-    void leaveLibrary() { libraryId = -1; board.endLoan(); board.protectMemory (false); }
+    bool lendOnce = false;
+    void leaveLibrary() { libraryId = -1; lendOnce = false; board.endLoan(); board.protectMemory (false); }
 
     double rate = 192000, host = 48000, perSample = 0;
     double cycle = 0;      // CPU clock position of the current internal sample

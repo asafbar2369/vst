@@ -106,7 +106,8 @@ uint8_t Board::readByte (void* u, uint16_t addr)
         if ((b.cpu.pc & 0x1fff) == kRecallCopy)
         {
             const int at = a - 0x0c00, i = at - b.lentSlot * 24;
-            if (b.lentSlot >= 0 && i >= 0 && i < 24) return b.lent[size_t (i)];
+            if (at % 24 == 0) ++b.recallCount;
+            if (b.lentSlot >= 0 && i >= 0 && i < 24) { b.versionSlot = kLent; return b.lent[size_t (i)]; }
             if (b.recallVersion && at < 960 && std::memcmp (&b.s.nvram[size_t (at / 24 * 24)], &b.slotOriginal[size_t (at / 24 * 24)], 24) == 0) { b.versionSlot = at / 24; return b.slotInstead[size_t (at)]; }
             b.versionSlot = -1;
         }

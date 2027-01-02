@@ -98,6 +98,14 @@ public:
     void setVolume (double x)       { volume = x; controlsDirty = true; }       // 0..1
     void setAmpCvIn (bool connected, double v) { ampCvConnected = connected; ampCv = v; controlsDirty = true; }
     void setFilterCvIn (double v)   { filterCv = v; controlsDirty = true; }
+    // A preset's own tuning: a current beside MASTER TUNE's at the same summing node, so that both
+    // oscillators move together. 0 for everything but presets that need it; Auto-Tune doesn't see it.
+    void setTuneOffset (double cents) { iOffset = cents / 1200 / (100 * K); controlsDirty = true; }
+    // How far oscillator B on POLY MOD FREQ A raises the average pitch of A, in cents, worked out from
+    // the same circuit. An exponential converter goes up further than it comes down.
+    static double polyModRise (double amountCv, bool saw, bool triangle, bool pulse, double pulseWidthCv);
+    // Ends a glide at once. The circuit's capacitor goes on for up to seconds after a UNISON program is left.
+    void settleGlide()              { glide = glideTarget; }
     void setDriftAmount (double a)  { driftAmount = a; }
     void setNoiseSeed (uint64_t seed);
 
@@ -142,7 +150,7 @@ private:
     // Derived from the CVs.
     double iGlide = 0, lfoFreq = 1, iLfoVca = 0, iModNoiseVca = 0;
     double iPmodEnv = 0, iPmodOsc = 0, iFiltEnv = 0, iMixNoise = 0, iMix[2] {};
-    double iRes = 0, iMaster = 0, i2vWheel = 0, iPitch = 0;
+    double iRes = 0, iMaster = 0, i2vWheel = 0, iPitch = 0, iOffset = 0;
     double aSaw = 0, aPul = 0, bSaw = 0, bPul = 0, bTri = 0, pSaw = 0, pPul = 0, pTri = 0;
     double lSaw = 0, lSqr = 0, lTri = 0, triScale = 0, triOffset = 0, lfoTriScale = 0, lfoTriOffset = 0;
 

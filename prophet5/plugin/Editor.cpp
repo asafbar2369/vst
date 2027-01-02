@@ -353,9 +353,10 @@ PopupMenu Editor::mainMenu()
     m.addItem ("Save Preset", [this] { savePreset(); });
     m.addItem ("Save Preset As...", [this] { savePresetAs(); });
     m.addSeparator();
-    for (PopupMenu::MenuItemIterator i (importMenu()); i.next();) m.addItem (i.getItem());
+    const auto in = importMenu(), out = exportMenu(); // the iterator only refers to them
+    for (PopupMenu::MenuItemIterator i (in); i.next();) m.addItem (i.getItem());
     m.addSeparator();
-    for (PopupMenu::MenuItemIterator i (exportMenu()); i.next();) m.addItem (i.getItem());
+    for (PopupMenu::MenuItemIterator i (out); i.next();) m.addItem (i.getItem());
     m.addSeparator();
 
     for (int c = 0; c <= 16; ++c) midi.addItem (c == 0 ? String ("All channels") : "Channel " + String (c), true, proc.midiChannel() == c, [this, c] { proc.setMidiChannel (c); });
@@ -385,7 +386,7 @@ PopupMenu Editor::mainMenu()
     for (int z : kZooms) sizes.addItem (String (z) + " %", true, z == now, [this, z] { setZoom (z / 100.0); });
     m.addSubMenu ("Resize Window", sizes);
     m.addSeparator();
-    m.addItem ("About", [this] { sheet.tell ("PROPHET-5 REV 3.0", "Version " + String (JucePlugin_VersionString) + "\n\nRuns the original V8.1 firmware on an emulated processor board, with the analog voices modelled part by part.\n\nIndependent Audio Research. Free software under the AGPL 3.0.\nNot connected with Sequential or Arturia. Prophet is a trademark of its owner."); });
+    m.addItem ("About", [this] { sheet.tell ("PROPHET-5 REV 3.0", "Version " + String (JucePlugin_VersionString) + "\n\nRuns the original V8.1 firmware on an emulated processor board, with the analog voices modelled part by part.\n\nIndependent Audio Research. Free software under the AGPL 3.0.\nNot connected with Sequential. Prophet is a trademark of its owner."); });
     return m;
 }
 
@@ -399,8 +400,8 @@ void Editor::savePreset()
     const auto* p = store.find (id);
     if (p == nullptr || ! store.isOwn (id)) { savePresetAs(); return; } // the built-in ones stay as they are
     auto x = *p;
-    if (! proc.snapshot (x.data, &x.filterCv)) { fail ("The instrument is busy (Auto-Tune, or a cassette transfer). Nothing was saved."); return; }
-    x.transpose = 0; x.date = Time::currentTimeMillis();
+    if (! proc.snapshot (x.data, &x.filterCv, &x.tuneCents)) { fail ("The instrument is busy (Auto-Tune, or a cassette transfer). Nothing was saved."); return; }
+    x.transpose = 0; x.transposeCents = 0; x.date = Time::currentTimeMillis();
     if (const auto e = store.update (x); e.isNotEmpty()) { fail (e); return; }
     proc.showSaved (id, x.data);
     described = -1; idle = 0; info.set ("SAVED", {}, x.name + " in " + PresetStore::folderName (x.folder) + " / " + x.bank);
@@ -425,7 +426,7 @@ void Editor::savePresetAs()
         x.tags = StringArray::fromTokens (v[3], ",;", {}); x.tags.trim(); x.tags.removeEmptyStrings();
         x.folder = PresetStore::user;
         if (x.name.isEmpty()) return "Please give it a name.";
-        if (! proc.snapshot (x.data, &x.filterCv)) return "The instrument is busy (Auto-Tune, or a cassette transfer). Try again in a moment.";
+        if (! proc.snapshot (x.data, &x.filterCv, &x.tuneCents)) return "The instrument is busy (Auto-Tune, or a cassette transfer). Try again in a moment.";
         std::vector<Preset> one { x };
         if (const auto e = store.add (one); e.isNotEmpty()) return e;
         proc.showSaved (one[0].id, one[0].data);
@@ -498,12 +499,11 @@ void Editor::finishImport()
 {
     auto r = std::move (job->result);
     job = nullptr;
-    int added = 0, known = 0, exact = 0, rough = 0;
+    int added = 0, known = 0;
     std::map<String, int> notes;
     int folder = -1; bool several = false; String bank;
     for (const auto& p : r.presets)
     {
-        exact += p.quality == Preset::converted; rough += p.quality == Preset::approximation;
         if (folder >= 0 && folder != p.folder) several = true;
         if (folder < 0) bank = p.bank; else if (bank != p.bank) bank = {};
         folder = jmax (folder, p.folder);
@@ -520,8 +520,6 @@ void Editor::finishImport()
     String t;
     t << added << (added == 1 ? " preset" : " presets") << " added from " << r.files << (r.files == 1 ? " file" : " files") << (several || folder < 0 ? String() : " to " + String (PresetStore::folderName (folder))) << ".";
     if (known > 0) t << "\n" << known << " of them were there already.";
-    if (exact > 0) t << "\n" << exact << " converted from the same instrument.";
-    if (rough > 0) t << "\n" << rough << " are approximations, marked APPROX. in the list.";
     if (error.isNotEmpty()) t << "\n\n" << error;
     if (! notes.empty()) { t << "\n\nWhat changed or was left out (also in each preset's information):"; for (const auto& [n, c] : notes) t << "\n- " << n << (r.presets.size() > 1 ? "  (" + String (c) + ")" : String()); }
     if (! r.problems.isEmpty())
@@ -546,7 +544,8 @@ String Editor::exportTo (const File& f, const std::vector<int>& ids, const Strin
         if (const auto* p = store.find (id))
         {
             auto x = *p;
-            if (library::isSlot (id)) { x.data = proc.slotData (id); x.name = presets.nameOf (id); if (! proc.slotChanged (id)) x.transpose = ::pitch::find (Patch::from (x.data)).shift; }
+            if (library::isSlot (id)) { x.data = proc.slotData (id); x.name = presets.nameOf (id); const auto root = ::pitch::find (Patch::from (x.data)); x.transpose = proc.slotHeard (id) ? 0 : root.shift; x.transposeCents = proc.slotHeard (id) && root.shift != 0 ? 0 : root.cents; }
+            if (library::isVintage (id)) x.transposeCents = Processor::builtInTune (id);
             if (! store.isOwn (id)) x.uid = {}; // it gets its own where it is imported
             copies.push_back (std::move (x));
         }
