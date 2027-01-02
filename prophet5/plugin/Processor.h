@@ -2,6 +2,7 @@
 #pragma once
 #include "../engine/Engine.h"
 #include "PresetStore.h"
+#include "ProgramFile.h"
 #include "PanelMap.h"
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -53,6 +54,7 @@ public:
     void showSaved (int id, const p5::Board::Program&); // that state now carries this preset's name
     bool writeSlot (int slot, const p5::Board::Program&);
     p5::Board::Program slotData (int slot);
+    p5::Board::Program dataOf (int item);        // any built-in one, as stored
 
     // Corrected pitch (the default): C plays a C in every pitched preset, plugin/Tuning.h. Original tuning
     // recalls the data as they are stored.
@@ -80,6 +82,7 @@ public:
     void restart();                             // power off and on
     bool loadPrograms (const juce::File&);
     bool savePrograms (const juce::File&);
+    juce::String saveProblem() const { const juce::ScopedLock sl (programsLock); return saveError; } // the last RECORD isn't on disk yet; it is tried again
 
     static constexpr int kAuditionNote = 60;    // C5 in FL Studio's numbering, 261.6 Hz
 
@@ -90,6 +93,12 @@ public:
     static constexpr int kTune = kNumKnobs, kVolume = kTune + 1, kPitch = kVolume + 1, kMod = kPitch + 1, kControls = kMod + 1;
     juce::RangedAudioParameter* control (int i) const { return controls[size_t (i)]; }
 
+    // Where the window shows a knob. A program brings its own settings, and the knobs of the panel stay where they
+    // are until they are turned, as on the instrument; the parameters are those knobs. The window shows what counts:
+    // the value the firmware works with. Showing it changes nothing, neither the sound nor a parameter.
+    double shownKnob (int i) const;
+    void turn (int i, float value);             // by hand, in the window: the value counts even if the knob was there already
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void timerCallback() override;
@@ -98,7 +107,7 @@ private:
     void updateControls();
     void move (int control, float value);       // from MIDI, on the audio thread
     void render (float* out, int n);
-    void rememberPrograms();
+    bool rememberPrograms (uint64_t slots = 0, int waitMs = 50); // also these, changed or not
     void correctSlots();
     bool bytesOf (const p5::Engine::Saved&, p5::Board::Program&) const;
     void noteChanges (const std::array<uint8_t, 0x400>&);
@@ -123,6 +132,13 @@ private:
     std::atomic<float>* buttons[kNumButtons] {};
     double smooth[kControls] {}, target[kControls] {};
     float  lastParam[kControls] {};
+    std::atomic<uint8_t> effective[kNumKnobs] {}; // the firmware's working values: 0-120, top bit: not touched since the program was called
+    std::atomic<bool> effectiveKnown { false };
+    std::atomic<float> taken[kControls] {};     // the parameter as the audio thread last saw it
+    std::atomic<float> nudge[kNumKnobs];        // where a knob comes from that must be seen to move; < 0: no such thing
+    int    nudgeLeft[kNumKnobs] {};
+    double nudgeFrom[kNumKnobs] {};
+    void publishKnobs();
     std::atomic<float> moved[kControls];        // a position set by MIDI for the host to hear of, < -1 none
     std::atomic<float> written[kControls];      // and what the message thread then wrote
     bool   fresh = true;
@@ -139,7 +155,11 @@ private:
     std::atomic<bool> rawTuning { false };
     std::array<double, 40> slotCv {}, slotTune {}; // volts and cents that belong to the slots' corrected versions
     uint64_t heardSlots = 0;                    // slots recorded with corrected pitch on: they hold what was heard
-    bool programsUnread = false;
+    juce::CriticalSection programsLock;         // storedPrograms, heardSlots and what follows
+    ProgramFile::Bank unsaved;                  // the slots of `pending`, as they will be written
+    uint64_t pending = 0;
+    juce::uint32 retryAt = 0;
+    juce::String saveError;
     uint32_t recallsSeen = 0;
     int      settleIn = 0;
     double libraryCv = 0, filterCvNow = 0, libraryTune = 0;

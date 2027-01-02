@@ -178,8 +178,10 @@ void PresetBrowser::fillInfo()
         if (proc.slotChanged (p->id)) say ("\nThis slot holds your own program. Menu / Settings / Restore factory program brings " + String (f.name) + " back.\n", 16, amber);
         else
         {
-            say ("\nName from the factory reference list. ", 16, dim);
-            say (f.check == library::FactoryInfo::agrees ? String ("The program fits it: ") + f.why + ".\n" : f.check == library::FactoryInfo::differs ? String ("Differs from it: ") + f.why + ".\n" : String ("Nothing in the program proves or contradicts it.\n"), 16, f.check == library::FactoryInfo::differs ? amber : text);
+            say ("\nAgainst Sequential's Owner's Manual: ", 16, dim);
+            const String why (f.why);
+            say ((why.contains ("patch sheet") ? String() : String ("as on its patch sheet; ")) + why + ".\n", 16, f.check == library::FactoryInfo::differs ? amber : text);
+            if (f.check == library::FactoryInfo::differs) say ("With the sheet's pitches it is in PATCH SHEETS.\n", 16, dim);
             const auto r = pitch::find (Patch::from (proc.slotData (p->id)));
             if (r.shift != 0) say ("\nStored " + String (r.semitones) + " semitones from C. Corrected by " + String (r.shift) + (r.ambiguous ? ", going by the lower oscillator, as the two are " + String (std::abs (r.interval)) + " semitones apart" : String()) + ". Original Tuning plays it as stored.\n", 16, text);
             else if (r.why != pitch::Root::pitched) say (r.why == pitch::Root::sweeping ? "\nIts pitch sweeps: left as stored.\n" : "\nNo pitch of its own: left as stored.\n", 16, text);

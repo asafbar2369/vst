@@ -62,7 +62,7 @@ static void presets()
         std::printf ("  %-4s %-28s %7.1f   %7.1f   %7.1f   %7.1f\n", library::number (p).toRawUTF8(), p == library::kInit ? "" : h.p.nameOf (p).toRawUTF8(), db (one), db (peak), db (level (a)), db (tail + 1e-9));
     }
     const int n = library::kItems;
-    check (n == 141 && shown == n, "%d of %d (40 factory, 100 vintage, INIT) are recalled and shown", shown, n);
+    check (n == 153 && shown == n, "%d of %d (40 factory, 100 vintage, INIT, 12 patch sheets) are recalled and shown", shown, n);
     check (sounding == n && finite == n && clean == n, "%d of %d sound at C5 and in a chord, %d finite, %d below full scale", sounding, n, finite, clean);
     check (quiet == n, "%d of %d close all five voice gates at key-up (RELEASE 10 then rings for more than 20 s, as on the hardware)", quiet, n);
 }
@@ -109,6 +109,8 @@ static void soak (double minutes)
 }
 
 #include "library_tests.h"
+#include "program_tests.h"
+#include "sync_tests.h"
 
 // What the standalone application left in its settings file when it was closed.
 static int appState (const char* file)
@@ -180,7 +182,7 @@ static void panelChecks()
             ++all;
             juce::RangedAudioParameter* par = nullptr;
             for (int i = 0; i < Processor::kControls; ++i) if (x.p.control (i)->getName (40) == k->getTitle()) par = x.p.control (i);
-            const auto set = [&] (float v) { par->setValueNotifyingHost (v); juce::MessageManager::getInstance()->runDispatchLoopUntil (5); };
+            const auto set = [&] (float v) { if (par->getValue() == v) { par->setValueNotifyingHost (v > 0.4f ? 0.1f : 0.9f); x.run (0.05); } par->setValueNotifyingHost (v); x.run (0.05); juce::MessageManager::getInstance()->runDispatchLoopUntil (40); };
             const auto drag = [&] (float dy, int mods) { const juce::Point<float> a (20, 20), b (20, 20 + dy); k->mouseDown (mouse (*k, a, Mod (Mod::leftButtonModifier | mods), a)); k->mouseDrag (mouse (*k, b, Mod (Mod::leftButtonModifier | mods), a)); const float v = par->getValue(); k->mouseUp (mouse (*k, b, Mod (mods), a)); return v; };
             set (0.5f); const float up = drag (-20, 0) - 0.5f; for (int i = 0; i < 30; ++i) if (auto* wh = dynamic_cast<Wheel*> (k)) wh->animate();
             turned += up > 0.05f && up < 0.3f;
@@ -315,6 +317,8 @@ int main (int argc, char** argv)
         if (juce::String (argv[1]) == "library") { libraryTests(); return finish(); }
         if (juce::String (argv[1]) == "import") { importTests(); return finish(); }
         if (juce::String (argv[1]) == "window") { { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } } browserTests(); return finish(); }
+        if (juce::String (argv[1]) == "recorder" && argc > 4) { recorder (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4])); return 0; }
+        if (juce::String (argv[1]) == "programs") { programTests(); return finish(); }
         if (juce::String (argv[1]) == "writer" && argc > 3) { writer (std::atoi (argv[2]), std::atoi (argv[3])); return 0; }
         if (juce::String (argv[1]) == "concurrent") { concurrentTests(); return finish(); }
         if (juce::String (argv[1]) == "cost") { cost(); return finish(); }
@@ -322,7 +326,7 @@ int main (int argc, char** argv)
         if (juce::String (argv[1]) == "shots" && argc > 2) { shots (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); return 0; }
         { Host x; if (! x.p.running()) { std::printf ("NOT RUN: no ROM files\n"); return 77; } }
         if (juce::String (argv[1]) == "banks" && argc > 2) return writeBanks (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
-        if (juce::String (argv[1]) == "presets") presets(); else if (juce::String (argv[1]) == "saving") savingTests(); else if (juce::String (argv[1]) == "slots") slotTests(); else if (juce::String (argv[1]) == "old" && argc > 2) oldProjects (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); else soak (argc > 2 ? std::atof (argv[2]) : 10);
+        if (juce::String (argv[1]) == "sync") syncTests(); else if (juce::String (argv[1]) == "presets") presets(); else if (juce::String (argv[1]) == "saving") savingTests(); else if (juce::String (argv[1]) == "slots") slotTests(); else if (juce::String (argv[1]) == "old" && argc > 2) oldProjects (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])); else soak (argc > 2 ? std::atof (argv[2]) : 10);
         return finish();
     }
     Host h;

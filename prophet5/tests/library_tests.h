@@ -27,7 +27,7 @@ static void libraryTests()
     PresetStore s;
     check (s.count (PresetStore::factory) == 40 && s.count (PresetStore::vintage) == 100 && s.find (library::kInit) != nullptr && s.find (library::kInit)->folder < 0, "40 FACTORY, 100 VINTAGE 70s-80s, INIT outside the folders");
     int named = 0; juce::StringArray names; for (const auto& p : s.all()) { named += p.name.isNotEmpty() && p.category.isNotEmpty(); if (p.folder == PresetStore::vintage) names.addIfNotAlreadyThere (p.name); }
-    check (named == 141 && names.size() == 100 && s.find (0)->name == "Brass" && s.find (39)->name == "Dupe Prog 16" && s.banks (PresetStore::vintage).size() == 10, "every one has a name and a category; the vintage names are all different, in 10 banks");
+    check (named == 153 && s.count (PresetStore::sheets) == 12 && names.size() == 100 && s.find (0)->name == "Brass" && s.find (39)->name == "Dupe Prog 16" && s.banks (PresetStore::vintage).size() == 10, "every one has a name and a category; the vintage names are all different, in 10 banks");
 
     std::vector<Preset> in { make ("One", 1), make ("Two", 2), make ("One", 3) };
     int added = 0, known = 0;

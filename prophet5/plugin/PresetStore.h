@@ -33,7 +33,7 @@ struct Preset
 class PresetStore
 {
 public:
-    enum Folder : int { factory, vintage, user, kFolders };
+    enum Folder : int { factory, vintage, sheets, user, kFolders }; // on disk only user has files, under its name
     static constexpr int kFirstId = 1000;
     static const char* folderName (int);
     static const juce::StringArray& categories();

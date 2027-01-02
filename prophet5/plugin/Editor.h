@@ -54,6 +54,9 @@ public:
     void editInfo (int id);
     void importFiles (const juce::Array<juce::File>&);      // files and folders, on a thread of its own
     bool importing() const { return job != nullptr; }
+    juce::Slider& knob (int control) { return *turners[control]; }
+    float lightShown (int button) const { return buttons[button]->shownLight(); }
+    void refresh() { timerCallback(); }
     juce::String exportTo (const juce::File&, const std::vector<int>& ids, const juce::String& bank); // an error, or empty
     std::vector<int> exportable() const;                    // the selection, or the loaded preset
     void startLearning (bool);
@@ -120,6 +123,8 @@ private:
     juce::OwnedArray<PanelSwitch> buttons;
     Wheel* pitch = nullptr;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> attachments;
+    std::array<float, Processor::kTune> hand {}; // where a hand last put each knob
+    std::array<int, Processor::kTune> keep {}; // ticks for which a knob stays where a hand put it
     DigitDisplay digits;
     Keys keys;
     PresetBrowser presets;

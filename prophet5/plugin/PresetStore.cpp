@@ -65,7 +65,7 @@ StringArray Preset::allTags() const
 
 const char* PresetStore::folderName (int f)
 {
-    static const char* const n[] = { "FACTORY", "VINTAGE 70s-80s", "USER" };
+    static const char* const n[] = { "FACTORY", "VINTAGE 70s-80s", "PATCH SHEETS", "USER" };
     return f >= 0 && f < kFolders ? n[f] : "";
 }
 const StringArray& PresetStore::categories()
@@ -115,6 +115,12 @@ void PresetStore::addBuiltIn()
             const auto& v = kVintagePresets[i - library::kSlots];
             p.folder = vintage; p.uid = "vintage " + library::number (i); p.name = v.name; p.bank = v.group; p.category = v.category; p.comment = v.comment; p.designer = v.designer;
             p.data = library::program (i);
+        }
+        else if (library::isSheet (i))
+        {
+            const auto& s = library::kSheetPrograms[i - library::kFirstSheet]; const auto& f = library::kFactory[s.slot];
+            p.folder = sheets; p.uid = "sheet " + library::number (s.slot); p.bank = "Owner's Manual"; p.name = f.name; p.category = f.category; p.designer = "Sequential Circuits";
+            p.comment = "Program " + library::number (s.slot) + " with the oscillator pitches of its patch sheet in the Owner's Manual. In FACTORY it is as the program memory has it: " + f.why + ".";
         }
         else { p.folder = -1; p.uid = "INIT"; p.name = "INIT"; p.category = "Template"; p.comment = "A plain sawtooth voice to start from."; p.data = library::program (i); }
         finish (p);

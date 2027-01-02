@@ -154,11 +154,21 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), store (p.sto
         else if (i == Processor::kMod) k = new Wheel (panel::kModWheel, false);
         else for (const auto& place : panel::kKnobPlaces) if (place.control == i) k = new Knob (place);
         turners.add (k);
-        attachments.add (new AudioProcessorValueTreeState::SliderAttachment (proc.params, proc.control (i)->getParameterID(), *k));
+        if (i >= Processor::kTune) attachments.add (new AudioProcessorValueTreeState::SliderAttachment (proc.params, proc.control (i)->getParameterID(), *k));
+        else
+        {
+            // These show what the instrument works with, Processor::shownKnob(). Only a hand on them sets the parameter.
+            auto* par = proc.control (i);
+            k->setRange (0, 1, 0);
+            k->setDoubleClickReturnValue (true, double (kKnobs[i].def));
+            k->setValue (proc.shownKnob (i), dontSendNotification);
+            k->onValueChange = [this, i, k, par] { const bool held = k->isMouseButtonDown(); if (! held) par->beginChangeGesture(); proc.turn (i, float (k->getValue())); if (! held) par->endChangeGesture(); keep[size_t (i)] = 15; hand[size_t (i)] = par->getValue(); };
+            k->onDragEnd = [this, i, par] { par->endChangeGesture(); keep[size_t (i)] = 15; hand[size_t (i)] = par->getValue(); };
+        }
         k->setTitle (proc.control (i)->getName (40));
         k->menu = [this, i] { knobMenu (i); };
         k->touched = [this, i] { describe (i); };
-        k->onDragStart = [this, i] { if (learnMode) proc.learn (i); };
+        k->onDragStart = [this, i] { if (i < Processor::kTune) proc.control (i)->beginChangeGesture(); if (learnMode) proc.learn (i); };
         stage.addAndMakeVisible (k);
     }
     for (int i = 0; i < kNumButtons; ++i)
@@ -545,6 +555,7 @@ String Editor::exportTo (const File& f, const std::vector<int>& ids, const Strin
         {
             auto x = *p;
             if (library::isSlot (id)) { x.data = proc.slotData (id); x.name = presets.nameOf (id); const auto root = ::pitch::find (Patch::from (x.data)); x.transpose = proc.slotHeard (id) ? 0 : root.shift; x.transposeCents = proc.slotHeard (id) && root.shift != 0 ? 0 : root.cents; }
+            if (library::isSheet (id)) { x.data = proc.dataOf (id); x.name << " (patch sheet)"; x.transpose = library::kSheetPrograms[id - library::kFirstSheet].shift; }
             if (library::isVintage (id)) x.transposeCents = Processor::builtInTune (id);
             if (! store.isOwn (id)) x.uid = {}; // it gets its own where it is imported
             copies.push_back (std::move (x));
@@ -604,6 +615,14 @@ void Editor::timerCallback()
     missingPage.setVisible (! on);
     ++ticks;
     if (pitch != nullptr) pitch->animate();
+    for (int i = 0; i < Processor::kTune; ++i)
+    {
+        auto& wait = keep[size_t (i)];          // the firmware needs a moment to take over what a hand just set
+        if (turners[i]->isMouseButtonDown()) continue;
+        if (proc.control (i)->getValue() != hand[size_t (i)]) wait = 0; // the host moved it since
+        if (wait > 0) { --wait; continue; }
+        if (const double v = proc.shownKnob (i); std::fabs (turners[i]->getValue() - v) > 1e-6) turners[i]->setValue (v, dontSendNotification);
+    }
     for (int i = 0; i < kNumButtons; ++i)
     {
         const float l = on ? jlimit (0.0f, 1.0f, proc.light (kButtons[i].led) * 8.0f) : 0.0f;
@@ -639,6 +658,11 @@ void Editor::timerCallback()
     if (browserOpen()) presets.refresh();
     if (learnMode && wasLearning && proc.learningKnob() < 0) startLearning (false); // assigned
     wasLearning = proc.learningKnob() >= 0;
+    if (const auto problem = proc.saveProblem(); problem.isNotEmpty())
+    {
+        info.set ("NOT SAVED YET", {}, "Trying again. " + problem);
+        return;
+    }
     if (const int k = proc.learningKnob(); k >= 0) info.set (proc.control (k)->getName (40).toUpperCase(), {}, "Move a MIDI controller to assign it");
     else if (learnMode) info.set ("MIDI LEARN", {}, "Move a knob or wheel with the mouse");
     else if (proc.isTuning()) info.set ("AUTO-TUNE", {}, "is running");
