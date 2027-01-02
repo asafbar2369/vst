@@ -133,8 +133,16 @@ bool PresetStore::readWhole (const juce::File& f, juce::MemoryBlock& out)
     for (int i = 0; i < 40; ++i)
     {
         {
+            // Up to the end of what was opened. getTotalLength(), and JUCE's functions that read everything, ask for
+            // the length by the file's name: if it has just been replaced, that is the length of another file.
             juce::FileInputStream in (f);
-            if (in.openedOk()) { out.reset(); const auto size = in.getTotalLength(); if (size == 0 || juce::int64 (in.readIntoMemoryBlock (out)) == size) return true; }
+            if (in.openedOk())
+            {
+                out.reset();
+                std::array<char, 16384> part;
+                for (int n; (n = in.read (part.data(), int (part.size()))) > 0; ) out.append (part.data(), size_t (n));
+                if (in.getStatus().wasOk() && (out.getSize() > 0 || i > 3)) return true;
+            }
         }
         if (i > 3 && ! f.exists()) return false;
         juce::Thread::sleep (25);
@@ -206,6 +214,19 @@ bool PresetStore::refresh (BankFile& b)
     return true;
 }
 
+#if JUCE_WINDOWS
+extern "C" __declspec (dllimport) int __stdcall MoveFileExW (const wchar_t*, const wchar_t*, unsigned long);
+#endif
+static bool moveOver (const juce::File& from, const juce::File& to)
+{
+   #if JUCE_WINDOWS
+    // Not ReplaceFile, which JUCE's replaceFileIn calls: that works in several steps, and a reader can come in between.
+    return MoveFileExW (from.getFullPathName().toWideCharPointer(), to.getFullPathName().toWideCharPointer(), 1 | 8) != 0; // replace existing, write through
+   #else
+    return from.replaceFileIn (to);
+   #endif
+}
+
 bool PresetStore::writeWhole (const juce::File& f, const void* data, size_t size)
 {
     // A file beside it, under a name that nobody looks for, takes its place in one step: whoever reads
@@ -219,7 +240,7 @@ bool PresetStore::writeWhole (const juce::File& f, const void* data, size_t size
     }
     for (int i = 0; i < 40; ++i) // Windows refuses while another program has the file open, a virus scanner for one
     {
-        if (part.replaceFileIn (f)) return true;
+        if (moveOver (part, f)) return true;
         juce::Thread::sleep (25);
     }
     if (f.exists()) part.deleteFile(); // else Windows gave up half way and this is the only copy: clearUnfinished brings it back

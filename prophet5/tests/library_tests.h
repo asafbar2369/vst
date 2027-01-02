@@ -115,6 +115,28 @@ static int writeBanks (const juce::File& dir)
     return bad;
 }
 
+// One file written without a pause while three threads read it. Every read must give one of the two texts.
+static void readOut (juce::FileInputStream& in, juce::MemoryBlock& m) { char b[4096]; for (int n; (n = in.read (b, sizeof b)) > 0; ) m.append (b, size_t (n)); } // to the end of what is open, see PresetStore::readWhole
+struct Hammer { int writes = 0, failed = 0, reads = 0, refused = 0, bad = 0; juce::String example; };
+static Hammer hammer (const juce::File& f, double seconds, std::function<bool (const juce::File&, const juce::String&)> write)
+{
+    const juce::String text[2] = { juce::String::repeatedString ("first text ", 3000), juce::String::repeatedString ("the second ", 9000) };
+    Hammer h; std::atomic<bool> stop { false }; std::atomic<int> reads { 0 }, refused { 0 }, bad { 0 }; juce::CriticalSection cs; write (f, text[0]);
+    std::vector<std::thread> t;
+    for (int i = 0; i < 3; ++i) t.emplace_back ([&]
+    {
+        while (! stop)
+        {
+            { juce::FileInputStream in (f); juce::MemoryBlock m; if (! in.openedOk()) ++refused; else { readOut (in, m); const auto s = m.toString(); ++reads; if (s != text[0] && s != text[1]) { ++bad; const juce::ScopedLock sl (cs); h.example << int (m.getSize()) << " bytes; "; } } }
+            std::this_thread::sleep_for (std::chrono::microseconds (300));
+        }
+    });
+    const auto end = juce::Time::getMillisecondCounterHiRes() + seconds * 1000;
+    while (juce::Time::getMillisecondCounterHiRes() < end) { ++h.writes; h.failed += ! write (f, text[h.writes & 1]); }
+    stop = true; for (auto& x : t) x.join();
+    h.reads = reads; h.refused = refused; h.bad = bad; h.example = h.example.substring (0, 200); return h;
+}
+
 // Several processes save into the same banks at the same time. Each is this program with "writer <n>".
 static void writer (int n, int count)
 {
@@ -144,7 +166,7 @@ static void concurrentTests()
         {
             // Windows refuses to open a file in the instant it is replaced. What could be opened must be whole, and the library's own way of reading must always get through.
             juce::String bank; std::vector<Preset> in; juce::MemoryBlock m;
-            { juce::FileInputStream once (f); if (once.openedOk()) { once.readIntoMemoryBlock (m); ++reads; torn += ! PresetStore::fromJson (m.toString(), bank, in); } else ++refused; }
+            { juce::FileInputStream once (f); if (once.openedOk()) { readOut (once, m); ++reads; if (! PresetStore::fromJson (m.toString(), bank, in)) { ++torn; std::printf ("        opened, but not whole: %d bytes\n", int (m.getSize())); } } else ++refused; }
             if (PresetStore::readWhole (f, m)) { ++reads; torn += ! PresetStore::fromJson (m.toString(), bank, in); } else ++failed;
         }
     }
@@ -155,6 +177,16 @@ static void concurrentTests()
     check (edited == writers * ((each + 6) / 7) && int (t.search (q).size()) == writers * ((each + 4) / 5), "no edit and no favorite is lost (%d edits, %d favorites)", edited, int (t.search (q).size()));
     check (torn == 0 && failed == 0 && reads > 10, "read %d times meanwhile: never a half written file (%d half written, %d never readable; %d times not to be opened in that instant)", reads, torn, failed, refused);
     check (PresetStore::root().findChildFiles (juce::File::findFiles, true).size() == 3, "no temporary files are left");
+
+    {
+        const auto f = scratch().getChildFile ("hammer.txt");
+       #if JUCE_WINDOWS
+        const auto o = hammer (f, 8, [] (const juce::File& x, const juce::String& s) { const auto p = x.getSiblingFile ("hammer.old"); return p.replaceWithData (s.toRawUTF8(), s.getNumBytesAsUTF8()) && p.replaceFileIn (x); });
+        std::printf ("        for comparison, Windows' ReplaceFile: %d writes, %d failed; %d reads, %d refused, %d not whole %s\n", o.writes, o.failed, o.reads, o.refused, o.bad, o.example.toRawUTF8());
+       #endif
+        const auto h = hammer (f, 8, [] (const juce::File& x, const juce::String& s) { return PresetStore::writeWhole (x, s.toRawUTF8(), s.getNumBytesAsUTF8()); });
+        check (h.bad == 0 && h.failed == 0 && h.writes > 50 && h.reads > 1000, "one file written %d times in 8 s (%d failed) and read %d times meanwhile (%d refused): %d reads not whole %s", h.writes, h.failed, h.reads, h.refused, h.bad, h.example.toRawUTF8());
+    }
 
     // Ended in the middle of saving, again and again: what is there stays whole, and saving goes on.
     int broken = 0, before = had; bool grows = true;
