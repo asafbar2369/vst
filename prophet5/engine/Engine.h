@@ -37,6 +37,12 @@ public:
     void allKeysUp();
     // Presses BANK SELECT and the PROGRAM SELECT switches as a player would.
     void selectProgram (int program0to39);
+    // Recalls a preset that isn't in the program memory, through the same firmware routine and without
+    // writing to the memory. It stays until another program is chosen, here or on the panel.
+    void selectLibrary (int id, const Board::Program&);
+    int  library() const { return libraryId; }          // the id, or -1: one of the 40 slots
+    void resumeLibrary (int id, const Board::Program&); // after restore(): the edit buffer is already there
+    void pressSwitch (int sw, bool down);               // a hand on the panel
     int  currentProgram() const { return std::min<int> (board.ram()[0x90], 4) * 8 + (board.ram()[0x91] & 7); }
 
     struct Saved { Board::State board; double glide = 0; };
@@ -56,6 +62,9 @@ private:
     void tuneTick();
     double tick();
     void stepScript();
+    void beginScript();
+    void addPress (int sw);
+    void leaveLibrary() { libraryId = -1; board.endLoan(); board.protectMemory (false); }
 
     double rate = 192000, host = 48000, perSample = 0;
     double cycle = 0;      // CPU clock position of the current internal sample
@@ -69,6 +78,7 @@ private:
     Press script[24];
     int   scriptLen = 0, scriptPos = 0;
     double scriptLeft = 0;
+    int   libraryId = -1;
 
     float* cassRec = nullptr; size_t cassRecCap = 0, cassRecLen = 0;
     const float* cassPlay = nullptr; size_t cassPlayLen = 0; double cassPlayPos = 0, cassPlayStep = 0;

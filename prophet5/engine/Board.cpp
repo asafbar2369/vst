@@ -92,12 +92,20 @@ void Board::runUntil (uint64_t target)
 
 // ---------------------------------------------------------------------------------------- memory
 
+// Where V8.1, the only firmware accepted, copies a program to its edit buffer.
+static constexpr uint16_t kRecallCopy = 0x7d7;
+
 uint8_t Board::readByte (void* u, uint16_t addr)
 {
     auto& b = *static_cast<Board*> (u);
     const uint16_t a = addr & 0x1fff; // A13 and A14 are not connected, A15 only matters for writes
     if (a < 0x0c00) return b.rom[a];
-    if (a < 0x1000) return b.s.nvram[a - 0x0c00];
+    if (a < 0x1000)
+    {
+        const int i = a - 0x0c00 - b.lentSlot * 24;
+        if (b.lentSlot >= 0 && i >= 0 && i < 24 && (b.cpu.pc & 0x1fff) == kRecallCopy) return b.lent[size_t (i)];
+        return b.s.nvram[a - 0x0c00];
+    }
     if (a < 0x1400) return b.s.ram[a - 0x1000];
     if (a >= 0x1800 && a < 0x1c00)
     {
@@ -115,7 +123,7 @@ void Board::writeByte (void* u, uint16_t addr, uint8_t v)
     if (a >= 0x0c00 && a < 0x1000)
     {
         // U320C passes /WR to the program memory only with A15 high and RECORD enabled.
-        if ((addr & 0x8000) && b.s.recordEnable) b.s.nvram[a - 0x0c00] = v;
+        if ((addr & 0x8000) && b.s.recordEnable && ! b.guarded) b.s.nvram[a - 0x0c00] = v;
     }
     else if (a >= 0x1000 && a < 0x1400) b.s.ram[a - 0x1000] = v;
     else if (a >= 0x1800 && a < 0x1c00) b.pitWrite (a & 3, v);

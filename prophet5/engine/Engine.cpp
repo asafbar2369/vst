@@ -78,6 +78,7 @@ void Engine::tuneTick()
 
 bool Engine::powerOn (bool fast)
 {
+    leaveLibrary();
     board.powerOn (false);
     analog.reset();
     cycle = 0;
@@ -105,27 +106,60 @@ void Engine::stepScript()
 {
     scriptLeft -= 1 / rate;
     if (scriptLeft > 0) return;
-    if (scriptPos >= scriptLen) { scriptLen = scriptPos = 0; return; }
+    if (scriptPos >= scriptLen) { scriptLen = scriptPos = 0; board.protectMemory (false); return; }
     const auto& p = script[scriptPos++];
     if (p.sw >= 0) board.setSwitch (p.sw, p.down);
     scriptLeft = p.seconds;
 }
 
+void Engine::beginScript()
+{
+    for (int i = 0; i < kSwitchBits; ++i)
+        if (i == swBankSelect || i == swRecord || (i >= swPs1 && i <= swPs8)) board.setSwitch (i, false);
+    scriptPos = 0;
+    scriptLen = 0;
+    scriptLeft = 0;
+    script[scriptLen++] = { -1, false, 0.01 };
+}
+
+void Engine::addPress (int sw)
+{
+    script[scriptLen++] = { sw, true, 0.03 };
+    script[scriptLen++] = { sw, false, 0.03 };
+}
+
 void Engine::selectProgram (int p)
 {
     p = std::clamp (p, 0, 39);
-    for (int i = 0; i < kSwitchBits; ++i)
-        if (i == swBankSelect || (i >= swPs1 && i <= swPs8)) board.setSwitch (i, false);
+    leaveLibrary();
+    beginScript();
     // Each press of BANK SELECT steps to the next bank; the firmware keeps the bank in RAM at 1090h.
-    constexpr double hold = 0.03, gap = 0.03;
-    scriptPos = 0;
-    scriptLen = 0;
-    const auto press = [&] (int sw) { script[scriptLen++] = { sw, true, hold }; script[scriptLen++] = { sw, false, gap }; };
-    script[scriptLen++] = { -1, false, 0.01 };
     const int bank = std::min<int> (board.ram()[0x90], 4);
-    for (int i = (p / 8 - bank + 5) % 5; i > 0; --i) press (swBankSelect);
-    press (swPs1 + p % 8);
-    scriptLeft = 0;
+    for (int i = (p / 8 - bank + 5) % 5; i > 0; --i) addPress (swBankSelect);
+    addPress (swPs1 + p % 8);
+}
+
+void Engine::selectLibrary (int id, const Board::Program& data)
+{
+    const int slot = currentProgram();
+    libraryId = id;
+    board.lend (slot, data);
+    board.protectMemory (true);
+    beginScript();
+    if (board.ram()[0x84] & 1) addPress (swRecord); // RECORD is lit: put it out, or the next press would store
+    addPress (swPs1 + slot % 8);
+}
+
+void Engine::resumeLibrary (int id, const Board::Program& data)
+{
+    libraryId = id;
+    board.lend (currentProgram(), data);
+}
+
+void Engine::pressSwitch (int sw, bool down)
+{
+    if (down && (sw == swBankSelect || (sw >= swPs1 && sw <= swPs8))) leaveLibrary();
+    board.setSwitch (sw, down);
 }
 
 double Engine::tick()
@@ -205,6 +239,8 @@ Engine::Saved Engine::save()
 
 void Engine::restore (const Saved& v)
 {
+    leaveLibrary();
+    scriptLen = scriptPos = 0;
     board.restore (v.board);
     cycle = double (v.board.cycles);
     allKeysUp();

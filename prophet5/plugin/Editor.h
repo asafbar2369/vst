@@ -32,7 +32,7 @@ public:
     const panel::Art& artwork() const { return *art; }
     void setZoom (double);
     void showBrowser (bool);
-    static constexpr int kMargin = 18, kStageW = int (panel::kWidth) + 2 * kMargin, kBar = 46, kDrawer = 156;
+    static constexpr int kMargin = 18, kStageW = int (panel::kWidth) + 2 * kMargin, kBar = 46, kDrawer = 184;
     int stageHeight() const { return kBar + (drawer ? kDrawer : 0) + kMargin - 4 + int (panel::kHeight) + kMargin + 6; }
     juce::Point<int> caseAt() const { return { kMargin, kBar + (drawer ? kDrawer : 0) + kMargin - 4 }; }
 
@@ -57,6 +57,8 @@ private:
     void knobMenu (int);
     void describe (int control);
     void layout();
+    void fillProgramList();
+    void factoryMenu();
     void applySize (double zoom);
 
     Processor& proc;
@@ -73,13 +75,15 @@ private:
     DigitDisplay digits;
     Keys keys;
     PresetBrowser presets;
-    juce::TextButton browse { "PRESETS" }, previous { "<" }, next { ">" };
+    juce::TextButton browse { "PRESETS" }, previous { "<" }, next { ">" }, init { "INIT" }, audition { "Audition C5" }, factory { "Restore factory..." };
     juce::TextButton load { "Load programs..." }, save { "Save programs..." }, power { "Power off / on" };
     juce::ComboBox programs, unit, zoom;
     juce::Component missingPage;
     juce::TextEditor missing;
     juce::TextButton search { "Search again" };
     bool focusAtStart;
+    juce::int64 listed = -1;
+    bool auditioning = false;
     int ticks = 0, described = -1, idle = 0;
     juce::ComponentBoundsConstrainer shape;
     std::unique_ptr<juce::FileChooser> chooser;

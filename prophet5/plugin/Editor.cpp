@@ -141,9 +141,21 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
     previous.setTitle ("Previous program"); next.setTitle ("Next program");
     previous.onClick = [this] { presets.step (-1); };
     next.onClick = [this] { presets.step (1); };
-    for (int i = 0; i < 40; ++i) programs.addItem ("Program " + PresetBrowser::name (i), i + 1);
     programs.setTitle ("Program");
-    programs.onChange = [this] { proc.requestProgram (programs.getSelectedId() - 1); };
+    programs.onChange = [this] { if (programs.getSelectedId() > 0) proc.requestProgram (programs.getSelectedId() - 1); };
+    fillProgramList();
+    init.setTitle ("INIT: a plain starting sound");
+    init.setDescription ("Loads a plain sawtooth voice into the edit buffer. No stored program changes.");
+    init.setColour (TextButton::textColourOffId, amber);
+    init.onClick = [this] { proc.requestProgram (library::kInit); };
+    audition.setTitle ("Audition: hold to hear C5, MIDI note 60");
+    audition.onStateChange = [this]
+    {
+        if (audition.isDown() == auditioning) return;
+        auditioning = audition.isDown();
+        if (auditioning) proc.keyboard.noteOn (1, Processor::kAuditionNote, 0.8f); else proc.keyboard.noteOff (1, Processor::kAuditionNote, 0);
+    };
+    factory.onClick = [this] { factoryMenu(); };
     for (int i = 1; i <= 16; ++i) unit.addItem ("Unit " + String (i), i);
     unit.setTitle ("Unit: its own parts tolerances");
     unit.onChange = [this] { proc.setUnitNumber (unit.getSelectedId()); };
@@ -153,7 +165,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
     load.onClick = [this] { chooser = std::make_unique<FileChooser> ("Load a 1024 byte program memory", File(), "*.bin"); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c) { if (c.getResult().existsAsFile() && ! proc.loadPrograms (c.getResult())) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Programs", "That file isn't a 1024 byte program memory."); }); };
     save.onClick = [this] { chooser = std::make_unique<FileChooser> ("Save the program memory", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Programs.bin"), "*.bin"); chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { if (c.getResult() != File()) proc.savePrograms (c.getResult()); }); };
     power.onClick = [this] { proc.restart(); };
-    for (auto* c : std::initializer_list<Component*> { &digits, &keys, &presets, &browse, &previous, &next, &programs, &unit, &zoom, &load, &save, &power, &info }) stage.addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<Component*> { &digits, &keys, &presets, &browse, &previous, &next, &programs, &unit, &zoom, &load, &save, &power, &init, &audition, &factory, &info }) stage.addAndMakeVisible (c);
 
     missing.setMultiLine (true); missing.setReadOnly (true); missing.setFont (art->font (21)); missing.setBorder ({ 16, 18, 16, 18 });
     missingPage.addAndMakeVisible (missing); missingPage.addAndMakeVisible (search);
@@ -183,6 +195,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
 Editor::~Editor()
 {
     stopTimer();
+    if (auditioning) proc.keyboard.noteOff (1, Processor::kAuditionNote, 0);
     removeKeyListener (&presets);
     for (auto* c : stage.getChildren()) c->removeKeyListener (&presets);
     setLookAndFeel (nullptr);
@@ -233,18 +246,48 @@ void Editor::layout()
 
     const int h = 28, y = (kBar - h) / 2;
     browse.setBounds (238, y, 92, h); browse.setToggleState (drawer, dontSendNotification);
-    previous.setBounds (340, y, 30, h); programs.setBounds (374, y, 128, h); next.setBounds (506, y, 30, h);
-    info.setBounds (560, 0, 900, kBar);
+    previous.setBounds (340, y, 30, h); programs.setBounds (374, y, 236, h); next.setBounds (614, y, 30, h);
+    init.setBounds (658, y, 70, h);
+    info.setBounds (732, 0, 780, kBar);
     zoom.setBounds (kStageW - 18 - 92, y, 92, h);
     presets.setVisible (drawer);
-    for (auto* c : std::initializer_list<Component*> { &unit, &load, &save, &power }) c->setVisible (drawer);
+    for (auto* c : std::initializer_list<Component*> { &unit, &load, &save, &power, &audition, &factory }) c->setVisible (drawer);
     presets.setBounds (18, kBar + 8, 1210, kDrawer - 16);
     const int x = kStageW - 18 - 340;
-    unit.setBounds (x, kBar + 24, 164, 32); power.setBounds (x + 176, kBar + 24, 164, 32);
-    load.setBounds (x, kBar + 72, 164, 32); save.setBounds (x + 176, kBar + 72, 164, 32);
+    audition.setBounds (x, kBar + 20, 164, 32); factory.setBounds (x + 176, kBar + 20, 164, 32);
+    load.setBounds (x, kBar + 76, 164, 32); save.setBounds (x + 176, kBar + 76, 164, 32);
+    unit.setBounds (x, kBar + 132, 164, 32); power.setBounds (x + 176, kBar + 132, 164, 32);
 
     missingPage.setBounds (at.x + 300, at.y + 60, 1000, 480);
     missing.setBounds (0, 0, 1000, 430); search.setBounds (0, 442, 180, 36);
+}
+
+// The list at the top: one submenu for each folder. Filled again only when a name has changed.
+void Editor::fillProgramList()
+{
+    juce::int64 now = proc.running() ? 1 : 0;
+    for (int i = 0; i < library::kSlots; ++i) now = now * 2 + int (proc.slotChanged (i));
+    if (now == listed) return;
+    listed = now;
+    programs.clear (dontSendNotification);
+    PopupMenu folders[2];
+    for (int i = 0; i < library::kInit; ++i) folders[library::folderOf (i)].addItem (i + 1, proc.getProgramName (i));
+    auto& root = *programs.getRootMenu();
+    root.addItem (library::kInit + 1, "INIT");
+    root.addSubMenu ("FACTORY", folders[0]);
+    root.addSubMenu ("VINTAGE 70s-80s", folders[1], library::kVintage > 0);
+}
+
+void Editor::factoryMenu()
+{
+    PopupMenu m;
+    m.addSectionHeader ("Replaces your own program in the slot");
+    for (int i = 0; i < library::kSlots; ++i)
+        if (proc.slotChanged (i)) m.addItem (library::number (i) + "  " + library::kFactoryNames[i], [this, i] { proc.restoreFactory (i); });
+    m.addSeparator();
+    m.addItem ("All of them", [this] { proc.restoreFactory (-1); });
+    m.setLookAndFeel (&look);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (factory));
 }
 
 void Editor::knobMenu (int i)
@@ -292,7 +335,10 @@ void Editor::timerCallback()
         if (missing.getText() != text) missing.setText (text, false);
         return;
     }
+    fillProgramList();
     programs.setSelectedId (proc.shownProgram() + 1, dontSendNotification);
+    init.setToggleState (proc.shownProgram() == library::kInit, dontSendNotification);
+    factory.setEnabled (proc.anySlotChanged());
     unit.setSelectedId (proc.unitNumber(), dontSendNotification);
     if (focusAtStart && isShowing()) { focusAtStart = false; presets.grabKeyboardFocus(); }
     presets.refresh (hasKeyboardFocus (true));

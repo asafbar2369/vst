@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "../engine/Engine.h"
+#include "Library.h"
 #include "PanelMap.h"
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -24,10 +25,10 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 10; }
     // The host's preset list. In a VST3 this is also the way MIDI program changes arrive.
-    int getNumPrograms() override { return 40; }
+    int getNumPrograms() override { return library::kItems; }
     int getCurrentProgram() override { return hostProgram.load(); }
     void setCurrentProgram (int) override;
-    const juce::String getProgramName (int p) override { return juce::String (p / 8 + 1) + "-" + juce::String (p % 8 + 1); }
+    const juce::String getProgramName (int p) override { return library::number (p) + (p == library::kInit ? juce::String() : "  " + nameOf (p)); }
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
@@ -37,8 +38,12 @@ public:
     juce::String romReport() const { return report; }
     bool searchForRoms();                       // returns whether the instrument now runs
     void click (int button) { ++clicks[size_t (button)]; }
-    void requestProgram (int p) { programRequest = p; }
+    void requestProgram (int p) { programRequest = p; }        // any item of library::
     int  shownProgram() const { return program.load(); }
+    juce::String nameOf (int item) const;                       // without its number
+    bool slotChanged (int p) const { return (changedSlots.load() >> p) & 1; } // no longer the factory program
+    bool anySlotChanged() const { return changedSlots.load() != 0; }
+    void restoreFactory (int slot);                             // one slot, or all with -1
     bool isTuning() const { return tuningNow.load(); }
     float light (int index) const { return index < 0 ? 0.0f : lights[size_t ((index / 8) * 7 + index % 8)].load(); } // row * 8 + column, columns 0-6
     void learn (int knob) { learning = knob; }
@@ -50,6 +55,8 @@ public:
     void restart();                             // power off and on
     bool loadPrograms (const juce::File&);
     bool savePrograms (const juce::File&);
+
+    static constexpr int kAuditionNote = 60;    // C5 in FL Studio's numbering, 261.6 Hz
 
     juce::AudioProcessorValueTreeState params;
     juce::MidiKeyboardState keyboard;
@@ -67,6 +74,8 @@ private:
     void move (int control, float value);       // from MIDI, on the audio thread
     void render (float* out, int n);
     void rememberPrograms();
+    void noteChanges (const std::array<uint8_t, 0x400>&);
+    void choose (int item);                     // on the audio thread
 
     p5::Engine engine;
     juce::SpinLock lock;                        // engine owner: audio, or a loading thread
@@ -91,7 +100,10 @@ private:
     bool   fresh = true;
     std::atomic<int> ccMap[128];
     int    ledWait = 0;
-    std::array<uint8_t, 0x400> storedPrograms {};
+    std::array<uint8_t, 0x400> storedPrograms {}, factory {};
+    std::atomic<uint64_t> changedSlots { 0 };
+    std::atomic<bool> haveFactory { false };
+    int    midiBank = 0;
     std::atomic<bool> programsLoaded { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Processor)

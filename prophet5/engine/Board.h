@@ -116,6 +116,15 @@ public:
     void readLeds (float (&duty)[8][7]);
 
     std::array<uint8_t, 0x400>& nvram() { return s.nvram; }
+
+    // Presets beyond the 40 slots. The firmware recalls a program by copying its 24 bytes from the program
+    // memory to its edit buffer. While a preset is lent to a slot, that copy reads the preset instead. The
+    // memory itself is neither changed nor hidden from anything else (RECORD, cassette).
+    using Program = std::array<uint8_t, 24>;
+    void lend (int slot, const Program& p) { lent = p; lentSlot = slot; }
+    void endLoan()                         { lentSlot = -1; }
+    const Program& lentProgram() const     { return lent; }
+    void protectMemory (bool p)            { guarded = p; } // no writes, whatever the firmware is doing
     const std::array<uint8_t, 0x400>& ram() const { return s.ram; }
 
     struct State
@@ -176,7 +185,9 @@ private:
 
     z80 cpu {};
     uint32_t cpuCycBase = 0;
-    bool romLoaded = false;
+    bool romLoaded = false, guarded = false;
+    Program lent {};
+    int  lentSlot = -1;
     std::array<uint8_t, 0xc00> rom {};
     State s;
     AnalogControl ctl;

@@ -58,6 +58,8 @@ void Processor::start()
     if (! roms.complete()) return;
 
     std::array<uint8_t, 0x400> programs = roms.have[3] ? roms.part[3] : initPrograms();
+    factory = programs;
+    haveFactory = roms.have[3];
     juce::MemoryBlock own;
     if (RomLibrary::userFolder().getChildFile ("Programs.bin").loadFileAsData (own) && own.getSize() == programs.size())
         std::memcpy (programs.data(), own.getData(), programs.size());
@@ -70,6 +72,7 @@ void Processor::start()
     updateControls();
     const bool ok = engine.powerOn (true);
     storedPrograms = engine.board.nvram();
+    noteChanges (storedPrograms);
     programsLoaded = true;
     ready = ok;
 }
@@ -141,12 +144,18 @@ void Processor::updateControls()
         {
             if (want != clicksDone[i]) ++clicksDone[i];
             pressed[i] = true;
-            engine.board.setSwitch (kButtons[i].sw, true);
+            engine.pressSwitch (kButtons[i].sw, true);
             pressLeft[i] = int (rate * 0.04); // long enough for the firmware's scan
         }
         else if (pressed[i] && ! held) { pressed[i] = false; engine.board.setSwitch (kButtons[i].sw, false); pressLeft[i] = -int (rate * 0.03); }
     }
-    if (const int p = programRequest.exchange (-1); p >= 0) engine.selectProgram (p);
+    if (const int p = programRequest.exchange (-1); p >= 0) choose (p);
+}
+
+void Processor::choose (int item)
+{
+    if (library::isSlot (item)) engine.selectProgram (item);
+    else if (item < library::kItems) engine.selectLibrary (item, library::program (item));
 }
 
 void Processor::move (int i, float v)
@@ -161,7 +170,12 @@ void Processor::handle (const juce::MidiMessage& m)
     else if (m.isNoteOff()) engine.keyOff (m.getNoteNumber());
     else if (m.isPitchWheel())
         move (kPitch, m.getPitchWheelValue() >= 8192 ? float (m.getPitchWheelValue() - 8192) / 8191.0f : float (m.getPitchWheelValue() - 8192) / 8192.0f);
-    else if (m.isProgramChange()) { if (m.getProgramChangeNumber() < 40) engine.selectProgram (m.getProgramChangeNumber()); }
+    else if (m.isProgramChange())
+    {
+        // Bank 0: the whole list from 1-1 on. Bank 1: the VINTAGE presets.
+        const int p = m.getProgramChangeNumber() + (midiBank == 1 ? library::kSlots : 0);
+        if (midiBank <= 1 && p < library::kInit) choose (p);
+    }
     else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allKeysUp();
     else if (m.isController())
     {
@@ -174,6 +188,7 @@ void Processor::handle (const juce::MidiMessage& m)
             learning = -1;
         }
         if (const int k = ccMap[cc].load(); k >= 0) move (k, k == kPitch ? 2 * v - 1 : v);
+        else if (cc == 0)  midiBank = m.getControllerValue();
         else if (cc == 1)  move (kMod, v);
         else if (cc == 64) engine.board.setReleaseFootswitch (v >= 0.5f);
     }
@@ -212,7 +227,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     render (out + at, n - at);
     for (int c = 1; c < buffer.getNumChannels(); ++c) buffer.copyFrom (c, 0, buffer, 0, 0, n);
 
-    program = engine.currentProgram();
+    program = engine.library() >= 0 ? engine.library() : engine.currentProgram();
     tuningNow = engine.tuning();
     if ((ledWait -= n) <= 0)
     {
@@ -246,7 +261,7 @@ void Processor::timerCallback()
 
 void Processor::setCurrentProgram (int p)
 {
-    if (p < 0 || p >= 40 || hostProgram.exchange (p) == p) return; // a host repeating the present one must not undo edits
+    if (p < 0 || p >= library::kItems || hostProgram.exchange (p) == p) return; // a host repeating the present one must not undo edits
     programRequest = p;
 }
 
@@ -260,11 +275,40 @@ void Processor::rememberPrograms()
         const juce::SpinLock::ScopedLockType sl (lock);
         now = engine.board.nvram();
     }
+    noteChanges (now);
     if (now == storedPrograms) return;
     storedPrograms = now;
     const auto folder = RomLibrary::userFolder();
     folder.createDirectory();
     folder.getChildFile ("Programs.bin").replaceWithData (now.data(), now.size());
+}
+
+void Processor::noteChanges (const std::array<uint8_t, 0x400>& now)
+{
+    uint64_t c = 0;
+    for (size_t p = 0; p < 40; ++p)
+        if (! std::equal (now.begin() + long (p) * 24, now.begin() + long (p + 1) * 24, factory.begin() + long (p) * 24)) c |= uint64_t (1) << p;
+    changedSlots = c;
+}
+
+juce::String Processor::nameOf (int item) const
+{
+    if (library::isVintage (item)) return kVintagePresets[item - library::kSlots].name;
+    if (! library::isSlot (item)) return "INIT";
+    return slotChanged (item) ? "(own program)" : haveFactory ? library::kFactoryNames[item] : "INIT";
+}
+
+void Processor::restoreFactory (int slot)
+{
+    {
+        const juce::SpinLock::ScopedLockType sl (lock);
+        if (! ready) return;
+        auto& m = engine.board.nvram();
+        if (slot < 0) std::copy_n (factory.begin(), 960, m.begin());
+        else std::copy_n (factory.begin() + slot * 24, 24, m.begin() + slot * 24);
+        if (const int now = engine.currentProgram(); engine.library() < 0 && (slot < 0 || slot == now)) engine.selectProgram (now);
+    }
+    rememberPrograms();
 }
 
 bool Processor::savePrograms (const juce::File& f)
@@ -299,7 +343,13 @@ void Processor::getStateInformation (juce::MemoryBlock& out)
     if (ready)
     {
         p5::Engine::Saved s;
-        { const juce::SpinLock::ScopedLockType sl (lock); s = engine.save(); }
+        int item; p5::Board::Program lent;
+        { const juce::SpinLock::ScopedLockType sl (lock); s = engine.save(); item = engine.library(); lent = engine.board.lentProgram(); }
+        if (item >= 0)
+        {
+            t.setProperty ("preset", item == library::kInit ? juce::String ("INIT") : nameOf (item), nullptr);
+            t.setProperty ("presetData", juce::MemoryBlock (lent.data(), lent.size()), nullptr);
+        }
         t.setProperty ("machine", juce::MemoryBlock (&s, sizeof s), nullptr);
     }
     juce::MemoryOutputStream os (out, false);
@@ -331,7 +381,17 @@ void Processor::setStateInformation (const void* data, int size)
         engine.restore (s);
         // A project brings its own programs; they don't replace the user's stored ones.
         storedPrograms = engine.board.nvram();
-        program = engine.currentProgram();
+        noteChanges (storedPrograms);
+        if (const auto* d = t["presetData"].getBinaryData(); d != nullptr && d->getSize() == 24)
+            for (int i = library::kSlots; i < library::kItems; ++i)
+                if (t["preset"].toString() == (i == library::kInit ? juce::String ("INIT") : nameOf (i)))
+                {
+                    p5::Board::Program lent;
+                    std::memcpy (lent.data(), d->getData(), 24);
+                    engine.resumeLibrary (i, lent);
+                    break;
+                }
+        program = engine.library() >= 0 ? engine.library() : engine.currentProgram();
         hostProgram = program.load();
         programRequest = -1;
     }
