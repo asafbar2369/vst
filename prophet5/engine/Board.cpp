@@ -2,6 +2,7 @@
 #include "Board.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace p5 {
 
@@ -102,8 +103,13 @@ uint8_t Board::readByte (void* u, uint16_t addr)
     if (a < 0x0c00) return b.rom[a];
     if (a < 0x1000)
     {
-        const int i = a - 0x0c00 - b.lentSlot * 24;
-        if (b.lentSlot >= 0 && i >= 0 && i < 24 && (b.cpu.pc & 0x1fff) == kRecallCopy) return b.lent[size_t (i)];
+        if ((b.cpu.pc & 0x1fff) == kRecallCopy)
+        {
+            const int at = a - 0x0c00, i = at - b.lentSlot * 24;
+            if (b.lentSlot >= 0 && i >= 0 && i < 24) return b.lent[size_t (i)];
+            if (b.recallVersion && at < 960 && std::memcmp (&b.s.nvram[size_t (at / 24 * 24)], &b.slotOriginal[size_t (at / 24 * 24)], 24) == 0) { b.versionSlot = at / 24; return b.slotInstead[size_t (at)]; }
+            b.versionSlot = -1;
+        }
         return b.s.nvram[a - 0x0c00];
     }
     if (a < 0x1400) return b.s.ram[a - 0x1000];

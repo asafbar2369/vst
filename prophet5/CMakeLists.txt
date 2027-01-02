@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(P5Rev3 VERSION 1.2.0 LANGUAGES C CXX)
+project(P5Rev3 VERSION 1.3.0 LANGUAGES C CXX)
 
 option(P5_BUILD_PLUGIN "Build the VST3 and the standalone application (needs JUCE)" ON)
 option(P5_BUILD_TESTS "Build the test programs" ON)
@@ -63,7 +63,7 @@ if(P5_BUILD_PLUGIN)
         VST3_CATEGORIES Instrument Synth)
     juce_add_binary_data(P5Assets HEADER_NAME P5Assets.h NAMESPACE P5Assets SOURCES
         assets/P5PanelWide.ttf assets/P5PanelNarrow.ttf assets/UncialAntiqua.ttf assets/walnut.jpg)
-    target_sources(P5 PRIVATE plugin/Processor.cpp plugin/Library.cpp plugin/Editor.cpp plugin/PanelArt.cpp plugin/RomLibrary.cpp)
+    target_sources(P5 PRIVATE plugin/Processor.cpp plugin/Library.cpp plugin/PresetStore.cpp plugin/Importer.cpp plugin/PresetBrowser.cpp plugin/Editor.cpp plugin/PanelArt.cpp plugin/RomLibrary.cpp)
     target_compile_definitions(P5 PUBLIC
         P5_PRODUCT="${P5_PRODUCT}"
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0 JUCE_MODAL_LOOPS_PERMITTED=1

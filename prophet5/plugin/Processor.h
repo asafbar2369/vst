@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "../engine/Engine.h"
-#include "Library.h"
+#include "PresetStore.h"
 #include "PanelMap.h"
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <map>
 
 class Processor : public juce::AudioProcessor, private juce::Timer
 {
@@ -25,10 +26,11 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 10; }
     // The host's preset list. In a VST3 this is also the way MIDI program changes arrive.
-    int getNumPrograms() override { return library::kItems; }
+    // The last entry stands for whatever imported or own preset is loaded; choosing it changes nothing.
+    int getNumPrograms() override { return library::kItems + 1; }
     int getCurrentProgram() override { return hostProgram.load(); }
     void setCurrentProgram (int) override;
-    const juce::String getProgramName (int p) override { return library::number (p) + (p == library::kInit ? juce::String() : "  " + nameOf (p)); }
+    const juce::String getProgramName (int) override;
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
@@ -38,9 +40,27 @@ public:
     juce::String romReport() const { return report; }
     bool searchForRoms();                       // returns whether the instrument now runs
     void click (int button) { ++clicks[size_t (button)]; }
-    void requestProgram (int p) { programRequest = p; }        // any item of library::
-    int  shownProgram() const { return program.load(); }
-    juce::String nameOf (int item) const;                       // without its number
+    void requestProgram (int p);                // any item of library::, or a preset of the store (message thread)
+    int  shownProgram() const;                  // the same numbers; kForeign: a project's preset that isn't in the store
+    juce::String nameOf (int item) const;       // without its number
+    static constexpr int kForeign = 999;
+    PresetStore& store() { return *presets; }   // message thread
+    // What the instrument plays now, as 24 bytes: the edit buffer with every knob moved since, or the panel.
+    // Works on a copy of the machine, through the firmware's own RECORD; nothing is heard or stored.
+    bool snapshot (p5::Board::Program&, double* filterCv = nullptr);
+    void showSaved (int id, const p5::Board::Program&); // that state now carries this preset's name
+    bool writeSlot (int slot, const p5::Board::Program&);
+    p5::Board::Program slotData (int slot);
+
+    // Corrected pitch (the default): C plays a C in every pitched preset, plugin/Tuning.h. Original tuning
+    // recalls the data as they are stored.
+    bool originalTuning() const { return rawTuning.load(); }
+    void setOriginalTuning (bool);
+    int  midiChannel() const { return channel.load(); } // 0: all
+    void setMidiChannel (int c) { channel = juce::jlimit (0, 16, c); }
+    double cpuLoad() const { return load.getLoadAsProportion(); }
+    int  activeVoices() const { return voicesOn.load(); }
+    void panic();
     bool slotChanged (int p) const { return (changedSlots.load() >> p) & 1; } // no longer the factory program
     bool anySlotChanged() const { return changedSlots.load() != 0; }
     void restoreFactory (int slot);                             // one slot, or all with -1
@@ -76,6 +96,7 @@ private:
     void rememberPrograms();
     void noteChanges (const std::array<uint8_t, 0x400>&);
     void choose (int item);                     // on the audio thread
+    void remember (int id, const juce::String& name, const juce::String& uid);
 
     p5::Engine engine;
     juce::SpinLock lock;                        // engine owner: audio, or a loading thread
@@ -103,6 +124,18 @@ private:
     std::array<uint8_t, 0x400> storedPrograms {}, factory {};
     std::atomic<uint64_t> changedSlots { 0 };
     std::atomic<bool> haveFactory { false };
+    juce::SharedResourcePointer<PresetStore> presets;
+    struct Handed { int id = -1; p5::Board::Program data {}; double cv = 0; } handed; // a preset on its way to the audio thread
+    juce::SpinLock handedLock;
+    juce::CriticalSection namesLock;            // names of the presets that were loaded, for any thread
+    std::map<int, std::pair<juce::String, juce::String>> names; // id -> name, uid
+    std::atomic<bool> rawTuning { false };
+    std::array<double, 40> slotCv {};           // pitch::filterCv of the slots
+    double libraryCv = 0, filterCvNow = 0;
+    std::atomic<int> channel { 0 }, voicesOn { 0 };
+    std::atomic<bool> panicNow { false };
+    juce::MidiBuffer heard;
+    juce::AudioProcessLoadMeasurer load;
     int    midiBank = 0;
     std::atomic<bool> programsLoaded { false };
 

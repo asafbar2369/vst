@@ -24,6 +24,8 @@ var toVar (const Preset& p)
     if (! p.tags.isEmpty())  o->setProperty ("characteristics", array (p.tags));
     if (! p.notes.isEmpty()) o->setProperty ("notes", array (p.notes));
     if (p.quality != Preset::native) o->setProperty ("conversion", p.quality == Preset::converted ? "converted" : "approximation");
+    if (p.filterCv != 0) o->setProperty ("filterCv", p.filterCv);
+    if (p.transpose != 0) o->setProperty ("transpose", p.transpose);
     o->setProperty ("date", juce::Time (p.date).toISO8601 (true));
     return var (o);
 }
@@ -36,6 +38,8 @@ bool fromVar (const var& v, Preset& p)
     p.name = v["name"].toString().substring (0, 200); p.uid = v["uid"].toString();
     p.category = v["category"].toString(); p.designer = v["designer"].toString(); p.comment = v["comment"].toString(); p.source = v["source"].toString();
     p.tags = strings (v["characteristics"]); p.notes = strings (v["notes"]);
+    p.filterCv = juce::jlimit (-2.0, 2.0, double (v["filterCv"]));
+    p.transpose = juce::jlimit (-24, 24, int (v["transpose"]));
     const auto q = v["conversion"].toString();
     p.quality = q == "converted" ? Preset::converted : q == "approximation" ? Preset::approximation : Preset::native;
     p.date = juce::Time::fromISO8601 (v["date"].toString()).toMilliseconds();

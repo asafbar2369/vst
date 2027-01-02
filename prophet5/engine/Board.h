@@ -124,6 +124,11 @@ public:
     void lend (int slot, const Program& p) { lent = p; lentSlot = slot; }
     void endLoan()                         { lentSlot = -1; }
     const Program& lentProgram() const     { return lent; }
+    // The same for the 40 slots: while a slot still holds `original`, the copy reads `instead`.
+    void setRecallVersion (const std::array<uint8_t, 0x400>& original, const std::array<uint8_t, 0x400>& instead) { slotOriginal = original; slotInstead = instead; }
+    void useRecallVersion (bool on)        { recallVersion = on; }
+    int  recalledVersion() const           { return versionSlot; } // the slot whose other version is playing, or -1
+    void setRecalledVersion (int slot)     { versionSlot = slot; }
     void protectMemory (bool p)            { guarded = p; } // no writes, whatever the firmware is doing
     const std::array<uint8_t, 0x400>& ram() const { return s.ram; }
 
@@ -188,6 +193,9 @@ private:
     bool romLoaded = false, guarded = false;
     Program lent {};
     int  lentSlot = -1;
+    std::array<uint8_t, 0x400> slotOriginal {}, slotInstead {};
+    bool recallVersion = false;
+    int  versionSlot = -1;
     std::array<uint8_t, 0xc00> rom {};
     State s;
     AnalogControl ctl;

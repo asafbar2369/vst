@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "Editor.h"
+#include "Tuning.h"
 
 using namespace juce;
 
 namespace {
 const Colour barBack (0xff17191c), barLine (0xff2c2f34), barText (0xffd5d8dd), barDim (0xff8f959e), amber (0xffffb000), lit (0xffff4332);
 constexpr int kZooms[] = { 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 235 };
-const Identifier zoomId ("windowZoom"), drawerId ("windowBrowser");
+const Identifier zoomId ("windowZoom");
 }
 
 // ------------------------------------------------------------------------------------ the bar's look
@@ -23,11 +24,32 @@ BarLook::BarLook (const panel::Art& a) : art (a)
     setColour (TextEditor::backgroundColourId, Colour (0xff101113));
     setColour (TextEditor::textColourId, barText);
     setColour (TextEditor::outlineColourId, barLine);
+    setColour (TextEditor::focusedOutlineColourId, amber.withAlpha (0.7f));
+    setColour (TextEditor::highlightColourId, amber.withAlpha (0.35f));
+    setColour (TextEditor::highlightedTextColourId, Colours::white);
+    setColour (PopupMenu::headerTextColourId, barDim);
+    setColour (ScrollBar::thumbColourId, Colour (0xff5b626d));
+    setColour (ComboBox::backgroundColourId, Colour (0xff23262b));
+    setColour (TooltipWindow::backgroundColourId, Colour (0xff1e2125));
+    setColour (TooltipWindow::textColourId, barText);
+    setColour (TooltipWindow::outlineColourId, Colour (0xff3a3e45));
+}
+void BarLook::drawTableHeaderBackground (Graphics& g, TableHeaderComponent& h)
+{
+    g.fillAll (Colour (0xff25282d)); g.setColour (Colour (0xff3a3e45)); g.fillRect (0, h.getHeight() - 1, h.getWidth(), 1);
+}
+void BarLook::drawTableHeaderColumn (Graphics& g, TableHeaderComponent&, const String& name, int, int w, int h, bool over, bool, int flags)
+{
+    const bool up = flags & TableHeaderComponent::sortedForwards, down = flags & TableHeaderComponent::sortedBackwards;
+    g.setColour (up || down ? amber : over ? Colours::white : barDim); g.setFont (art.font (15.5f));
+    g.drawText (name, 6, 0, w - 18, h, Justification::centredLeft, true);
+    if (up || down) { Path p; const float x = float (w) - 10, y = float (h) / 2, d = up ? 3.0f : -3.0f; p.addTriangle (x - 4, y + d, x + 4, y + d, x, y - d); g.fillPath (p); }
+    g.setColour (Colour (0xff3a3e45)); g.fillRect (w - 1, 6, 1, h - 12);
 }
 void BarLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
 {
     const auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (Colour (0xff23262b).brighter (down ? 0.30f : over ? 0.14f : 0.0f)); g.fillRoundedRectangle (r, 4);
+    g.setColour ((b.getToggleState() ? Colour (0xff3a3324) : Colour (0xff23262b)).brighter (down ? 0.30f : over ? 0.14f : 0.0f)); g.fillRoundedRectangle (r, 4);
     g.setColour (b.getToggleState() ? amber.withAlpha (0.7f) : Colour (0xff3a3e45)); g.drawRoundedRectangle (r, 4, 1);
 }
 void BarLook::drawComboBox (Graphics& g, int w, int h, bool down, int, int, int, int, ComboBox& b)
@@ -60,9 +82,8 @@ void Editor::Backdrop::draw (Graphics& g)
         ed.art->paint (g);
     }
     // The modern part.
-    const float bottom = float (kBar + (ed.drawer ? kDrawer : 0));
-    g.setColour (barBack); g.fillRect (0.0f, 0.0f, w, bottom);
-    g.setColour (barLine); g.fillRect (0.0f, bottom - 1, w, 1.0f); if (ed.drawer) g.fillRect (0.0f, float (kBar) - 1, w, 1.0f);
+    g.setColour (barBack); g.fillRect (0.0f, 0.0f, w, float (kBar)); g.fillRect (0.0f, h - float (kFoot), w, float (kFoot));
+    g.setColour (barLine); g.fillRect (0.0f, float (kBar) - 1, w, 1.0f); g.fillRect (0.0f, h - float (kFoot), w, 1.0f);
     const auto& a = *ed.art;
     g.setColour (barText); g.setFont (Font (FontOptions (a.wide).withHeight (25)).withExtraKerningFactor (0.04f));
     g.drawText ("PROPHET-5", 18, 0, 130, kBar, Justification::centredLeft, false);
@@ -71,9 +92,9 @@ void Editor::Backdrop::draw (Graphics& g)
 void Editor::Backdrop::paint (Graphics& g)
 {
     const float s = g.getInternalContext().getPhysicalPixelScaleFactor();
-    if (image.isNull() || std::fabs (s - scale) > 1e-5f || open != ed.drawer)
+    if (image.isNull() || std::fabs (s - scale) > 1e-5f)
     {
-        scale = s; open = ed.drawer;
+        scale = s;
         image = Image (Image::RGB, roundToInt (std::ceil (float (getWidth()) * s)), roundToInt (std::ceil (float (getHeight()) * s)), false);
         Graphics ig (image);
         ig.addTransform (AffineTransform::scale (s));
@@ -86,21 +107,42 @@ void Editor::Info::paint (Graphics& g)
 {
     auto r = getLocalBounds();
     g.setFont (art.font (18));
-    g.setColour (barDim); g.drawText (name, r.removeFromLeft (212), Justification::centredRight, true);
+    g.setColour (barDim); g.drawText (name, r.removeFromLeft (200), Justification::centredRight, true);
     r.removeFromLeft (10);
-    g.setFont (Font (FontOptions (art.wide).withHeight (23)));
-    g.setColour (barText); g.drawText (value, r.removeFromLeft (64), Justification::centredLeft, false);
+    g.setFont (Font (FontOptions (art.wide).withHeight (21)));
+    g.setColour (amber); g.drawText (value, r.removeFromLeft (66), Justification::centredLeft, false);
     g.setFont (art.font (16));
     g.setColour (barDim); g.drawText (hint, r, Justification::centredLeft, true);
+}
+void Editor::NameField::paintButton (Graphics& g, bool over, bool)
+{
+    auto r = getLocalBounds();
+    g.setColour (Colour (over ? 0xff1c1f23 : 0xff101113)); g.fillRoundedRectangle (r.toFloat().reduced (0.5f), 4);
+    g.setColour (Colour (0xff3a3e45)); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 4, 1);
+    r = r.reduced (10, 0);
+    g.setFont (Font (FontOptions (art.wide).withHeight (20))); g.setColour (lit);
+    if (number.isNotEmpty()) g.drawText (number, r.removeFromLeft (52), Justification::centredLeft, false);
+    g.setFont (art.font (15)); g.setColour (barDim);
+    const int w = jmin (150, GlyphArrangement::getStringWidthInt (g.getCurrentFont(), where) + 8);
+    g.drawText (where, r.removeFromRight (w), Justification::centredRight, true);
+    g.setFont (art.font (20)); g.setColour (Colours::white); g.drawText (name, r, Justification::centredLeft, true);
+}
+void Editor::Meter::paint (Graphics& g)
+{
+    auto r = getLocalBounds();
+    g.setFont (art.font (16)); g.setColour (barDim); g.drawText (label, r.removeFromLeft (GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 8), Justification::centredLeft, false);
+    g.setColour (barText); g.setFont (art.font (17)); g.drawText (value, r.removeFromRight (46), Justification::centredRight, false);
+    const auto b = r.reduced (2, 0).withSizeKeepingCentre (r.getWidth() - 4, 8).toFloat();
+    g.setColour (Colour (0xff101113)); g.fillRoundedRectangle (b, 3);
+    g.setColour (fill > 0.8f ? lit : amber); g.fillRoundedRectangle (b.withWidth (b.getWidth() * jlimit (0.0f, 1.0f, fill)), 3);
 }
 
 // ------------------------------------------------------------------------------------ window
 
-Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyboard), presets (p, *art),
+Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), store (p.store()), keys (p.keyboard), presets (p, *art),
       focusAtStart (p.wrapperType == AudioProcessor::wrapperType_Standalone)
 {
     setLookAndFeel (&look);
-    drawer = bool (proc.params.state.getProperty (drawerId, true));
     addAndMakeVisible (stage);
     stage.setInterceptsMouseClicks (false, true);
     stage.addAndMakeVisible (backdrop);
@@ -116,6 +158,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
         k->setTitle (proc.control (i)->getName (40));
         k->menu = [this, i] { knobMenu (i); };
         k->touched = [this, i] { describe (i); };
+        k->onDragStart = [this, i] { if (learnMode) proc.learn (i); };
         stage.addAndMakeVisible (k);
     }
     for (int i = 0; i < kNumButtons; ++i)
@@ -136,47 +179,61 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
                 stage.addAndMakeVisible (b);
             }
 
-    browse.setClickingTogglesState (false);
-    browse.onClick = [this] { showBrowser (! drawer); };
-    previous.setTitle ("Previous program"); next.setTitle ("Next program");
+    menu.onClick = [this] { showMenu (mainMenu(), menu); };
+    browse.onClick = [this] { showBrowser (! browserOpen()); };
+    current.onClick = [this] { showBrowser (! browserOpen()); };
+    previous.setTitle ("Previous preset"); next.setTitle ("Next preset");
     previous.onClick = [this] { presets.step (-1); };
     next.onClick = [this] { presets.step (1); };
-    programs.setTitle ("Program");
-    programs.onChange = [this] { if (programs.getSelectedId() > 0) proc.requestProgram (programs.getSelectedId() - 1); };
-    fillProgramList();
     init.setTitle ("INIT: a plain starting sound");
-    init.setDescription ("Loads a plain sawtooth voice into the edit buffer. No stored program changes.");
+    init.setTooltip ("A plain sawtooth voice in the edit buffer. No stored program changes.");
     init.setColour (TextButton::textColourOffId, amber);
-    init.onClick = [this] { proc.requestProgram (library::kInit); };
-    audition.setTitle ("Audition: hold to hear C5, MIDI note 60");
-    audition.onStateChange = [this]
-    {
-        if (audition.isDown() == auditioning) return;
-        auditioning = audition.isDown();
-        if (auditioning) proc.keyboard.noteOn (1, Processor::kAuditionNote, 0.8f); else proc.keyboard.noteOff (1, Processor::kAuditionNote, 0);
-    };
-    factory.onClick = [this] { factoryMenu(); };
-    for (int i = 1; i <= 16; ++i) unit.addItem ("Unit " + String (i), i);
-    unit.setTitle ("Unit: its own parts tolerances");
-    unit.onChange = [this] { proc.setUnitNumber (unit.getSelectedId()); };
+    init.onClick = [this] { newPreset(); };
+    save.onClick = [this] { savePreset(); };
+    saveAs.onClick = [this] { savePresetAs(); };
+    import.onClick = [this] { showMenu (importMenu(), import); };
+    exporting.onClick = [this] { showMenu (exportMenu(), exporting); };
+    learn.onClick = [this] { startLearning (! learnMode); };
+    learn.setTooltip ("Then move a knob or wheel with the mouse, and a controller on your keyboard.");
+    find.setTitle ("Search presets"); find.setFont (art->font (18)); find.setIndents (10, 4); find.setTextToShowWhenEmpty ("Search", barDim);
+    find.onTextChange = [this] { if (find.getText().isNotEmpty()) showBrowser (true); presets.setText (find.getText()); };
+    find.onReturnKey = [this] { presets.loadSelected(); };
+    find.onEscapeKey = [this] { if (find.isEmpty()) showBrowser (false); else { find.clear(); presets.setText ({}); } };
     for (int z : kZooms) zoom.addItem (String (z) + " %", z);
     zoom.setTitle ("Window size");
     zoom.onChange = [this] { if (zoom.getSelectedId() > 0) setZoom (zoom.getSelectedId() / 100.0); };
-    load.onClick = [this] { chooser = std::make_unique<FileChooser> ("Load a 1024 byte program memory", File(), "*.bin"); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c) { if (c.getResult().existsAsFile() && ! proc.loadPrograms (c.getResult())) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Programs", "That file isn't a 1024 byte program memory."); }); };
-    save.onClick = [this] { chooser = std::make_unique<FileChooser> ("Save the program memory", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Programs.bin"), "*.bin"); chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { if (c.getResult() != File()) proc.savePrograms (c.getResult()); }); };
-    power.onClick = [this] { proc.restart(); };
-    for (auto* c : std::initializer_list<Component*> { &digits, &keys, &presets, &browse, &previous, &next, &programs, &unit, &zoom, &load, &save, &power, &init, &audition, &factory, &info }) stage.addAndMakeVisible (c);
+
+    channel.setTitle ("MIDI channel");
+    channel.addItem ("MIDI: all", 17);
+    for (int i = 1; i <= 16; ++i) channel.addItem ("MIDI: " + String (i), i);
+    channel.onChange = [this] { proc.setMidiChannel (channel.getSelectedId() % 17); };
+    panicButton.setTooltip ("Silences everything at once and lets go of all keys and pedals.");
+    panicButton.setColour (TextButton::textColourOffId, lit);
+    panicButton.onClick = [this] { proc.panic(); };
+    tuning.setTooltip ("Corrected: C plays a C in every pitched preset. Original: the factory data as stored.");
+    tuning.onClick = [this] { proc.setOriginalTuning (! proc.originalTuning()); };
+    cpu.setTooltip ("Time this instrument needs, as a share of the time available for audio.");
+
+    presets.close = [this] { showBrowser (false); };
+    presets.focusSearch = [this] { if (find.getText() != presets.query().text) find.setText (presets.query().text, false); showBrowser (true); find.grabKeyboardFocus(); };
+    presets.editInfo = [this] (int id) { editInfo (id); };
+    presets.removePresets = [this] (std::vector<int> ids) { removePresets (std::move (ids)); };
+    presets.askName = [this] (String title, String start, std::function<void (String)> then) { sheet.ask (title, { { "Name", start, {}, false } }, "OK", [then] (StringArray v) -> String { if (v[0].trim().isEmpty()) return "Please give it a name."; then (v[0].trim()); return {}; }); };
+    presets.showError = [this] (String e) { fail (e); };
+    for (auto* c : std::initializer_list<Component*> { &digits, &keys, &menu, &browse, &previous, &current, &next, &find, &init, &save, &saveAs, &import, &exporting, &learn, &zoom, &cpu, &voices, &channel, &panicButton, &tuning, &info }) stage.addAndMakeVisible (c);
+    stage.addChildComponent (presets);
 
     missing.setMultiLine (true); missing.setReadOnly (true); missing.setFont (art->font (21)); missing.setBorder ({ 16, 18, 16, 18 });
     missingPage.addAndMakeVisible (missing); missingPage.addAndMakeVisible (search);
     stage.addChildComponent (missingPage);
+    stage.addChildComponent (sheet);
     search.onClick = [this] { proc.searchForRoms(); timerCallback(); };
 
     // Arrows and Enter work from wherever the focus is in this window; a listener comes before the
     // control's own use of the key. In a host the window never takes the focus by itself.
     setWantsKeyboardFocus (true);
     addKeyListener (&presets);
-    for (auto* c : stage.getChildren()) if (c != &missingPage) c->addKeyListener (&presets);
+    for (auto* c : stage.getChildren()) if (c != &missingPage && c != &sheet && c != &presets) c->addKeyListener (&presets);
 
     setResizable (true, true);
     setConstrainer (&shape);
@@ -195,7 +252,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p), keys (p.keyb
 Editor::~Editor()
 {
     stopTimer();
-    if (auditioning) proc.keyboard.noteOff (1, Processor::kAuditionNote, 0);
+    if (job != nullptr) job->cancel = true;
     removeKeyListener (&presets);
     for (auto* c : stage.getChildren()) c->removeKeyListener (&presets);
     setLookAndFeel (nullptr);
@@ -212,10 +269,10 @@ void Editor::applySize (double z)
 void Editor::setZoom (double z) { applySize (z); }
 void Editor::showBrowser (bool show)
 {
-    if (show == drawer) return;
-    drawer = show;
-    proc.params.state.setProperty (drawerId, drawer, nullptr);
-    applySize (getWidth() / double (kStageW));
+    if (show == browserOpen()) return;
+    presets.setVisible (show);
+    browse.setToggleState (show, dontSendNotification);
+    if (show) { presets.refresh(); presets.select (proc.shownProgram()); presets.grabKeyboardFocus(); }
 }
 
 void Editor::paint (Graphics& g) { g.fillAll (Colour (0xff1f2023)); }
@@ -244,50 +301,280 @@ void Editor::layout()
     digits.setPlaceOffset (at);
     place (keys, { panel::kKeysLeft, panel::kKeysTop });
 
-    const int h = 28, y = (kBar - h) / 2;
-    browse.setBounds (238, y, 92, h); browse.setToggleState (drawer, dontSendNotification);
-    previous.setBounds (340, y, 30, h); programs.setBounds (374, y, 236, h); next.setBounds (614, y, 30, h);
-    init.setBounds (658, y, 70, h);
-    info.setBounds (732, 0, 780, kBar);
-    zoom.setBounds (kStageW - 18 - 92, y, 92, h);
-    presets.setVisible (drawer);
-    for (auto* c : std::initializer_list<Component*> { &unit, &load, &save, &power, &audition, &factory }) c->setVisible (drawer);
-    presets.setBounds (18, kBar + 8, 1210, kDrawer - 16);
-    const int x = kStageW - 18 - 340;
-    audition.setBounds (x, kBar + 20, 164, 32); factory.setBounds (x + 176, kBar + 20, 164, 32);
-    load.setBounds (x, kBar + 76, 164, 32); save.setBounds (x + 176, kBar + 76, 164, 32);
-    unit.setBounds (x, kBar + 132, 164, 32); power.setBounds (x + 176, kBar + 132, 164, 32);
+    const int h = 30, y = (kBar - h) / 2;
+    int x = 212;
+    const auto put = [&] (Component& c, int w, int gap = 6) { c.setBounds (x, y, w, h); x += w + gap; };
+    put (menu, 70); put (browse, 84, 14);
+    put (previous, 30, 4); put (current, 352, 4); put (next, 30, 14);
+    put (find, 158, 14);
+    put (init, 56); put (save, 60); put (saveAs, 76, 14);
+    put (import, 72); put (exporting, 72, 14);
+    put (learn, 100);
+    zoom.setBounds (kStageW - 18 - 84, y, 84, h);
+
+    const int fy = H - kFoot + 5, fh = kFoot - 9;
+    cpu.setBounds (18, fy, 190, fh); channel.setBounds (222, fy, 112, fh); tuning.setBounds (344, fy, 148, fh);
+    info.setBounds (500, fy, 830, fh);
+    voices.setBounds (kStageW - 18 - 84 - 196, fy, 184, fh); panicButton.setBounds (kStageW - 18 - 84, fy, 84, fh);
+    presets.setBounds (8, kBar + 4, kStageW - 16, at.y + int (panel::kKeysTop) - kBar - 10);
+    sheet.setBounds (0, 0, kStageW, H);
 
     missingPage.setBounds (at.x + 300, at.y + 60, 1000, 480);
     missing.setBounds (0, 0, 1000, 430); search.setBounds (0, 442, 180, 36);
 }
 
-// The list at the top: one submenu for each folder. Filled again only when a name has changed.
-void Editor::fillProgramList()
-{
-    juce::int64 now = proc.running() ? 1 : 0;
-    for (int i = 0; i < library::kSlots; ++i) now = now * 2 + int (proc.slotChanged (i));
-    if (now == listed) return;
-    listed = now;
-    programs.clear (dontSendNotification);
-    PopupMenu folders[2];
-    for (int i = 0; i < library::kInit; ++i) folders[library::folderOf (i)].addItem (i + 1, proc.getProgramName (i));
-    auto& root = *programs.getRootMenu();
-    root.addItem (library::kInit + 1, "INIT");
-    root.addSubMenu ("FACTORY", folders[0]);
-    root.addSubMenu ("VINTAGE 70s-80s", folders[1], library::kVintage > 0);
-}
+// ------------------------------------------------------------------------------------ menus
 
-void Editor::factoryMenu()
+void Editor::showMenu (PopupMenu m, Component& c) { m.setLookAndFeel (&look); m.showMenuAsync (PopupMenu::Options().withTargetComponent (c)); }
+
+PopupMenu Editor::importMenu()
 {
     PopupMenu m;
-    m.addSectionHeader ("Replaces your own program in the slot");
-    for (int i = 0; i < library::kSlots; ++i)
-        if (proc.slotChanged (i)) m.addItem (library::number (i) + "  " + library::kFactoryNames[i], [this, i] { proc.restoreFactory (i); });
+    m.addItem ("Import Preset...", [this] { chooseImport (false, false); });
+    m.addItem ("Import Bank...", [this] { chooseImport (false, true); });
+    m.addItem ("Import Folder...", [this] { chooseImport (true, true); });
+    return m;
+}
+PopupMenu Editor::exportMenu()
+{
+    PopupMenu m;
+    const auto ids = exportable();
+    const auto* one = ids.size() == 1 ? store.find (ids[0]) : nullptr;
+    m.addItem ("Export Preset..." + (one != nullptr ? "   " + presets.nameOf (ids[0]) : ids.size() > 1 ? "   " + String (ids.size()) + " selected" : String()), ! ids.empty(), false, [this, ids] { chooseExport (ids, {}, false); });
+    m.addItem ("Export Bank...   " + presets.placeName() + ", " + String (presets.list().size()) + " presets", ! presets.list().empty(), false, [this] { chooseExport (presets.list(), presets.placeName(), true); });
+    return m;
+}
+
+PopupMenu Editor::mainMenu()
+{
+    PopupMenu m, settings, midi, units, sizes, restore;
+    m.addItem ("New Preset", [this] { newPreset(); });
     m.addSeparator();
-    m.addItem ("All of them", [this] { proc.restoreFactory (-1); });
-    m.setLookAndFeel (&look);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (factory));
+    m.addItem ("Save Preset", [this] { savePreset(); });
+    m.addItem ("Save Preset As...", [this] { savePresetAs(); });
+    m.addSeparator();
+    for (PopupMenu::MenuItemIterator i (importMenu()); i.next();) m.addItem (i.getItem());
+    m.addSeparator();
+    for (PopupMenu::MenuItemIterator i (exportMenu()); i.next();) m.addItem (i.getItem());
+    m.addSeparator();
+
+    for (int c = 0; c <= 16; ++c) midi.addItem (c == 0 ? String ("All channels") : "Channel " + String (c), true, proc.midiChannel() == c, [this, c] { proc.setMidiChannel (c); });
+    for (int u = 1; u <= 16; ++u) units.addItem ("Unit " + String (u), true, proc.unitNumber() == u, [this, u] { proc.setUnitNumber (u); });
+    settings.addSectionHeader ("Pitch");
+    settings.addItem ("Corrected pitch: C plays a C in every pitched preset", true, ! proc.originalTuning(), [this] { proc.setOriginalTuning (false); });
+    settings.addItem ("Original tuning: the factory data as stored", true, proc.originalTuning(), [this] { proc.setOriginalTuning (true); });
+    settings.addSectionHeader ("MIDI");
+    settings.addSubMenu ("MIDI channel", midi);
+    int assigned = 0; for (int i = 0; i < Processor::kControls; ++i) assigned += proc.ccFor (i) >= 0;
+    settings.addItem ("Forget all learned controllers", assigned > 0, false, [this] { for (int i = 0; i < Processor::kControls; ++i) proc.forget (i); });
+    settings.addSectionHeader ("Instrument");
+    settings.addSubMenu ("Unit: its own parts tolerances", units);
+    settings.addItem ("Power off / on", [this] { proc.restart(); });
+    settings.addSectionHeader ("Program memory, the 40 FACTORY slots");
+    settings.addItem ("Load program memory...", [this] { chooser = std::make_unique<FileChooser> ("Load a 1024 byte program memory", File(), "*.bin"); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c) { if (c.getResult().existsAsFile() && ! proc.loadPrograms (c.getResult())) fail ("That file isn't a 1024 byte program memory."); }); });
+    settings.addItem ("Save program memory...", [this] { chooser = std::make_unique<FileChooser> ("Save the program memory", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Programs.bin"), "*.bin"); chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { if (c.getResult() != File() && ! proc.savePrograms (c.getResult())) fail ("Could not write " + c.getResult().getFullPathName()); }); });
+    for (int i = 0; i < library::kSlots; ++i) if (proc.slotChanged (i)) restore.addItem (library::number (i) + "  " + library::kFactory[i].name, [this, i] { proc.restoreFactory (i); });
+    restore.addSeparator();
+    restore.addItem ("All of them", [this] { proc.restoreFactory (-1); });
+    settings.addSubMenu ("Restore factory program", restore, proc.anySlotChanged());
+    settings.addSectionHeader ("Files");
+    settings.addItem ("Show the preset folder", [] { PresetStore::root().createDirectory(); PresetStore::root().revealToUser(); });
+    m.addSubMenu ("Settings", settings);
+
+    const int now = roundToInt (getWidth() * 100.0 / kStageW);
+    for (int z : kZooms) sizes.addItem (String (z) + " %", true, z == now, [this, z] { setZoom (z / 100.0); });
+    m.addSubMenu ("Resize Window", sizes);
+    m.addSeparator();
+    m.addItem ("About", [this] { sheet.tell ("PROPHET-5 REV 3.0", "Version " + String (JucePlugin_VersionString) + "\n\nRuns the original V8.1 firmware on an emulated processor board, with the analog voices modelled part by part.\n\nIndependent Audio Research. Free software under the AGPL 3.0.\nNot connected with Sequential or Arturia. Prophet is a trademark of its owner."); });
+    return m;
+}
+
+// ------------------------------------------------------------------------------------ files
+
+void Editor::newPreset() { proc.requestProgram (library::kInit); }
+
+void Editor::savePreset()
+{
+    const int id = proc.shownProgram();
+    const auto* p = store.find (id);
+    if (p == nullptr || ! store.isOwn (id)) { savePresetAs(); return; } // the built-in ones stay as they are
+    auto x = *p;
+    if (! proc.snapshot (x.data, &x.filterCv)) { fail ("The instrument is busy (Auto-Tune, or a cassette transfer). Nothing was saved."); return; }
+    x.transpose = 0; x.date = Time::currentTimeMillis();
+    if (const auto e = store.update (x); e.isNotEmpty()) { fail (e); return; }
+    proc.showSaved (id, x.data);
+    described = -1; idle = 0; info.set ("SAVED", {}, x.name + " in " + PresetStore::folderName (x.folder) + " / " + x.bank);
+}
+
+void Editor::savePresetAs()
+{
+    const auto* p = store.find (proc.shownProgram());
+    const bool plain = p == nullptr || p->id == library::kInit;
+    auto banks = store.banks (PresetStore::user);
+    banks.insert (0, "My Presets"); banks.removeDuplicates (true);
+    sheet.ask ("SAVE PRESET AS", {
+        { "Name", plain ? String ("New Preset") : presets.nameOf (p->id), {}, false },
+        { "Bank in USER", p != nullptr && p->folder == PresetStore::user ? p->bank : String ("My Presets"), banks, false },
+        { "Category", plain ? String() : p->category, PresetStore::categories(), false },
+        { "Characteristics", plain ? String() : p->tags.joinIntoString (", "), {}, false },
+        { "Designer", p != nullptr && p->folder == PresetStore::user ? p->designer : String(), {}, false },
+        { "Comment", plain || p->folder != PresetStore::user ? String() : p->comment, {}, true } }, "SAVE", [this] (StringArray v) -> String
+    {
+        Preset x;
+        x.name = v[0].trim(); x.bank = v[1].trim(); x.category = v[2].trim(); x.designer = v[4].trim(); x.comment = v[5].trim();
+        x.tags = StringArray::fromTokens (v[3], ",;", {}); x.tags.trim(); x.tags.removeEmptyStrings();
+        x.folder = PresetStore::user;
+        if (x.name.isEmpty()) return "Please give it a name.";
+        if (! proc.snapshot (x.data, &x.filterCv)) return "The instrument is busy (Auto-Tune, or a cassette transfer). Try again in a moment.";
+        std::vector<Preset> one { x };
+        if (const auto e = store.add (one); e.isNotEmpty()) return e;
+        proc.showSaved (one[0].id, one[0].data);
+        presets.open (PresetStore::user); presets.select (one[0].id);
+        described = -1; idle = 0; info.set ("SAVED", {}, one[0].name + " in USER / " + one[0].bank);
+        return {};
+    });
+}
+
+void Editor::editInfo (int id)
+{
+    const auto* p = store.find (id);
+    if (p == nullptr) return;
+    const bool slot = library::isSlot (id);
+    std::vector<Sheet::Field> f { { "Name", p->name, {}, false }, { "Category", p->category, PresetStore::categories(), false }, { "Characteristics", p->tags.joinIntoString (", "), {}, false }, { "Designer", p->designer, {}, false }, { "Comment", p->comment, {}, true } };
+    if (! slot) f.push_back ({ "Bank", p->bank, store.banks (p->folder), false });
+    sheet.ask (slot ? "TEXTS FOR SLOT " + library::number (id) : String ("EDIT INFO"), f, "SAVE", [this, id, slot] (StringArray v) -> String
+    {
+        const auto* now = store.find (id);
+        if (now == nullptr) return "The preset has been deleted.";
+        auto x = *now;
+        if (v[0].trim().isEmpty()) return "Please give it a name.";
+        x.name = v[0].trim(); x.category = v[1].trim(); x.designer = v[3].trim(); x.comment = v[4].trim();
+        x.tags = StringArray::fromTokens (v[2], ",;", {}); x.tags.trim(); x.tags.removeEmptyStrings();
+        if (! slot) x.bank = v[5].trim();
+        const auto e = store.update (x);
+        presets.refresh(); presets.select (id);
+        return e;
+    });
+}
+
+void Editor::removePresets (std::vector<int> ids)
+{
+    if (ids.empty()) return;
+    const auto& q = presets.query();
+    if (q.place >= PresetStore::kPlaylists)
+    {
+        const int list = q.place - PresetStore::kPlaylists;
+        if (! isPositiveAndBelow (list, int (store.playlists().size()))) return;
+        auto uids = store.playlists()[size_t (list)].uids;
+        for (const int id : ids) if (const auto* p = store.find (id)) uids.removeString (p->uid);
+        fail (store.setPlaylist (list, uids)); presets.refresh();
+        return;
+    }
+    String names; int n = 0;
+    for (const int id : ids) if (const auto* p = store.find (id); p != nullptr && store.isOwn (id) && ++n <= 8) names << p->name << "\n";
+    if (n == 0) return;
+    sheet.tell (n == 1 ? "DELETE THIS PRESET?" : "DELETE " + String (n) + " PRESETS?", names + (n > 8 ? "and " + String (n - 8) + " more\n" : String()) + "\nThis can't be undone.", "DELETE", [this, ids] { const auto e = store.remove (ids); presets.refresh(); if (e.isNotEmpty()) fail (e); }, true);
+}
+
+void Editor::chooseImport (bool folder, bool)
+{
+    chooser = std::make_unique<FileChooser> (folder ? "Import every preset in a folder" : "Import presets and banks", File(), folder ? String() : String (importer::kPatterns));
+    chooser->launchAsync (FileBrowserComponent::openMode | (folder ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems), [this] (const FileChooser& c) { if (! c.getResults().isEmpty()) importFiles (c.getResults()); });
+}
+void Editor::filesDropped (const StringArray& names, int, int)
+{
+    dropping = false; repaint();
+    Array<File> f; for (const auto& n : names) f.add (File (n));
+    importFiles (f);
+}
+void Editor::importFiles (const Array<File>& files)
+{
+    if (job != nullptr || files.isEmpty()) return;
+    job = std::make_shared<Job>();
+    sheet.progress ("IMPORTING...", [j = job] { j->cancel = true; });
+    Thread::launch ([j = job, files] { j->result = importer::read (files, [j] (float p) { j->progress = p; }, &j->cancel); j->done = true; });
+}
+void Editor::finishImport()
+{
+    auto r = std::move (job->result);
+    job = nullptr;
+    int added = 0, known = 0, exact = 0, rough = 0;
+    std::map<String, int> notes;
+    int folder = -1; bool several = false; String bank;
+    for (const auto& p : r.presets)
+    {
+        exact += p.quality == Preset::converted; rough += p.quality == Preset::approximation;
+        if (folder >= 0 && folder != p.folder) several = true;
+        if (folder < 0) bank = p.bank; else if (bank != p.bank) bank = {};
+        folder = jmax (folder, p.folder);
+        for (const auto& n : p.notes) ++notes[n];
+    }
+    const auto error = r.presets.empty() ? String() : store.add (r.presets, &added, &known);
+    if (! r.presets.empty())
+    {
+        find.clear(); presets.clearFilters();
+        presets.open (several ? PresetStore::kEverything : folder, several ? String() : bank);
+        showBrowser (true);
+        presets.select (r.presets.front().id);
+    }
+    String t;
+    t << added << (added == 1 ? " preset" : " presets") << " added from " << r.files << (r.files == 1 ? " file" : " files") << (several || folder < 0 ? String() : " to " + String (PresetStore::folderName (folder))) << ".";
+    if (known > 0) t << "\n" << known << " of them were there already.";
+    if (exact > 0) t << "\n" << exact << " converted from the same instrument.";
+    if (rough > 0) t << "\n" << rough << " are approximations, marked APPROX. in the list.";
+    if (error.isNotEmpty()) t << "\n\n" << error;
+    if (! notes.empty()) { t << "\n\nWhat changed or was left out (also in each preset's information):"; for (const auto& [n, c] : notes) t << "\n- " << n << (r.presets.size() > 1 ? "  (" + String (c) + ")" : String()); }
+    if (! r.problems.isEmpty())
+    {
+        t << "\n\nNot imported:";
+        for (int i = 0; i < jmin (200, r.problems.size()); ++i) t << "\n- " << r.problems[i];
+        if (r.problems.size() > 200) t << "\n... and " << r.problems.size() - 200 << " more";
+    }
+    sheet.tell (added + known > 0 ? "IMPORT" : "NOTHING IMPORTED", t);
+}
+
+std::vector<int> Editor::exportable() const
+{
+    auto ids = presets.selection();
+    if (! browserOpen() || ids.empty()) { ids.clear(); if (const int id = proc.shownProgram(); store.find (id) != nullptr) ids.push_back (id); }
+    return ids;
+}
+String Editor::exportTo (const File& f, const std::vector<int>& ids, const String& bank)
+{
+    std::vector<Preset> copies;
+    for (const int id : ids)
+        if (const auto* p = store.find (id))
+        {
+            auto x = *p;
+            if (library::isSlot (id)) { x.data = proc.slotData (id); x.name = presets.nameOf (id); if (! proc.slotChanged (id)) x.transpose = ::pitch::find (Patch::from (x.data)).shift; }
+            if (! store.isOwn (id)) x.uid = {}; // it gets its own where it is imported
+            copies.push_back (std::move (x));
+        }
+    std::vector<const Preset*> list;
+    for (const auto& c : copies) list.push_back (&c);
+    return f.replaceWithText (PresetStore::toJson (bank.isNotEmpty() ? bank : ids.size() == 1 && ! copies.empty() && copies[0].bank.isNotEmpty() ? copies[0].bank : String ("Exported"), list)) ? String() : "Could not write " + f.getFullPathName();
+}
+void Editor::chooseExport (std::vector<int> ids, String bank, bool asBank)
+{
+    const auto name = File::createLegalFileName (asBank || ids.size() != 1 ? (bank.isNotEmpty() ? bank : String ("Presets")) : presets.nameOf (ids[0]));
+    const String ext = asBank || ids.size() != 1 ? ".p5bank" : ".p5preset";
+    chooser = std::make_unique<FileChooser> (asBank ? "Export this list as a bank" : "Export", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile (name + ext), "*" + ext);
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this, ids, bank, ext] (const FileChooser& c) { if (c.getResult() != File()) fail (exportTo (c.getResult().hasFileExtension (ext) ? c.getResult() : c.getResult().withFileExtension (ext), ids, bank)); });
+}
+
+void Editor::startLearning (bool on)
+{
+    learnMode = on;
+    if (! on) proc.learn (-1);
+    learn.setToggleState (on, dontSendNotification);
+}
+
+void Editor::paintOverChildren (Graphics& g)
+{
+    if (! dropping) return;
+    g.fillAll (Colours::black.withAlpha (0.6f));
+    g.setColour (amber); g.drawRect (getLocalBounds().reduced (8), 3);
+    g.setFont (art->font (34)); g.drawText ("Drop presets, banks or folders to import them", getLocalBounds(), Justification::centred, false);
 }
 
 void Editor::knobMenu (int i)
@@ -335,14 +622,26 @@ void Editor::timerCallback()
         if (missing.getText() != text) missing.setText (text, false);
         return;
     }
-    fillProgramList();
-    programs.setSelectedId (proc.shownProgram() + 1, dontSendNotification);
-    init.setToggleState (proc.shownProgram() == library::kInit, dontSendNotification);
-    factory.setEnabled (proc.anySlotChanged());
-    unit.setSelectedId (proc.unitNumber(), dontSendNotification);
-    if (focusAtStart && isShowing()) { focusAtStart = false; presets.grabKeyboardFocus(); }
-    presets.refresh (hasKeyboardFocus (true));
+    const int id = proc.shownProgram();
+    {
+        const auto* p = store.find (id);
+        current.set (id < PresetStore::kFirstId && id != Processor::kForeign ? library::number (id) : String(), id == library::kInit ? String() : presets.nameOf (id),
+                     p == nullptr ? String ("from the project") : p->folder < 0 ? String ("edit buffer") : String (PresetStore::folderName (p->folder)));
+    }
+    init.setToggleState (id == library::kInit, dontSendNotification);
+    channel.setSelectedId (proc.midiChannel() == 0 ? 17 : proc.midiChannel(), dontSendNotification);
+    tuning.setButtonText (proc.originalTuning() ? "PITCH: ORIGINAL" : "PITCH: CORRECTED");
+    tuning.setToggleState (proc.originalTuning(), dontSendNotification);
+    const int on5 = proc.activeVoices();
+    voices.set ("VOICES", String (on5) + " / 5", float (on5) / 5);
+    if (ticks % 12 == 0) { const double l = proc.cpuLoad(); cpu.set ("CPU", String (l * 100, l < 0.1 ? 1 : 0) + " %", float (l)); }
+    if (job != nullptr) { if (job->done) finishImport(); else sheet.setProgress (job->progress); }
+    if (focusAtStart && isShowing()) { focusAtStart = false; grabKeyboardFocus(); }
+    if (browserOpen()) presets.refresh();
+    if (learnMode && wasLearning && proc.learningKnob() < 0) startLearning (false); // assigned
+    wasLearning = proc.learningKnob() >= 0;
     if (const int k = proc.learningKnob(); k >= 0) info.set (proc.control (k)->getName (40).toUpperCase(), {}, "Move a MIDI controller to assign it");
+    else if (learnMode) info.set ("MIDI LEARN", {}, "Move a knob or wheel with the mouse");
     else if (proc.isTuning()) info.set ("AUTO-TUNE", {}, "is running");
     else if (described >= 0 && ! turners[described]->isMouseOver() && ! turners[described]->isMouseButtonDown() && ++idle > 40) { described = -1; info.set ({}, {}, {}); }
     else if (described >= 0) { const int keep = idle; describe (described); idle = keep; }

@@ -1,1 +1,9 @@
-{}
+{
+  "V007": { "why": "7 dB below the other strings: mixer up, same balance, filter a little wider", "mixer_panel": { "osc_a": 6.2, "osc_b": 6.2, "noise": 0.45 }, "filter_panel": { "cutoff": 4.3 } },
+  "V019": { "why": "barely audible in the first two seconds: faster attacks, still the slowest pad, and mixer up", "mixer_panel": { "osc_a": 5.6, "osc_b": 5.0 }, "amplifier_envelope_panel": { "attack": 6.4 }, "filter_panel": { "adsr": { "attack": 6.6 } } },
+  "V038": { "why": "10 dB below the other basses, the filter hardly opened: cutoff, decay and mixer up", "mixer_panel": { "osc_a": 7.0, "osc_b": 5.2 }, "filter_panel": { "cutoff": 3.0, "adsr": { "decay": 2.6 } } },
+  "V085": { "why": "quiet for a pluck: mixer up, and the envelope opens the filter for the swoop", "mixer_panel": { "osc_a": 8.0, "osc_b": 3.0 }, "filter_panel": { "envelope_amount": 2.2 } },
+  "V092": { "why": "quiet: more noise, faster attack", "mixer_panel": { "noise": 9.0 }, "amplifier_envelope_panel": { "attack": 5.2 } },
+  "V096": { "why": "quiet: more noise, filter a little wider", "mixer_panel": { "noise": 9.0 }, "filter_panel": { "cutoff": 4.2 } },
+  "V099": { "why": "quiet: mixer up, same balance, faster attack", "mixer_panel": { "osc_a": 7.2, "noise": 2.7 }, "amplifier_envelope_panel": { "attack": 6.0 } }
+}

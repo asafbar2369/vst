@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "Importer.h"
 #include "../engine/Engine.h"
+#include "Tuning.h"
 #include <juce_data_structures/juce_data_structures.h>
 #include <optional>
 #include <set>
@@ -365,6 +366,14 @@ void toPatch (Sound& s, Patch& p)
     if (p.step[Patch::glide] > 0 && ! p.on[Patch::unison]) s.notes.add ("Glide is set, but as on the original it only works in Unison");
 }
 
+// Kept apart from the data, so that Original Tuning plays them as they came.
+void concertPitch (Preset& p)
+{
+    const auto r = pitch::find (Patch::from (p.data));
+    p.transpose = r.shift;
+    if (r.shift != 0) p.notes.add ("Corrected pitch: " + String (r.shift > 0 ? "+" : "") + String (r.shift) + " semitones, so that C plays a C");
+}
+
 String categoryOf (const String& type)
 {
     static const std::pair<const char*, const char*> same[] = { { "Pad", "Pads" }, { "Lead", "Leads" }, { "Organ", "Organs" }, { "Sequence", "Plucks and Sequences" }, { "Sequencer", "Plucks and Sequences" }, { "Arpeggio", "Plucks and Sequences" },
@@ -419,6 +428,7 @@ void convert (const Archive& a, const Context& c, const String& fallbackName)
         s.notes.add ("Knobs without a documented scale (envelopes, resonance, LFO, mixer, modulation amounts) keep their position");
         r.notes = s.notes;
         r.data = p.bytes();
+        concertPitch (r);
         ++made;
         if (made > 1) r.name << " (part 2)";
         c.out.presets.push_back (std::move (r));
@@ -477,7 +487,7 @@ bool readZip (const uint8_t* d, size_t size, const Context& c)
         if (size_t (e->uncompressedSize) > kMaxEntry || total > kMaxFile * 2) { c.out.problems.add (c.file + ": " + leaf + " is too large"); continue; }
         std::unique_ptr<juce::InputStream> s (zip.createStreamForEntry (i));
         juce::MemoryBlock m;
-        if (s != nullptr) s->readIntoMemoryBlock (m, juce::ssize_t (e->uncompressedSize));
+        if (s != nullptr) s->readIntoMemoryBlock (m, juce::pointer_sized_int (e->uncompressedSize));
         if (m.getSize() != size_t (e->uncompressedSize)) { c.out.problems.add (c.file + ": " + leaf + " can't be unpacked (damaged or protected)"); continue; }
         // The products write <product>/<Factory or User>/<bank>/<preset>.
         Context inner = c;
@@ -531,6 +541,7 @@ void readBytes (const uint8_t* d, size_t size, Context c, const String& name)
         {
             Preset p; p.folder = PresetStore::user; p.bank = clean; p.name = library::number (i); p.source = c.file;
             std::copy_n (d + i * 24, 24, p.data.begin());
+            concertPitch (p);
             c.out.presets.push_back (std::move (p));
         }
         return;

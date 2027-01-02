@@ -20,6 +20,8 @@ struct Preset
     juce::String uid, name, bank, category, designer, comment, source;
     juce::StringArray tags, notes;              // characteristics; what an import could not carry over
     int quality = native;
+    double filterCv = 0;                        // volts at FILTER CV IN, where a saved sound needs more than the CUTOFF knob's range
+    int transpose = 0;                          // semitones to concert pitch, added when it is recalled (Tuning.h)
     juce::int64 date = 0;
     p5::Board::Program data {};
 
