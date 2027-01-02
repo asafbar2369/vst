@@ -1,5 +1,41 @@
 # Processor load
 
+## 1.3.1 against 1.3.0
+
+The same `bench`, both built with GCC 13 and `-O3`, run in turns eight times each on the shared 2.1 GHz Xeon; lowest of eight. Per cent of one core, 1.3.0 → 1.3.1:
+
+| Sample rate | Buffer | No notes | Five voices | Five voices, slowest 0.1 % of the blocks |
+|---|---|---|---|---|
+| 44100 | 64 | 7.8 → 7.7 | 8.8 → 9.3 | 12.5 → 12.1 |
+| 44100 | 128 | 8.5 → 8.5 | 8.8 → 9.3 | 10.7 → 10.9 |
+| 44100 | 256 | 8.3 → 8.5 | 8.7 → 8.8 | 9.6 → 10.0 |
+| 44100 | 512 | 8.3 → 8.2 | 9.0 → 9.2 | 9.6 → 9.9 |
+| 48000 | 64 | 9.1 → 9.0 | 9.6 → 10.0 | 12.2 → 12.7 |
+| 48000 | 128 | 8.9 → 9.1 | 9.7 → 9.8 | 11.6 → 11.1 |
+| 48000 | 256 | 9.0 → 9.1 | 9.7 → 10.0 | 10.6 → 10.8 |
+| 48000 | 512 | 9.0 → 9.1 | 9.7 → 10.0 | 10.3 → 10.8 |
+| 96000 | 64 | 9.3 → 9.3 | 9.5 → 10.1 | 14.5 → 16.1 |
+| 96000 | 128 | 8.7 → 9.3 | 10.0 → 9.9 | 12.6 → 13.1 |
+| 96000 | 256 | 8.9 → 9.2 | 9.8 → 9.7 | 11.4 → 11.3 |
+| 96000 | 512 | 9.0 → 9.1 | 9.8 → 9.6 | 10.7 → 10.8 |
+
+Four instances with five voices each, 48 kHz, 256 samples: 38.6 → 39.9. **Not faster, and on average 0.1 to 0.2 of a percentage point slower**: the filter's correction costs two multiplications and an addition per step.
+
+### Why it works when nobody plays
+
+Idle costs nearly as much as playing, and that is the instrument. Ten oscillators never stop, five filters follow their control voltages, and capacitors charge; only the last amplifier closes. Where the time goes (instructions, callgrind, no
+notes, program 1-1): filters 36 %, oscillators 21 %, the voices' other circuits 32 %, modulation common to all voices 5 %, processor, memory and converters 4 %, output filter 1 %.
+
+Looked at for 1.3.1, and not taken:
+
+| Idea | Result |
+|---|---|
+| AVX instead of SSE2, chosen when the plugin starts. Output identical bit for bit | 8.20 → 7.96 % idle, 8.62 → 8.11 % playing at best, in some runs nothing. Too little for a second version of the filter that would have to be tested on every kind of processor |
+| Filters or oscillators of silent voices stopped, or run more slowly | changes what the next note starts from; measured at up to -60 dB for 1.2.0 and taken out then. Not acceptable |
+| Less oversampling, single precision, fused multiply-add | changes the sound or its last digits. Not considered |
+
+The open window's new knob display costs nothing measurable: 1.5 to 1.8 % of a core with it and without it, measured in turns on that day's machine.
+
 ## 1.3.0 against 1.2.0
 
 The same `bench`, both built on the same day with the same compiler and flags (GCC 13, `-O3`), run in turns four times each on the shared 2.1 GHz Xeon; lowest of four. Per cent of one core, 1.2.0 → 1.3.0:
@@ -84,4 +120,4 @@ corrections do, on purpose:
 ## The window
 
 The case, wood and lettering are drawn once per window size into a picture. After that only a moving knob, switch or light is
-redrawn. An open window at rest costs 0.7 % of a core more than a closed one (1.3.0) on that machine, without a graphics card, and nothing when closed.
+redrawn. An open window at rest costs 0.7 % of a core more than a closed one on that machine (1.3.0; 1.5 to 1.8 % on a slower day, 1.3.1), without a graphics card, and nothing when closed.

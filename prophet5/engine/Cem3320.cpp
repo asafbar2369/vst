@@ -58,7 +58,9 @@ double Cem3320::tick (double sIn, double gIn, double vC, double iCr)
         const double r = g / gMax, r2 = r * r;
         G = g / std::sqrt (std::sqrt (1 + r2 * r2));
         const double x = h * G * gF * 0.5;      // see Cem3320Bank::tick
+#ifndef P5_FILTER_1_3_0 // only to show that nothing else changed (tests/vst3_host.cpp)
         G *= 1 + x * x * (1.0 / 3);
+#endif
         d = 1 / (1 + h * G * gF * 0.5);
     }
 
@@ -171,7 +173,9 @@ void Cem3320Bank::tick (const double* sInput, double gInput, const double* pin12
         // The trapezoidal rule puts a pole of frequency f at atan(x) instead of x = pi f / rate, 2.2 % low at 16 kHz.
         // x^2/3 more gain, the first term of tan(x)/x, puts it back to within 0.1 % there.
         const Vec x = HH * gg * Vec (c.gF);
+#ifndef P5_FILTER_1_3_0 // only to show that nothing else changed (tests/vst3_host.cpp)
         gg = gg * (one + x * x * Vec (1.0 / 3));
+#endif
         gg.store (G);
         (one / (one + HH * gg * Vec (c.gF))).store (d);
     }

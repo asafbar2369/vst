@@ -10,8 +10,9 @@ db = lambda x: 20 * np.log10(np.maximum(x, 1e-12))
 def spec(x, pad=4):
     return np.abs(np.fft.rfft(x * np.blackman(len(x)), pad * len(x))), SR / (pad * len(x))
 def thirds(x):
-    S, d = spec(x, 1); f = np.arange(len(S)) * d; P = S ** 2
-    return np.array([10 * np.log10(P[(f >= c / 1.1225) & (f < c * 1.1225)].sum() + 1e-20) for c in 1000 * 2 ** (np.arange(-14, 14) / 3)])
+    # Bands with soft edges (a raised cosine on the octave scale): with hard ones a thin line near a border, 1 Hz off, looks like 30 dB.
+    S, d = spec(x, 1); P = S ** 2; o = 3 * np.log2(np.maximum(np.arange(len(S)) * d, 1) / 1000)
+    return np.array([10 * np.log10((P[m] * (.5 + .5 * np.cos(np.pi * (o[m] - k)))).sum() + 1e-20) for k in range(-14, 14) if (m := np.abs(o - k) < 1).any()])
 def peak(x, near=None):
     S, d = spec(x)
     lo, hi = (int(near / 1.03 / d), int(near * 1.03 / d) + 2) if near else (int(30 / d), int(8000 / d))

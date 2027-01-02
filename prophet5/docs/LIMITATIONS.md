@@ -23,7 +23,7 @@
 - Programs 2-6, 2-7 and 3-4 fit those recordings a little worse than before the envelope correction of 1.2.0, 1-2 and 2-2 as badly as before. 2-7 and 2-2 are partly explained by wrong
   pitches in the program memory; the others are not. Twenty programs had too few isolated notes to compare.
 - Poly-Mod from oscillator B may be too strong, by as much as a factor of three. One recording (5-6) says so; neither schematic nor data sheet does, and three possible causes were ruled out. It was left as the circuit says (`HARDWARE_COMPARISON.md`).
-- The filter swept over several octaves at audio rate while it oscillates by itself is within 2.7 dB of ngspice in thirds of an octave, not closer: the step size.
+- The filter swept over several octaves at audio rate while it oscillates by itself is within 1.9 to 2.9 dB rms of ngspice in thirds of an octave (up to 8 dB in a nearly empty one), not closer: the step size. Before 1.3.1 it was 3.1 to 11.9.
 - Softube Model 80, u-he Repro-5 and Arturia Prophet-5 V were not compared: no licensed installation here.
 - Drift, voice differences, hum and crosstalk are estimates or left out. `ACCURACY_REPORT.md`, section 8, lists every uncertain point.
 

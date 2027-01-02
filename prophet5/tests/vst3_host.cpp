@@ -58,10 +58,12 @@ static int programInside (juce::AudioPluginInstance& p)
 // ------------------------------------------------------------------------------ compatibility
 // vst3_host <old.vst3> write <folder>     the old version saves projects and plays them
 // vst3_host <new.vst3> compare <folder>   the new one opens the same projects and plays the same
+// vst3_host <new.vst3> compare <folder> <out>   the same, for a version whose circuits changed on purpose: what it plays goes to
+//                                         <out>, for tests/passages.py to compare as sound. P5_FILTER_1_3_0 builds the old filter
 
 struct Bench
 {
-    juce::AudioPluginFormat& format; const juce::PluginDescription& type; juce::File dir; bool write;
+    juce::AudioPluginFormat& format; const juce::PluginDescription& type; juce::File dir; bool write; juce::File out {};
     int same = 0, close = 0, all = 0; double worst = -200; juce::String bad;
     std::unique_ptr<juce::AudioPluginInstance> make() const { juce::String e; auto p = format.createInstanceFromDescription (type, 48000, 512, e); p->enableAllBuses(); p->prepareToPlay (48000, 512); return p; }
     void keep (const juce::String& name, const juce::String& text, int& good, int& count) const
@@ -83,6 +85,7 @@ struct Bench
         if (m.getSize() != bytes) { bad << name << " (length) "; return; }
         const auto* b = static_cast<const float*> (m.getData()); double d = 0, s = 0;
         for (int i = 0; i < a.getNumSamples(); ++i) { const double x = double (a.getSample (0, i)) - double (b[i]); d += x * x; s += double (b[i]) * double (b[i]); }
+        if (out != juce::File()) out.getChildFile (name + ".f32").replaceWithData (a.getReadPointer (0), bytes);
         if (std::equal (b, b + a.getNumSamples(), a.getReadPointer (0))) { ++same; return; }
         const double r = db (std::sqrt (d / std::max (s, 1e-20))); worst = std::max (worst, r);
         if (r < -60) ++close; else bad << name << " (" << juce::String (r, 1) << " dB) ";
@@ -93,21 +96,23 @@ static const std::vector<Msg> kChord { Msg::noteOn (1, 48, 1.0f), Msg::noteOn (1
 static juce::String number (const juce::String& t) { return t.length() > 5 && t[1] == '-' && t.substring (3, 5) == "  " ? t.substring (0, 3) : t; }
 static juce::String values (juce::AudioPluginInstance& p) { juce::String t; for (auto* x : p.getParameters()) t << x->getName (60) << " = " << juce::String (x->getValue(), 6) << " (" << number (x->getCurrentValueAsText()) << ")\n"; return t; }
 
-// The same project with Original Tuning switched on, as the host would have saved it.
+// A project from before corrected pitch (1.3.0), with Original Tuning switched on, as the host would have saved it.
 static juce::MemoryBlock inOriginalTuning (const juce::MemoryBlock& state)
 {
     const auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), int (state.getSize()));
     auto* part = xml != nullptr ? xml->getChildByName ("IComponent") : nullptr;
     juce::MemoryBlock c, out; if (part == nullptr || ! c.fromBase64Encoding (part->getAllSubText())) return state;
-    auto t = juce::ValueTree::readFromData (c.getData(), c.getSize()); t.setProperty ("originalTuning", true, nullptr);
+    auto t = juce::ValueTree::readFromData (c.getData(), c.getSize());
+    if (t.hasProperty ("originalTuning")) return state; // saved by 1.3.0 or later: as it was played
+    t.setProperty ("originalTuning", true, nullptr);
     juce::MemoryBlock n; { juce::MemoryOutputStream o (n, false); t.writeToStream (o); }
     part->deleteAllTextElements(); part->addTextElement (n.toBase64Encoding());
     juce::AudioProcessor::copyXmlToBinary (*xml, out); return out;
 }
 
-static int compatibility (juce::AudioPluginFormat& format, const juce::PluginDescription& type, const juce::File& dir, bool write)
+static int compatibility (juce::AudioPluginFormat& format, const juce::PluginDescription& type, const juce::File& dir, bool write, const juce::File& out)
 {
-    Bench b { format, type, dir, write }; dir.createDirectory();
+    Bench b { format, type, dir, write, out }; dir.createDirectory(); if (out != juce::File()) out.createDirectory();
     const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
     int good = 0, count = 0, programs = 0, goodValues = 0, valueSets = 0, defaults = 0;
     {
@@ -160,7 +165,8 @@ static int compatibility (juce::AudioPluginFormat& format, const juce::PluginDes
     check (defaults == 40, "%d of 40 projects open on their program with every parameter value, in corrected pitch", defaults);
     check (programs == 40, "%d of 40 do so with Original Tuning switched on", programs);
     check (goodValues == valueSets && valueSets == 40, "%d of %d projects restore every parameter value", goodValues, valueSets);
-    check (b.same + b.close == b.all && b.all == 70, "%d of %d passages (projects, host program automation, MIDI program changes, knob automation) are bit-identical, %d within -60 dB (worst %.0f) %s", b.same, b.all, b.close, b.worst, b.bad.toRawUTF8());
+    if (out != juce::File()) check (b.all == 70 && ! b.bad.contains ("length"), "%d passages written to be compared: %d are bit-identical, %d within -60 dB, %d differ more", b.all, b.same, b.close, b.all - b.same - b.close);
+    else check (b.same + b.close == b.all && b.all == 70, "%d of %d passages (projects, host program automation, MIDI program changes, knob automation) are bit-identical, %d within -60 dB (worst %.0f) %s", b.same, b.all, b.close, b.worst, b.bad.toRawUTF8());
     return finish();
 }
 
@@ -210,7 +216,7 @@ int main (int argc, char** argv)
     check (types.size() == 1, "one plugin found");
     if (types.isEmpty()) return 1;
     check (types[0]->isInstrument, "%s %s by %s, an instrument", types[0]->name.toRawUTF8(), types[0]->version.toRawUTF8(), types[0]->manufacturerName.toRawUTF8());
-    if (argc > 3) return compatibility (format, *types[0], juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]), juce::String (argv[2]) == "write");
+    if (argc > 3) return compatibility (format, *types[0], juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]), juce::String (argv[2]) == "write", argc > 4 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[4]) : juce::File());
     if (argc > 2 && juce::String (argv[2]) == "windows") return windows (format, *types[0], 40);
     juce::String error;
     for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })

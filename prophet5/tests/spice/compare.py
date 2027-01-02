@@ -33,7 +33,7 @@ add('envelope: five octaves up from 200 Hz in 30 ms, 20 uA, 220 Hz in', 200, 20e
 add('envelope: five octaves down from 6.4 kHz in 30 ms, 20 uA, 220 Hz in', 6400, 20e-6, 20e-6, 220, .03, -35, -5)
 add('envelope: seven octaves up from 100 Hz in 4 ms, overloaded, 330 Hz in', 100, 25e-6, 60e-6, 330, .004, -30, 7)
 # Deep modulation leaves bands that are nearly empty and show every rounding: the same equations at 1.5 MHz come to
-# 0.3 dB, at the engine's 192 kHz to 2.7. Before the correction of the pole frequency (1.3.0) it was 11.7.
+# 0.3 dB, at the engine's 192 kHz to 2.9. Before the correction of the pole frequency (1.3.0) it was 11.9.
 for pole, depth, rate, limit in (500, 1, 330, .5), (2000, 1.5, 440, .5), (2000, 3, 440, 3), (4000, 2, 1300, 3):
     add(f'Poly-Mod on the oscillating filter: poles {pole} Hz, +-{depth} octaves at {rate} Hz', pole, 45e-6, .3e-6, pole, .06, f'{limit}', 0, depth, rate)
 
@@ -68,7 +68,8 @@ def run(k, folder):
     if isinstance(kind, str): # the phase is free: third-octave bands within 30 dB of the strongest
         a = len(y) // 3; w = np.hanning(len(y) - a); f = np.fft.rfftfreq(len(w), 1 / fs)
         Y, E = (np.abs(np.fft.rfft((x[a:] - x[a:].mean()) * w)) ** 2 for x in (y, e))
-        c = 1000 * 2 ** (np.arange(-14, 14) / 3); by, be = (np.array([S[(f >= q / 1.1225) & (f < q * 1.1225)].sum() + 1e-30 for q in c]) for S in (Y, E))
+        o = 3 * np.log2(np.maximum(f, 1) / 1000) # bands with soft edges: a thin line near a hard one would jump between two
+        by, be = (np.array([(S[g] * (.5 + .5 * np.cos(np.pi * (o[g] - q)))).sum() + 1e-30 for q in range(-14, 14) if (g := np.abs(o - q) < 1).any()]) for S in (Y, E))
         on = by > by.max() * 1e-3; diff = 10 * np.log10(be[on] / by[on]); level = 10 * np.log10(E.sum() / Y.sum())
         ok = np.sqrt(np.mean(diff ** 2)) < float(kind) and abs(level) < .3
         return ok, f"  {'PASS' if ok else 'FAIL'}  {name}: engine {level:+.2f} dB, thirds of an octave {np.sqrt(np.mean(diff ** 2)):.2f} dB rms, {np.abs(diff).max():.2f} at most"

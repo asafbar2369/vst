@@ -30,8 +30,8 @@ Every requirement given for this project, kept up to date with each commit. `[x]
 | 5 | Piano tuning on all 61 keys, for the new presets as well | [x] 143 of 143 presets, at most 3.8 cents off |
 | 6 | Processor load: idle and playing, several instances, rates, buffers; nothing that changes the sound | [x] `PERFORMANCE.md`: where it goes, what was tried and why it was not taken |
 | 7 | Output level against 1.1.0 explained, volts to digital documented; no gain, normalisation or limiter added | [x] `ACCURACY_REPORT.md` |
-| 8 | Projects of 1.2.0 and 1.3.0, automation, program changes, MIDI learn | @COMPAT@ |
-| 9 | 40 programs against 1.3.0 | [x] 39 the same; 5-6 differs on purpose |
+| 8 | Projects of 1.2.0 and 1.3.0, automation, program changes, MIDI learn | [x] 80 of 80 projects; with the old filter arithmetic 140 of 140 passages identical bit for bit, so that correction is the only change |
+| 9 | 40 programs against 1.3.0 | [x] level within 0.05 dB, harmonics 0.07 dB, thirds of an octave 1.2 dB (at the top, the filter correction) |
 | 10 | Panel in step with the sound: 24 knobs, lights, every way of changing a preset, INIT; no effect on sound or automation | [x] `plugin_tests sync`, 17 checks, 153 presets in both pitch modes |
 | 11 | The exact files of the ZIP tested: new installation, upgrade from 1.3.0, pluginval, endurance | `ACCURACY_REPORT.md`, section 6 |
 | | FL Studio 25; the firmware on real Windows | [!] can't be done here: `FL_STUDIO_TEST.md`, `selftest\RUN_TESTS.cmd` |

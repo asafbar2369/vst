@@ -58,9 +58,9 @@ The few cents left are the resolution of the firmware's own tuning, and are kept
 | Aliasing, saws up to 8.4 kHz | strongest alias below 20 kHz -110 dB |
 | Sync, with the 2.6 us hold | -117 dB off the pattern |
 | Filter | 17.81 mV per octave; within 0.49 dB of four ideal poles |
-| Self-oscillation | starts at 36.5 uA; a sine, @OSC@ |
+| Self-oscillation | starts at 36.5 uA; a sine, 7 to 15 cents below the pole frequency, as ngspice has it (within 8.4 cents and 0.1 dB from 65 Hz to 10 kHz) |
 | Envelope times | within 0.07 % of theory |
-| Filter against ngspice, same network, 31 cases (1.3.1) | all within their limits: @SPICE@ |
+| Filter against ngspice, same network, 31 cases (1.3.1) | all within their limits: waveforms differ by -40 to -63 dB, level by at most 0.05 dB, from 20 Hz to 16 kHz, overloaded and swept; audio-rate modulation of the oscillating filter 0.1 to 2.9 dB rms in thirds of an octave. The arithmetic of 1.3.0 fails 5 of them |
 | Whole instrument, 7.9 kHz saw | strongest non-harmonic component -74 dB |
 | Noise floor | -103.9 dBFS rms (0 dBFS is 10 V) |
 | Filter temperature drift | 21 cents per kelvin at 250 Hz; the oscillators 0.4. The manual: "There is also no temperature compensation" |

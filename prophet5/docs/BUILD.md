@@ -33,7 +33,10 @@ GitHub's Windows machines. ROM files never go into the repository or its public 
     plugin_tests saving | slots            saving, INIT, tuning modes | the user's own programs in corrected pitch
     plugin_tests concurrent                several programs saving at once, and ended in the middle of it
     vst3_host <old> write <folder>         lets an older version save 40 projects and play them;
-    vst3_host <new> compare <folder>       opens and plays the same with the new one
+    vst3_host <new> compare <folder>       opens and plays the same with the new one, bit for bit
+    vst3_host <new> compare <folder> <out>, passages.py <folder> <out>
+                                           for a version whose circuits changed on purpose: compares them as sound.
+                                           Built with -DP5_FILTER_1_3_0 the filter calculates as before 1.3.1, to show that nothing else changed
     plugin_tests old <folder>              those projects in corrected pitch
     vst3_host <vst3> windows               opens, resizes and closes the window 40 times
     plugin_tests banks <folder>            writes the built-in libraries as .p5bank files
